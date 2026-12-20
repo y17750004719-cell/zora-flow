@@ -8,7 +8,7 @@ import {
   sessionCreateResponseSchema,
   sessionListResponseSchema,
   sessionStatsSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { RequestAuthenticator } from "../database/user.js";
 import {

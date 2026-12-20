@@ -1,6 +1,6 @@
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { assetPreviewUrl } from "@/lib/local-media-url";
-import type { LayerFrameItem } from "@loomic/shared";
+import type { LayerFrameItem } from "@zora/shared";
 import {
   ArrowDown,
   ArrowUp,

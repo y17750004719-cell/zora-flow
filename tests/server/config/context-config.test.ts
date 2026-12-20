@@ -16,7 +16,7 @@ describe("context configuration", () => {
     "rejects invalid threshold %s",
     (value) => {
       expect(() => contextConfig({ LOOMIC_COMPACT_THRESHOLD: value })).toThrow(
-        /LOOMIC_COMPACT_THRESHOLD/,
+        /ZORA_COMPACT_THRESHOLD/,
       );
     },
   );
@@ -25,7 +25,7 @@ describe("context configuration", () => {
     "rejects invalid user window %s",
     (value) => {
       expect(() => contextConfig({ LOOMIC_USER_CONTEXT_LIMIT: value })).toThrow(
-        /LOOMIC_USER_CONTEXT_LIMIT/,
+        /ZORA_USER_CONTEXT_LIMIT/,
       );
     },
   );

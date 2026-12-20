@@ -1,7 +1,7 @@
 import type {
   ImageActionAdapter,
   ImageActionParamsFormProps,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import type { ComponentType } from "react";
 import { imageActionDescriptor } from "../addon.js";
 import {

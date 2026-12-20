@@ -31,8 +31,8 @@ vi.mock("@/lib/server-api", () => catalogs);
 
 const agentModel = "relay/conn-agent:gpt-6.1-sol";
 const imageModel = "relay/conn-image:gpt-image-2.6-flare";
-const agentKey = "loomic:agent-model";
-const imageKey = "loomic:image-model-preference";
+const agentKey = "zora:agent-model";
+const imageKey = "zora:image-model-preference";
 
 vi.mock("@/hooks/use-video-model-preference", () => ({
   useVideoModelPreference: () => ({
@@ -85,7 +85,7 @@ describe("HomePrompt", () => {
     render(<HomePrompt ref={ref} onSubmit={onSubmit} />);
 
     act(() => ref.current?.fill("filled prompt"));
-    const input = screen.getByPlaceholderText("让 Loomic 帮你设计...");
+    const input = screen.getByPlaceholderText("让 Zora 帮你设计...");
     expect(input).toHaveValue("filled prompt");
     await userEvent.click(screen.getByRole("button", { name: "Submit" }));
 
@@ -109,7 +109,7 @@ describe("HomePrompt", () => {
     const onSubmit = vi.fn();
     render(<HomePrompt onSubmit={onSubmit} />);
     await userEvent.type(
-      screen.getByPlaceholderText("让 Loomic 帮你设计..."),
+      screen.getByPlaceholderText("让 Zora 帮你设计..."),
       "auto prompt{Enter}",
     );
     expect(onSubmit.mock.calls[0]?.slice(2, 4)).toEqual([
@@ -143,7 +143,7 @@ describe("HomePrompt", () => {
     );
     const onSubmit = vi.fn();
     render(<HomePrompt onSubmit={onSubmit} />);
-    const input = screen.getByPlaceholderText("让 Loomic 帮你设计...");
+    const input = screen.getByPlaceholderText("让 Zora 帮你设计...");
     fireEvent.change(input, { target: { value: "immediate" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     expect(onSubmit.mock.calls[0]?.[2]).toEqual({
@@ -238,7 +238,7 @@ describe("HomePrompt", () => {
     expect(screen.getByText("Poster")).toBeInTheDocument();
     expect(screen.getByAltText("Product")).toBeInTheDocument();
     await userEvent.type(
-      screen.getByPlaceholderText("让 Loomic 帮你设计..."),
+      screen.getByPlaceholderText("让 Zora 帮你设计..."),
       "seed prompt",
     );
     await userEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -267,7 +267,7 @@ describe("HomePrompt", () => {
     const onSubmit = vi.fn();
     const onAddFiles = vi.fn();
     render(<HomePrompt onSubmit={onSubmit} onAddFiles={onAddFiles} />);
-    const input = screen.getByPlaceholderText("让 Loomic 帮你设计...");
+    const input = screen.getByPlaceholderText("让 Zora 帮你设计...");
     await userEvent.type(input, "hello");
     fireEvent(
       input,

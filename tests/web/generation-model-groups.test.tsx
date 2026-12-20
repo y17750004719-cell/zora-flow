@@ -3,7 +3,7 @@ import {
   matchesModelGroup,
   preferredModelSpec,
 } from "@/components/settings/generation-model-groups";
-import type { ImageModelInfo, VideoModelInfo } from "@loomic/shared";
+import type { ImageModelInfo, VideoModelInfo } from "@zora/shared";
 import { expect, it } from "vitest";
 
 const common = {

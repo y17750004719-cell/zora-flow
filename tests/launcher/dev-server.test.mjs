@@ -37,16 +37,21 @@ test("dev server can disable watch and limits development watch paths", async ()
     await readFile(new URL("../../turbo.json", import.meta.url), "utf8"),
   );
   assert.deepEqual(turbo.tasks.dev.passThroughEnv, [
+    "ZORA_NO_WATCH",
+    "ZORA_WATCH",
     "LOOMIC_NO_WATCH",
     "LOOMIC_WATCH",
   ]);
-  assert.match(bat, /if not defined LOOMIC_NO_WATCH set "LOOMIC_NO_WATCH=1"/);
-  assert.match(command, /export LOOMIC_NO_WATCH="\$\{LOOMIC_NO_WATCH:-1\}"/);
+  assert.match(bat, /if not defined ZORA_NO_WATCH set "ZORA_NO_WATCH=1"/);
+  assert.match(
+    command,
+    /export ZORA_NO_WATCH="\$\{ZORA_NO_WATCH:-\$\{LOOMIC_NO_WATCH:-1\}\}"/,
+  );
   for (const script of [command, stop]) {
     assert.match(
       script,
       /source "\$ROOT_DIR\/scripts\/mac-launcher-processes\.sh"/,
     );
-    assert.match(script, /loomic_stop_ports /);
+    assert.match(script, /zora_stop_ports /);
   }
 });

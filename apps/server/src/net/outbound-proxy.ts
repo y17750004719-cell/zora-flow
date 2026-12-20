@@ -3,9 +3,10 @@ import type {
   GlobalOutboundProxyConfig,
   ProviderProxyConfig,
   ProxyResolutionSource,
-} from "@loomic/shared";
-import { redactProxyUrl, validateProxyUrl } from "@loomic/shared";
+} from "@zora/shared";
+import { redactProxyUrl, validateProxyUrl } from "@zora/shared";
 import { Agent, Dispatcher, ProxyAgent, setGlobalDispatcher } from "undici";
+import { readEnvWithFallback } from "../config/env-fallback.js";
 
 export type ProxyResolution = {
   source: ProxyResolutionSource;
@@ -25,7 +26,13 @@ let localOrigins = new Set<string>();
 export function setRuntimeGlobalOutboundProxy(
   config: GlobalOutboundProxyConfig,
   localPort = Number(
-    process.env.LOOMIC_SERVER_PORT ?? process.env.PORT ?? 3001,
+    readEnvWithFallback(
+      process.env,
+      "ZORA_SERVER_PORT",
+      "LOOMIC_SERVER_PORT",
+    ) ??
+      process.env.PORT ??
+      3001,
   ),
 ) {
   globalConfig = { ...config };
@@ -34,7 +41,7 @@ export function setRuntimeGlobalOutboundProxy(
       `http://127.0.0.1:${localPort}`,
       `http://localhost:${localPort}`,
       `http://[::1]:${localPort}`,
-      process.env.LOOMIC_WEB_ORIGIN,
+      readEnvWithFallback(process.env, "ZORA_WEB_ORIGIN", "LOOMIC_WEB_ORIGIN"),
     ].filter((value): value is string => Boolean(value)),
   );
 }
@@ -43,7 +50,7 @@ export function getRuntimeGlobalOutboundProxy() {
   return { ...globalConfig };
 }
 
-export function isLocalLoomicTarget(target: string | URL) {
+export function isLocalZoraTarget(target: string | URL) {
   try {
     const url = new URL(target);
     return localOrigins.has(url.origin);
@@ -65,7 +72,7 @@ export function resolveOutboundProxy(
   connectionProxy: ProviderProxyConfig | undefined,
   target?: string | URL,
 ): ProxyResolution {
-  if (target && isLocalLoomicTarget(target))
+  if (target && isLocalZoraTarget(target))
     return { source: "local_direct_exempt", label: "本地服务强制直连" };
   if (connectionProxy?.mode === "custom" && connectionProxy.url) {
     const url = validateProxyUrl(connectionProxy.url);

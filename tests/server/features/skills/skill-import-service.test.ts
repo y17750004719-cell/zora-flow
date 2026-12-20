@@ -167,7 +167,7 @@ const manifest = "---\nname: demo\ndescription: A demo\n---\n# Demo";
 const archiveUrl = "https://registry.npmjs.org/demo/-/demo-1.0.0.tgz";
 
 it("streams a regular npm tarball and applies the byte limit even to skipped files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-skill-tar-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-skill-tar-"));
   try {
     await mkdir(join(root, "package/scripts"), { recursive: true });
     await writeFile(join(root, "package/SKILL.md"), manifest);

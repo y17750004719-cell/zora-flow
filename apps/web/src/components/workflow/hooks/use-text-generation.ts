@@ -1,6 +1,6 @@
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { generateCanvasText } from "@/lib/server-api";
-import { connectedWorkflowTexts, isWorkflowTextEdge } from "@loomic/shared";
+import { connectedWorkflowTexts, isWorkflowTextEdge } from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { resolveOrderedNodeReferences } from "../utils/reference-order";
 import type { WorkflowGraph } from "./use-workflow-graph";

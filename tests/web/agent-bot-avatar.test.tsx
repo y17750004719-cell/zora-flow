@@ -3,8 +3,8 @@ import {
   AgentBotAvatar,
   resolveCanvasSurfaceTheme,
 } from "@/components/agent-bot-avatar";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 
 const motion = vi.hoisted(() => ({ reduced: false }));

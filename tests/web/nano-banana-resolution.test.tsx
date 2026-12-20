@@ -11,8 +11,6 @@ import {
   normalizeWorkflowImageSettings,
   resolveImageOptionsForModel,
 } from "@/providers/image-options";
-import { getZhenzhenImageCapabilities } from "@loomic/addon-zhenzhen/image-options";
-import { resolveImageCapabilitiesForProtocol } from "@loomic/shared";
 import {
   cleanup,
   render,
@@ -21,6 +19,8 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getZhenzhenImageCapabilities } from "@zora/addon-zhenzhen/image-options";
+import { resolveImageCapabilitiesForProtocol } from "@zora/shared";
 import { useRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -65,7 +65,7 @@ const older = {
     "openai",
   ),
 };
-const preferenceKey = "loomic:image-model-preference";
+const preferenceKey = "zora:image-model-preference";
 
 afterEach(() => {
   cleanup();

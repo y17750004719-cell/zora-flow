@@ -76,7 +76,7 @@ if (thread)
     () => new FileCheckpointer(db).getTuple({ configurable: thread }),
     10,
   );
-results.database_bytes = (await stat(join(root, "loomic.db"))).size;
+results.database_bytes = (await stat(join(root, "zora.db"))).size;
 results.sqlite_process_rss_bytes = process.memoryUsage().rss;
 console.log(JSON.stringify(results, null, 2));
 await queue.shutdown();

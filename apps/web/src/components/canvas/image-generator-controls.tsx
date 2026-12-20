@@ -1,12 +1,12 @@
 "use client";
 import { useComposerBoundary } from "@/components/canvas/composer-boundary";
 import { Popover } from "@base-ui/react/popover";
-import { IMAGE_ASPECT_RATIO_AUTO } from "@loomic/shared";
+import { IMAGE_ASPECT_RATIO_AUTO } from "@zora/shared";
 import type {
   ImageGenerationMode,
   ImageOutputOptions,
   ImageThinkingLevel,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { ChevronDown, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ImageModelInfo } from "../../lib/server-api";

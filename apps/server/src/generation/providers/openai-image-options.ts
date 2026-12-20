@@ -4,7 +4,7 @@ import {
   type OpenAIImageWireSpec,
   calculateImageModelSize,
   resolveOpenAIWireSpec,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ImageGenerateParams } from "../types.js";
 import { GenerationError } from "../utils.js";
 

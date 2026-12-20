@@ -1,6 +1,6 @@
 "use client";
 
-import type { DraftMessage, QueuedMessage } from "@loomic/shared";
+import type { DraftMessage, QueuedMessage } from "@zora/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export const MAX_QUEUE_SIZE = 10;

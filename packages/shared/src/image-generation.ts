@@ -1,8 +1,8 @@
 import type {
   ImageGenerationOptions,
   ImageOutputOptions,
-} from "@loomic/addon-sdk";
-import type { ImageModelCapabilities } from "@loomic/addon-sdk/image-capabilities";
+} from "@zora/addon-sdk";
+import type { ImageModelCapabilities } from "@zora/addon-sdk/image-capabilities";
 export const IMAGE_RATIOS = {
   square: "1:1",
   portrait: "2:3",
@@ -28,14 +28,14 @@ export type {
   ImageSvgOptions,
   LayerDecompositionCapabilities,
   ImageModelCapabilities,
-} from "@loomic/addon-sdk/image-capabilities";
+} from "@zora/addon-sdk/image-capabilities";
 
-export type { ImageCustomSizeBounds } from "@loomic/addon-sdk/image-size";
+export type { ImageCustomSizeBounds } from "@zora/addon-sdk/image-size";
 
 export type {
   ImageGenerationOptions,
   ImageOutputOptions,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 
 export const SIZE_MAP = {
   square: ["1024x1024", "2048x2048", "4096x4096", "8192x8192"],
@@ -169,7 +169,7 @@ export function nearestImageAspectRatio(
   );
 }
 
-export { fitRegionSizeToBounds } from "@loomic/addon-sdk/image-size";
+export { fitRegionSizeToBounds } from "@zora/addon-sdk/image-size";
 
 export function isLayerDecompositionOnlyModel(
   capabilities: ImageModelCapabilities | undefined,

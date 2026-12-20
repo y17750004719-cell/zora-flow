@@ -13,7 +13,7 @@ it.each(["posix", "win32"] as const)(
     const { isWithinRoot } = await import(
       "../../../apps/server/src/lib/path-within.js"
     );
-    const root = platform === "win32" ? "C:\\Loomic\\data" : "/Loomic/data";
+    const root = platform === "win32" ? "C:\\Zora\\data" : "/Zora/data";
     const join = path[platform].join;
     expect(isWithinRoot(root, root)).toBe(true);
     expect(isWithinRoot(root, join(root, "storage", "image.png"))).toBe(true);
@@ -26,8 +26,8 @@ it.each(["posix", "win32"] as const)(
     );
     expect(isWithinRoot(platform === "win32" ? "C:\\" : "/", root)).toBe(true);
     if (platform === "win32") {
-      expect(isWithinRoot(root, "C:/loomic/data/storage/image.png")).toBe(true);
-      expect(isWithinRoot(root, "D:\\Loomic\\data\\image.png")).toBe(false);
+      expect(isWithinRoot(root, "C:/zora/data/storage/image.png")).toBe(true);
+      expect(isWithinRoot(root, "D:\\Zora\\data\\image.png")).toBe(false);
       expect(
         isWithinRoot(
           "\\\\server\\share\\data",

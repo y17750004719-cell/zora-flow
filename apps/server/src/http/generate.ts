@@ -10,7 +10,7 @@ import { requireAuth, sendDomainError } from "./route-helpers.js";
 import {
   applicationErrorCodeSchema,
   canonicalImageRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type {
   AuthenticatedUser,

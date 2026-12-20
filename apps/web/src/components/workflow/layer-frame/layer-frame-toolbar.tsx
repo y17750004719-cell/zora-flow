@@ -1,4 +1,4 @@
-import type { LayerFrameItem } from "@loomic/shared";
+import type { LayerFrameItem } from "@zora/shared";
 import { Check, ExternalLink, Layers } from "lucide-react";
 import { useState } from "react";
 import type { WorkflowNode } from "../types";

@@ -88,7 +88,7 @@ class MeteredModel extends FakeListChatModel {
 it.each([1, 12])(
   "streams %i concurrent local DeepAgent responses and reloads messages, statistics and checkpoints",
   async (concurrency) => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-agent-e2e-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-agent-e2e-"));
     const env = loadServerEnv({
       dataRoot: root,
       localStorageRoot: join(root, "storage"),

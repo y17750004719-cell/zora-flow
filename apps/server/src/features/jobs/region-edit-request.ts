@@ -1,16 +1,16 @@
-import type { ImageRegion } from "@loomic/addon-sdk";
-import { createTransparentEditMask } from "@loomic/addon-sdk/image-expand";
+import type { ImageRegion } from "@zora/addon-sdk";
+import { createTransparentEditMask } from "@zora/addon-sdk/image-expand";
 import {
   fitRegionSizeToBounds,
   pickNearestAspectRatio,
   pickRegionResolution,
-} from "@loomic/addon-sdk/image-size";
+} from "@zora/addon-sdk/image-size";
 import {
   IMAGE_RATIOS,
   type ImageExpandResolution,
   type ImageModelCapabilities,
   resolveRegionEditStrategy,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ImageGenerateParams } from "../../generation/types.js";
 import { GenerationError } from "../../generation/utils.js";
 

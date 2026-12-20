@@ -7,8 +7,8 @@ import type {
   StreamEvent,
   WsCommandAck,
   WsRpcRequest,
-} from "@loomic/shared";
-import { normalizeStreamEvent } from "@loomic/shared";
+} from "@zora/shared";
+import { normalizeStreamEvent } from "@zora/shared";
 import { clientLogger } from "../lib/client-logger";
 import { getServerBaseUrl } from "../lib/env";
 

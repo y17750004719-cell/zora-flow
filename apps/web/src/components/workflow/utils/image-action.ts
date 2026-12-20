@@ -1,4 +1,4 @@
-import type { ImageActionKind } from "@loomic/addon-sdk";
+import type { ImageActionKind } from "@zora/addon-sdk";
 
 export type ImageAction = ImageActionKind;
 export const actionLabels = {

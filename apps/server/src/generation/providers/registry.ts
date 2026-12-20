@@ -1,7 +1,7 @@
 import {
   isLayerDecompositionOnlyModel,
   resolveImageModelProfile,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   ImageProvider,
   ModelInfo,

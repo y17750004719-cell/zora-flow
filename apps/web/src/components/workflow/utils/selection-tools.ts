@@ -1,4 +1,9 @@
 import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "@/lib/legacy-storage";
+import {
   Crop,
   Download,
   Eraser,
@@ -35,11 +40,12 @@ const legacyTools = allSelectionTools.filter(
   (tool) => tool !== "expand" && tool !== "upscale" && tool !== "decompose",
 );
 
-const storageKey = "loomic:selection-toolbar-preference";
+const storageKey = "zora:selection-toolbar-preference";
+const legacyKey = legacyStorageKey(storageKey);
 
 function readPreference(): SelectionToolPreference {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = readMigratedStorageItem(storageKey, legacyKey);
     if (!raw) return defaultSelectionTools;
     const { pinned, showNames, seen } = JSON.parse(raw);
     const next = Array.isArray(pinned)
@@ -82,8 +88,9 @@ export function useSelectionTools() {
     setPreference(next: SelectionToolPreference) {
       setPreference(next);
       try {
-        localStorage.setItem(
+        writeMigratedStorageItem(
           storageKey,
+          legacyKey,
           JSON.stringify({ ...next, seen: allSelectionTools }),
         );
       } catch {

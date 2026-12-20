@@ -1,5 +1,5 @@
 "use client";
-import type { CanvasNodeUi } from "@loomic/addon-sdk";
+import type { CanvasNodeUi } from "@zora/addon-sdk";
 import type { ReactElement, ReactNode } from "react";
 import {
   type Definition,

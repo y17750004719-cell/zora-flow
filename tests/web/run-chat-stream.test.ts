@@ -1,6 +1,6 @@
 import type { WebSocketHandle } from "@/hooks/use-websocket";
 import { runChatStream } from "@/lib/run-chat-stream";
-import type { RunCreateRequest, StreamEvent } from "@loomic/shared";
+import type { RunCreateRequest, StreamEvent } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 
 const request: RunCreateRequest = {

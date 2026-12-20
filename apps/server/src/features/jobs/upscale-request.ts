@@ -1,14 +1,14 @@
 import {
   fitRegionSizeToBounds,
   pickNearestAspectRatio,
-} from "@loomic/addon-sdk/image-size";
+} from "@zora/addon-sdk/image-size";
 import {
   IMAGE_RATIOS,
   type ImageModelCapabilities,
   type ImageUpscaleResolution,
   isUpscaleResolutionSupported,
   supportsImageUpscale,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ImageGenerateParams } from "../../generation/types.js";
 import { GenerationError } from "../../generation/utils.js";
 

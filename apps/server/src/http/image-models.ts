@@ -1,4 +1,4 @@
-import type { ImageModelInfo } from "@loomic/shared";
+import type { ImageModelInfo } from "@zora/shared";
 import type { FastifyInstance } from "fastify";
 import { getAvailableImageModels } from "../generation/providers/registry.js";
 

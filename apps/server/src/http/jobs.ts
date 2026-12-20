@@ -9,7 +9,7 @@ import {
 } from "../generation/video-request-service.js";
 import { isZodError, requireAuth, sendDomainError } from "./route-helpers.js";
 
-import type { BackgroundJobStatus, BackgroundJobType } from "@loomic/shared";
+import type { BackgroundJobStatus, BackgroundJobType } from "@zora/shared";
 import {
   createImageJobRequestSchema,
   createVideoJobRequestSchema,
@@ -20,7 +20,7 @@ import {
   jobListResponseSchema,
   jobResponseSchema,
   storedImageToolRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { ServerEnv } from "../config/env.js";
 import type { LocalClient, RequestAuthenticator } from "../database/user.js";

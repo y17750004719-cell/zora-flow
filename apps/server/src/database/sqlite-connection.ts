@@ -1,9 +1,93 @@
-import { chmodSync, mkdirSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { GROUPS } from "./tables.js";
 
 const connections = new Map<string, Database.Database>();
+export const SQLITE_DB_FILENAME = "zora.db";
+export const LEGACY_SQLITE_DB_FILENAME = "loomic.db";
+const MIGRATION_LOCK = ".zora-db-migrate.lock";
+
+function migrateLegacySqliteIfNeeded(location: string) {
+  const target = join(location, SQLITE_DB_FILENAME);
+  const legacy = join(location, LEGACY_SQLITE_DB_FILENAME);
+  if (existsSync(target)) {
+    if (existsSync(legacy))
+      console.warn("Both zora.db and legacy loomic.db exist; keeping zora.db");
+    return;
+  }
+  if (!existsSync(legacy)) return;
+  const lock = join(location, MIGRATION_LOCK);
+  const deadline = Date.now() + 5_000;
+  while (true) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 30_000)
+          rmSync(lock, { recursive: true, force: true });
+      } catch {}
+      if (existsSync(target)) return;
+      if (Date.now() >= deadline)
+        throw new Error("Timed out waiting for SQLite migration lock");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try {
+    if (existsSync(target)) return;
+    const legacyDb = new Database(legacy, { timeout: 5_000 });
+    try {
+      legacyDb.pragma("busy_timeout = 5000");
+      legacyDb.pragma("wal_checkpoint(TRUNCATE)");
+    } finally {
+      legacyDb.close();
+    }
+    const migrating = `${target}.migrating`;
+    rmSync(migrating, { force: true });
+    copyFileSync(legacy, migrating);
+    chmodSync(migrating, 0o600);
+    const check = new Database(migrating, { readonly: true });
+    let result: unknown;
+    try {
+      result = check.pragma("quick_check", { simple: true });
+    } finally {
+      check.close();
+    }
+    for (const suffix of ["-wal", "-shm"])
+      rmSync(`${migrating}${suffix}`, { force: true });
+    if (result !== "ok") {
+      rmSync(migrating, { force: true });
+      throw new Error(`SQLite quick_check failed: ${String(result)}`);
+    }
+    renameSync(migrating, target);
+    const backup = join(location, "loomic.db.pre-zora-backup");
+    if (!existsSync(backup)) renameSync(legacy, backup);
+    for (const suffix of ["-wal", "-shm"])
+      rmSync(`${legacy}${suffix}`, { force: true });
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+export function resolveSqliteDbPath(root: string) {
+  const location = resolve(root);
+  return join(
+    location,
+    existsSync(join(location, SQLITE_DB_FILENAME))
+      ? SQLITE_DB_FILENAME
+      : LEGACY_SQLITE_DB_FILENAME,
+  );
+}
 export const TABLES = Object.values(GROUPS).flat();
 const columns = [
   "id",
@@ -52,7 +136,8 @@ export function getSqlite(root: string): Database.Database {
   const cached = connections.get(location);
   if (cached?.open) return cached;
   mkdirSync(location, { recursive: true, mode: 0o700 });
-  const path = join(location, "loomic.db");
+  migrateLegacySqliteIfNeeded(location);
+  const path = join(location, SQLITE_DB_FILENAME);
   const db = new Database(path, { timeout: 5000 });
   chmodSync(path, 0o600);
   db.pragma("journal_mode = WAL");

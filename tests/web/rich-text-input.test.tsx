@@ -5,7 +5,6 @@ import {
   RichTextInput,
   type RichTextInputHandle,
 } from "@/components/rich-text-input";
-import type { ContentBlock, MessageMention } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -14,6 +13,7 @@ import {
   screen,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ContentBlock, MessageMention } from "@zora/shared";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

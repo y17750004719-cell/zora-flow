@@ -3,7 +3,7 @@ import {
   MAX_LAYERS_PER_FRAME,
   isLayerFrameCompositeFresh,
   parseImageRatio,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkflowGraph } from "../hooks/use-workflow-graph";
 import type { WorkflowNode } from "../types";

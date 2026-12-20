@@ -7,9 +7,14 @@ import {
   type StreamEvent,
   type ToolArtifact,
   isJobTerminal,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import { clientLogger } from "../lib/client-logger";
+import {
+  legacyStorageKey,
+  removeMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "../lib/legacy-storage";
 import { fetchJob, getAssetUrl } from "../lib/server-api";
 
 // --- Constants ---
@@ -21,23 +26,50 @@ const MAX_POLL_DURATION_MS = 31 * 60 * 1_000;
 
 type PersistedJob = { jobId: string; jobType: string; sessionId: string };
 
+function parsePersistedJobs(value: string | null): PersistedJob[] | null {
+  if (value === null) return [];
+  try {
+    const entries: unknown = JSON.parse(value);
+    if (!Array.isArray(entries)) return null;
+    return entries.filter(
+      (entry): entry is PersistedJob =>
+        !!entry &&
+        typeof entry.jobId === "string" &&
+        typeof entry.jobType === "string" &&
+        typeof entry.sessionId === "string",
+    );
+  } catch {
+    return null;
+  }
+}
+
 function pollingStorageKey(canvasId: string) {
-  return `loomic:pending-jobs:${canvasId}`;
+  return `zora:pending-jobs:${canvasId}`;
+}
+function legacyPollingStorageKey(canvasId: string) {
+  return legacyStorageKey(pollingStorageKey(canvasId));
 }
 
 function readPersistedJobs(canvasId: string): PersistedJob[] {
   try {
-    const value = localStorage.getItem(pollingStorageKey(canvasId));
-    const entries: unknown = value ? JSON.parse(value) : [];
-    return Array.isArray(entries)
-      ? entries.filter(
-          (entry): entry is PersistedJob =>
-            !!entry &&
-            typeof entry.jobId === "string" &&
-            typeof entry.jobType === "string" &&
-            typeof entry.sessionId === "string",
-        )
-      : [];
+    const current = localStorage.getItem(pollingStorageKey(canvasId));
+    const legacy = localStorage.getItem(legacyPollingStorageKey(canvasId));
+    const parsedCurrent = parsePersistedJobs(current);
+    const parsedLegacy = parsePersistedJobs(legacy);
+    const jobs = parsedCurrent ?? [];
+    const ids = new Set(jobs.map((job) => job.jobId));
+    for (const job of parsedLegacy ?? [])
+      if (!ids.has(job.jobId)) {
+        jobs.push(job);
+        ids.add(job.jobId);
+      }
+    if (legacy !== null && parsedCurrent && parsedLegacy)
+      writeMigratedStorageItem(
+        pollingStorageKey(canvasId),
+        legacyPollingStorageKey(canvasId),
+        JSON.stringify(jobs),
+      );
+    return jobs;
   } catch {
     return [];
   }
@@ -45,11 +77,19 @@ function readPersistedJobs(canvasId: string): PersistedJob[] {
 
 function persistJob(canvasId: string, job: PersistedJob) {
   try {
+    if (
+      !parsePersistedJobs(localStorage.getItem(pollingStorageKey(canvasId))) ||
+      !parsePersistedJobs(
+        localStorage.getItem(legacyPollingStorageKey(canvasId)),
+      )
+    )
+      return;
     const jobs = readPersistedJobs(canvasId).filter(
       (entry) => entry.jobId !== job.jobId,
     );
-    localStorage.setItem(
+    writeMigratedStorageItem(
       pollingStorageKey(canvasId),
+      legacyPollingStorageKey(canvasId),
       JSON.stringify([...jobs, job]),
     );
   } catch {
@@ -59,13 +99,27 @@ function persistJob(canvasId: string, job: PersistedJob) {
 
 function forgetJob(canvasId: string, jobId: string) {
   try {
+    if (
+      !parsePersistedJobs(localStorage.getItem(pollingStorageKey(canvasId))) ||
+      !parsePersistedJobs(
+        localStorage.getItem(legacyPollingStorageKey(canvasId)),
+      )
+    )
+      return;
     const jobs = readPersistedJobs(canvasId).filter(
       (entry) => entry.jobId !== jobId,
     );
     if (jobs.length) {
-      localStorage.setItem(pollingStorageKey(canvasId), JSON.stringify(jobs));
+      writeMigratedStorageItem(
+        pollingStorageKey(canvasId),
+        legacyPollingStorageKey(canvasId),
+        JSON.stringify(jobs),
+      );
     } else {
-      localStorage.removeItem(pollingStorageKey(canvasId));
+      removeMigratedStorageItem(
+        pollingStorageKey(canvasId),
+        legacyPollingStorageKey(canvasId),
+      );
     }
   } catch {
     // Polling still works in this tab when browser storage is unavailable.

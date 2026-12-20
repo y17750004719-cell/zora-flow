@@ -2,7 +2,7 @@ import {
   type ImageOutputOptions,
   supportsImageOutputCompression,
   supportsTransparentImageFormat,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { z } from "zod";
 export function validateImageProviderOptions(
   options: ImageOutputOptions,

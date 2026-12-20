@@ -1,7 +1,7 @@
 "use client";
 
 import { usePrefersReducedMotion } from "@/components/ui/motif/use-prefers-reduced-motion";
-import type { AgentAvatarConfig } from "@loomic/shared";
+import type { AgentAvatarConfig } from "@zora/shared";
 import {
   BotAvatar,
   autoInk,

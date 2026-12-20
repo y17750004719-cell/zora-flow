@@ -4,7 +4,6 @@ import {
   saveGlobalAgentAvatar,
 } from "@/lib/agent-avatar-sync";
 import { ApiApplicationError } from "@/lib/server-api";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -13,6 +12,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
@@ -80,7 +80,8 @@ vi.mock("@/lib/agent-avatar-sync", () => ({
   subscribeAgentAvatarChanges: () => () => {},
 }));
 vi.mock("@/components/canvas/agent-bot-position", () => ({
-  AGENT_BOT_POSITION_STORAGE_KEY: "loomic:agent-bot-position:v1",
+  clearStoredBotPosition: () =>
+    localStorage.removeItem("zora:agent-bot-position:v1"),
 }));
 
 describe("AgentAvatarSettingsSection", () => {

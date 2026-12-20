@@ -11,7 +11,7 @@ import {
   isSupportedImageRequestSize,
   supportsImageOutputCompression,
   supportsTransparentImageFormat,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useState } from "react";
 import type { ImageModelInfo } from "../../lib/server-api";
 import {

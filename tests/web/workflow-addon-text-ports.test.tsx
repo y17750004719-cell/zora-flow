@@ -1,11 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import assert from "node:assert/strict";
-import type {
-  CanvasHost,
-  CanvasNodeUi,
-  NodeDescriptor,
-} from "@loomic/addon-sdk";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { CanvasHost, CanvasNodeUi, NodeDescriptor } from "@zora/addon-sdk";
 import type { ReactElement, ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import { workflowCanvasFixture } from "./helpers/workflow-canvas-state";

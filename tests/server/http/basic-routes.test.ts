@@ -55,7 +55,7 @@ describe("basic public and model routes", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       ok: true,
-      service: "loomic-server",
+      service: "zora-server",
       version: "test-version",
     });
   });

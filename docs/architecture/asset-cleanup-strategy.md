@@ -18,11 +18,11 @@ API 服务启动时执行一次清理，并在本地时间每天 02:00 继续执
 
 ## 手动维护入口
 
-`POST /api/admin/cleanup-storage` 使用同一套清理逻辑。先在根目录 `.env.local` 配置 `LOOMIC_ADMIN_CLEANUP_TOKEN` 并重启 API；通过 `X-Loomic-Admin-Token` 传递令牌，不要写入前端或仓库。
+`POST /api/admin/cleanup-storage` 使用同一套清理逻辑。先在根目录 `.env.local` 配置 `ZORA_ADMIN_CLEANUP_TOKEN` 并重启 API；通过 `X-Zora-Admin-Token` 传递令牌，不要写入前端或仓库。
 
 ```bash
 curl --fail-with-body -X POST http://localhost:3001/api/admin/cleanup-storage \
-  -H "X-Loomic-Admin-Token: $LOOMIC_ADMIN_CLEANUP_TOKEN"
+  -H "X-Zora-Admin-Token: $ZORA_ADMIN_CLEANUP_TOKEN"
 ```
 
 未配置令牌返回 503，未认证返回 401，令牌缺失或错误返回 403，执行失败返回 500 且不暴露内部错误。成功返回 `success`、`markedForDeletion`、`deleted`、`pending`、`failed` 和 `duration`；`pending` 表示仍在保留期内的部分，维护计数不代表已删除项目数或全部磁盘文件数。

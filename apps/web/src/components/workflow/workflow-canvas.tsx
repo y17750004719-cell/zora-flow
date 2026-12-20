@@ -19,12 +19,6 @@ import {
   useDiscoveredCanvasContexts,
 } from "@/providers/addon-nodes";
 import {
-  computeLayerCompositionSignature,
-  connectedWorkflowTexts,
-  isLayerDecompositionOnlyModel,
-} from "@loomic/shared";
-import { connectedWorkflowImages } from "@loomic/shared";
-import {
   type Edge,
   ReactFlow,
   ReactFlowProvider,
@@ -33,6 +27,12 @@ import {
   useNodesInitialized,
   useReactFlow,
 } from "@xyflow/react";
+import {
+  computeLayerCompositionSignature,
+  connectedWorkflowTexts,
+  isLayerDecompositionOnlyModel,
+} from "@zora/shared";
+import { connectedWorkflowImages } from "@zora/shared";
 import { useReducedMotion } from "framer-motion";
 import { FileText, ImageUp, Sparkles, Video, X } from "lucide-react";
 import { useTheme } from "next-themes";

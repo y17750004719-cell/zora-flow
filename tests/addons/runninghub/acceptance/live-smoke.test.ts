@@ -53,7 +53,7 @@ async function smoke() {
     await readFile(join(config, ".env"), "utf8"),
   ).LOOMIC_PROVIDER_RUNNINGHUB_RUNNINGHUB_API_KEY;
   assert(key, "RunningHub credential is missing");
-  const root = await mkdtemp(join(tmpdir(), "loomic-rh-live-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-rh-live-"));
   console.log({ isolatedDataRoot: root, webappId });
   const configStore = createRuntimeProviderConfigStore(root);
   await configStore.initialize([]);

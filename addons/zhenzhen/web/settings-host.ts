@@ -1,4 +1,4 @@
-import type { AddonConnection } from "@loomic/addon-sdk";
+import type { AddonConnection } from "@zora/addon-sdk";
 import type {
   ButtonHTMLAttributes,
   ComponentType,

@@ -1,6 +1,6 @@
-import type { JobPolicy } from "@loomic/addon-sdk";
-import { imageGenerationFailureMode } from "@loomic/shared";
-import type { BackgroundJobType } from "@loomic/shared";
+import type { JobPolicy } from "@zora/addon-sdk";
+import { imageGenerationFailureMode } from "@zora/shared";
+import type { BackgroundJobType } from "@zora/shared";
 
 import type { ServerEnv } from "../../config/env.js";
 import type { LocalClient } from "../../database/admin.js";

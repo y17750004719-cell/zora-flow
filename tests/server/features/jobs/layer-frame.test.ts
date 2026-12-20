@@ -2,12 +2,12 @@ import type { LookupAddress, LookupAllOptions } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { get as httpsGet } from "node:https";
 import { PassThrough, Readable, addAbortSignal } from "node:stream";
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
 import {
   type LayerFrameItem,
   computeLayerCompositionSignature,
   imageToolModelBindingFor,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import {

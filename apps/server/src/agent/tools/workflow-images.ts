@@ -1,7 +1,7 @@
 import {
   isLayerFrameCompositeFresh,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { CatalogImage } from "./image-catalog.js";
 
 export function workflowImages(

@@ -1,4 +1,4 @@
-import type { JobPolicy } from "@loomic/addon-sdk";
+import type { JobPolicy } from "@zora/addon-sdk";
 
 export const workflowJobPolicy = {
   queue: "workflow_run_jobs",

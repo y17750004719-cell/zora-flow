@@ -44,7 +44,7 @@ import {
 } from "../../packages/shared/src/index.js";
 import * as sharedExports from "../../packages/shared/src/index.js";
 
-describe("@loomic/shared contracts", () => {
+describe("@zora/shared contracts", () => {
   it("validates the saved output marker and persisted download receipt", () => {
     const marker = backgroundJobSchema.pick({ has_saved_output: true });
     for (const value of [true, false, undefined]) {
@@ -679,7 +679,7 @@ describe("@loomic/shared contracts", () => {
       viewport: { x: 0, y: 0, zoom: 1 },
     };
     const parsed = workflowCanvasContentSchema.parse(content);
-    expect(parsed).toMatchObject(content);
+    expect(parsed).toMatchObject({ ...content, format: "zora-workflow" });
     const texts = connectedWorkflowTexts(parsed.nodes, parsed.edges, "c");
     expect(connectedWorkflowImages(parsed.nodes, parsed.edges, "c")).toEqual(
       {},
@@ -689,6 +689,17 @@ describe("@loomic/shared contracts", () => {
       "World\n\n# Hello\n\nown",
     );
     expect(composeWorkflowPrompt([], " ")).toBe("");
+  });
+
+  it("reads legacy workflow format and normalizes it for the next write", () => {
+    const parsed = workflowCanvasContentSchema.parse({
+      format: "loomic-workflow",
+      version: 1,
+      nodes: [],
+      edges: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+    expect(parsed.format).toBe("zora-workflow");
   });
 
   it("validates plugin handles from supplied node descriptors", () => {
@@ -955,12 +966,12 @@ describe("@loomic/shared contracts", () => {
   it("shares the health response schema for server and web", () => {
     const parsed = healthResponseSchema.parse({
       ok: true,
-      service: "loomic-server",
+      service: "zora-server",
       version: "0.1.0",
     });
 
     expect(parsed.ok).toBe(true);
-    expect(parsed.service).toBe("loomic-server");
+    expect(parsed.service).toBe("zora-server");
   });
 
   it.each([
@@ -1033,7 +1044,7 @@ describe("@loomic/shared contracts", () => {
           {
             mentionType: "brand-kit-asset",
             id: "brand-logo-1",
-            label: "Loomic 主 Logo",
+            label: "Zora 主 Logo",
             assetType: "logo",
             fileUrl: "https://example.com/logo.png",
           },
@@ -1101,13 +1112,13 @@ describe("@loomic/shared contracts", () => {
     const parsed = viewerResponseSchema.parse({
       profile: {
         id: "user_123",
-        email: "maker@loomic.test",
-        displayName: "Loomic Maker",
+        email: "maker@zora.test",
+        displayName: "Zora Maker",
         avatarUrl: "https://example.com/avatar.png",
       },
       workspace: {
         id: "workspace_123",
-        name: "Loomic Maker",
+        name: "Zora Maker",
         type: "personal",
         ownerUserId: "user_123",
       },
@@ -1148,7 +1159,7 @@ describe("@loomic/shared contracts", () => {
           description: createRequest.description,
           workspace: {
             id: "workspace_123",
-            name: "Loomic Maker",
+            name: "Zora Maker",
             type: "personal",
             ownerUserId: "user_123",
           },
@@ -1264,7 +1275,7 @@ describe("@loomic/shared contracts", () => {
             description: "Primary workspace project",
             workspace: {
               id: "workspace_123",
-              name: "Loomic Maker",
+              name: "Zora Maker",
               type: "personal",
               ownerUserId: "user_123",
             },

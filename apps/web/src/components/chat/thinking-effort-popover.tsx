@@ -2,10 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import type {
-  ChatModelThinkingCapability,
-  ThinkingEffort,
-} from "@loomic/shared";
+import type { ChatModelThinkingCapability, ThinkingEffort } from "@zora/shared";
 import { Gauge, X } from "lucide-react";
 import { useBreakpoint } from "../../hooks/use-breakpoint";
 import {

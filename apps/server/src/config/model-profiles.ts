@@ -1,4 +1,4 @@
-import type { ContextStatus, ModelContext } from "@loomic/shared";
+import type { ContextStatus, ModelContext } from "@zora/shared";
 import {
   type ProviderConnection,
   type ServerEnv,

@@ -50,7 +50,7 @@ type Props = {
   request: WorkflowApi;
   confirm?: (options: ConfirmOptions) => Promise<boolean>;
   ProviderProxyFields?: import("react").ComponentType<{
-    connection: import("@loomic/addon-sdk").AddonConnection & {
+    connection: import("@zora/addon-sdk").AddonConnection & {
       hasKey: boolean;
       keyPreview: string;
       apiKey?: string | undefined;

@@ -15,7 +15,7 @@ import {
   midjourneyVersionOptions,
   mjParamsSchema,
   mjVersion,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { ArrowLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { applyMidjourneyVersionPatch } from "./midjourney-param-helpers";

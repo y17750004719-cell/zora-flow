@@ -6,7 +6,7 @@ import {
   profileUpdateResponseSchema,
   unauthenticatedErrorResponseSchema,
   viewerResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { LocalClient, RequestAuthenticator } from "../database/user.js";
 import {

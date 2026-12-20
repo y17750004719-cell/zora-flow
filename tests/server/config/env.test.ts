@@ -71,13 +71,13 @@ describe("loadServerEnv AI routes", () => {
       {
         LOOMIC_AUTH_MODE: "local",
         LOOMIC_LOCAL_USER_EMAIL: "maker@local.test",
-        LOOMIC_STORAGE_ROOT: "/tmp/loomic-storage",
+        LOOMIC_STORAGE_ROOT: "/tmp/zora-storage",
       },
     );
 
     expect(env.authMode).toBe("local");
     expect(env).not.toHaveProperty("localUserEmail");
-    expect(env.localStorageRoot).toBe("/tmp/loomic-storage");
+    expect(env.localStorageRoot).toBe("/tmp/zora-storage");
   });
 
   it("ignores the retired generic OpenAI variables", () => {

@@ -1,7 +1,7 @@
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { imageActionAdapters } from "@/providers/addons";
-import type { ImageActionKind } from "@loomic/addon-sdk";
-import type { WorkflowActions } from "@loomic/shared";
+import type { ImageActionKind } from "@zora/addon-sdk";
+import type { WorkflowActions } from "@zora/shared";
 import { useEffect, useState } from "react";
 import type { PreparedImageAction, WorkflowCanvasContextValue } from "../types";
 

@@ -1,9 +1,9 @@
 {
-  "name": "@loomic/addon-runninghub",
+  "name": "@zora/addon-runninghub",
   "version": "0.0.0",
   "type": "module",
   "private": true,
-  "loomicAddon": true,
+  "zoraAddon": true,
   "exports": {
     "./manifest": "./addon.ts",
     "./workflow": "./workflow.ts",
@@ -18,7 +18,7 @@
     "./node": "./web/node.tsx"
   },
   "dependencies": {
-    "@loomic/addon-sdk": "workspace:*",
+    "@zora/addon-sdk": "workspace:*",
     "better-sqlite3": "^13.0.3",
     "fastify": "^5.2.1",
     "file-type": "^19.0.0",

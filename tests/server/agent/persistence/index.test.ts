@@ -20,7 +20,7 @@ afterEach(async () => {
   }
 });
 async function fixture() {
-  const dataRoot = await mkdtemp(join(tmpdir(), "loomic-persistence-"));
+  const dataRoot = await mkdtemp(join(tmpdir(), "zora-persistence-"));
   roots.push(dataRoot);
   const service = createAgentPersistenceService({ dataRoot });
   const persistence = await service.getPersistence();

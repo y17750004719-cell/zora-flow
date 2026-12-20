@@ -1,4 +1,4 @@
-import type { WorkflowCanvasDetail } from "@loomic/shared";
+import type { WorkflowCanvasDetail } from "@zora/shared";
 
 type Canvas = WorkflowCanvasDetail;
 
@@ -14,7 +14,7 @@ export function workflowCanvasFixture(
     version: 1,
     ...details,
     content: {
-      format: "loomic-workflow",
+      format: "zora-workflow",
       version: 1,
       nodes: [],
       edges: [],

@@ -17,12 +17,12 @@ import {
   readMediaGenerationParams,
   redactMediaDetailText,
   videoArtifactSchema,
-} from "@loomic/shared";
-import type { StreamEvent, ToolArtifact } from "@loomic/shared";
+} from "@zora/shared";
+import type { StreamEvent, ToolArtifact } from "@zora/shared";
 
-import { contextCompactedEventSchema } from "@loomic/shared";
-import { contextStatusSchema, tokenUsageSchema } from "@loomic/shared";
-import type { TokenUsage } from "@loomic/shared";
+import { contextCompactedEventSchema } from "@zora/shared";
+import { contextStatusSchema, tokenUsageSchema } from "@zora/shared";
+import type { TokenUsage } from "@zora/shared";
 import {
   classifyRunError,
   sanitizeErrorForClient,
@@ -115,7 +115,7 @@ export async function* adaptDeepAgentStream(
 
       if (
         evt.event === "on_custom_event" &&
-        evt.name === "loomic.usage.recorded"
+        evt.name === "zora.usage.recorded"
       ) {
         const usage = tokenUsageSchema.safeParse(evt.data?.usage);
         if (usage.success && typeof evt.data?.id === "string")
@@ -148,7 +148,7 @@ export async function* adaptDeepAgentStream(
       }
       if (
         evt.event === "on_custom_event" &&
-        evt.name === "loomic.context.updated"
+        evt.name === "zora.context.updated"
       ) {
         const parsed = contextStatusSchema.safeParse(evt.data);
         if (parsed.success)
@@ -163,7 +163,7 @@ export async function* adaptDeepAgentStream(
 
       if (
         evt.event === "on_custom_event" &&
-        evt.name === "loomic.context.compacted"
+        evt.name === "zora.context.compacted"
       ) {
         const parsed = contextCompactedEventSchema.safeParse({
           type: "context.compacted",

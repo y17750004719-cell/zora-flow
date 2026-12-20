@@ -3,7 +3,7 @@
 import type {
   ImageActionParams,
   ImageActionParamsFormProps,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import type { ComponentType } from "react";
 import type { Field } from "../workflow.js";
 import { FieldControl } from "./field-control.js";

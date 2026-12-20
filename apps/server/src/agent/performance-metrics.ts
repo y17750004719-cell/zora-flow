@@ -1,5 +1,5 @@
-import type { RunPerformance, TokenUsage } from "@loomic/shared";
-import { tokenUsageSchema } from "@loomic/shared";
+import type { RunPerformance, TokenUsage } from "@zora/shared";
+import { tokenUsageSchema } from "@zora/shared";
 import {
   INTERNAL_MODEL_TAGS,
   extractUsage,
@@ -58,7 +58,7 @@ export class PerformanceMetricsCollector {
     const id = event.run_id;
     if (
       event.event === "on_custom_event" &&
-      event.name === "loomic.usage.recorded"
+      event.name === "zora.usage.recorded"
     ) {
       const requestId = event.data?.id;
       if (typeof requestId !== "string" || this.completed.has(requestId))

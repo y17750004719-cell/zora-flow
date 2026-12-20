@@ -5,7 +5,7 @@
  * same set of image/video generation providers. This module is the single
  * source of truth so that adding a new provider only requires a change here.
  */
-import { classifyConnectionModel } from "@loomic/shared";
+import { classifyConnectionModel } from "@zora/shared";
 import { bridgeAddon, getProviderAddon } from "../../addons/registry.js";
 import type { ServerEnv } from "../../config/env.js";
 import { resolveConnectionFetch } from "../../net/outbound-proxy.js";

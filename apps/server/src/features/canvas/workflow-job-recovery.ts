@@ -1,5 +1,5 @@
-import type { WorkflowCanvasContent } from "@loomic/shared";
-import type { BackgroundJobType } from "@loomic/shared";
+import type { WorkflowCanvasContent } from "@zora/shared";
+import type { BackgroundJobType } from "@zora/shared";
 import {
   getNodeDescriptors,
   imageActionDescriptors,

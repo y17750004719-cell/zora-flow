@@ -40,7 +40,7 @@ describe("buildApp", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       ok: true,
-      service: "loomic-server",
+      service: "zora-server",
     });
   });
 
@@ -107,7 +107,7 @@ describe("buildApp", () => {
   });
 
   it("keeps a configured remote origin restricted to that origin", async () => {
-    const app = createApp("https://loomic.example");
+    const app = createApp("https://zora.example");
     expect(
       (
         await app.inject({
@@ -122,7 +122,7 @@ describe("buildApp", () => {
         await app.inject({
           method: "GET",
           url: "/api/health",
-          headers: { origin: "https://loomic.example" },
+          headers: { origin: "https://zora.example" },
         })
       ).statusCode,
     ).toBe(200);

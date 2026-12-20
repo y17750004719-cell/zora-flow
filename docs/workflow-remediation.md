@@ -44,13 +44,13 @@
 可复现覆盖率命令：
 
 ```sh
-pnpm --filter @loomic/web exec vitest run workflow-canvas --coverage \
+pnpm --filter @zora/web exec vitest run workflow-canvas --coverage \
   --coverage.include='src/components/workflow/**/*.{ts,tsx}' \
-  --coverage.reportsDirectory=/tmp/loomic-coverage-workflow
-pnpm --filter @loomic/server exec vitest run workflow --coverage \
+  --coverage.reportsDirectory=/tmp/zora-coverage-workflow
+pnpm --filter @zora/server exec vitest run workflow --coverage \
   --coverage.include='src/features/canvas/workflow*.ts' \
   --coverage.exclude='src/**/*.test.ts' \
-  --coverage.reportsDirectory=/tmp/loomic-coverage-workflow-server
+  --coverage.reportsDirectory=/tmp/zora-coverage-workflow-server
 ```
 
 ## 浏览器验收

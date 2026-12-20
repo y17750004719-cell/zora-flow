@@ -101,7 +101,7 @@ describe("workflow canvas storage", () => {
     await expect(service.getCanvas(user, canvasId)).resolves.toMatchObject({
       id: canvasId,
       canvasType: "workflow",
-      content,
+      content: { ...content, format: "zora-workflow" },
     });
 
     query.single.mockResolvedValue({
@@ -153,7 +153,9 @@ describe("workflow canvas storage", () => {
       service.saveCanvasContent(user, canvasId, loaded.content, 1),
     ).resolves.toEqual({ version: 2 });
     expect(query.update).toHaveBeenCalledWith(
-      expect.objectContaining({ content: orphanedContent }),
+      expect.objectContaining({
+        content: { ...orphanedContent, format: "zora-workflow" },
+      }),
     );
   });
 
@@ -170,7 +172,10 @@ describe("workflow canvas storage", () => {
       service.saveCanvasContent(user, canvasId, content, 2),
     ).resolves.toEqual({ version: 3 });
     expect(query.update).toHaveBeenCalledWith(
-      expect.objectContaining({ content, version: 3 }),
+      expect.objectContaining({
+        content: { ...content, format: "zora-workflow" },
+        version: 3,
+      }),
     );
     expect(query.eq).toHaveBeenCalledWith("canvas_type", "workflow");
 

@@ -1,4 +1,4 @@
-import type { TokenUsage } from "@loomic/shared";
+import type { TokenUsage } from "@zora/shared";
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object"
@@ -13,8 +13,8 @@ function count(...values: unknown[]): number | undefined {
 }
 
 export const INTERNAL_MODEL_TAGS = new Set([
-  "loomic:compaction",
-  "loomic:visual-critic",
+  "zora:compaction",
+  "zora:visual-critic",
 ]);
 
 /** Normalize complete request samples, never text deltas or cumulative run totals. */

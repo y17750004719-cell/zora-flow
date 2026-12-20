@@ -2,12 +2,12 @@ import {
   DEFAULT_AGENT_AVATAR_CONFIG,
   normalizeAgentAvatarConfig,
   workflowActionsSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   Json,
   WorkspaceSettings,
   WorkspaceSettingsUpdateRequest,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
 

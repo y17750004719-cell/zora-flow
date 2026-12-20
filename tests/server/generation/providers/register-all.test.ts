@@ -6,12 +6,12 @@ import {
   imageToolModelBindingFor,
   isUpscaleResolutionSupported,
   resolveRegionEditStrategy,
-} from "@loomic/shared";
+} from "@zora/shared";
 import Fastify from "fastify";
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
 import { formatImageModelCatalogForAgent } from "../../../../apps/server/src/agent/media-model-catalog-prompt.js";
 import { resolveImageRequestWithPreference } from "../../../../apps/server/src/agent/media-preference-merge.js";
 import { buildApp } from "../../../../apps/server/src/app.js";
@@ -20,8 +20,8 @@ import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connect
 import { getExecutor } from "../../../../apps/server/src/features/jobs/job-executor.js";
 import { createJobService } from "../../../../apps/server/src/features/jobs/job-service.js";
 import "../../../../apps/server/src/features/jobs/executors/image-generation.js";
-import { ZHENZHEN_CONNECTIONS } from "@loomic/addon-zhenzhen/config";
-import { ZhenzhenVideoProvider } from "@loomic/addon-zhenzhen/server/video-provider";
+import { ZHENZHEN_CONNECTIONS } from "@zora/addon-zhenzhen/config";
+import { ZhenzhenVideoProvider } from "@zora/addon-zhenzhen/server/video-provider";
 import { emptyWorkflowContent } from "../../../../apps/server/src/features/canvas/workflow-canvas-service.js";
 import { buildRegionEditGenerateParams } from "../../../../apps/server/src/features/jobs/region-edit-request.js";
 import { buildUpscaleGenerateParams } from "../../../../apps/server/src/features/jobs/upscale-request.js";
@@ -208,7 +208,7 @@ describe("registerAllProviders OpenAI connections", () => {
       baseUrl: "https://relay.test/v1",
       capabilities: ["image"] as const,
     };
-    const root = await mkdtemp(join(tmpdir(), "loomic-region-capabilities-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-region-capabilities-"));
     const env = loadServerEnv(
       {
         dataRoot: root,

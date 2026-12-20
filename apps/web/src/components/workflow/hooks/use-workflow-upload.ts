@@ -1,7 +1,7 @@
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
 import { uploadFile } from "@/lib/server-api";
-import { isWorkflowTextEdge } from "@loomic/shared";
+import { isWorkflowTextEdge } from "@zora/shared";
 import { useCallback } from "react";
 import type {
   WorkflowCanvasContextValue,

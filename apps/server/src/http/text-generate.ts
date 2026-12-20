@@ -6,7 +6,7 @@ import {
 import {
   generateCanvasTextRequestSchema,
   generateCanvasTextResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import sharp from "sharp";
 import { createStreamingChatModel } from "../agent/deep-agent.js";

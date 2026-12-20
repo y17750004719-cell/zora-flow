@@ -4,7 +4,7 @@ import type {
   ImageActionParams,
   ImageActionParamsFormProps,
   PreparedImageActionParamsPanel,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import { X } from "lucide-react";
 import type { ComponentType, KeyboardEvent, WheelEvent } from "react";
 import { useState } from "react";

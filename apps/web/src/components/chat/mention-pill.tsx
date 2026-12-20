@@ -1,6 +1,6 @@
 "use client";
 
-import type { MessageMention } from "@loomic/shared";
+import type { MessageMention } from "@zora/shared";
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { localMediaUrl } from "../../lib/local-media-url";

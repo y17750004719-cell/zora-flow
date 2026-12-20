@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { FileDatabase } from "../../../../apps/server/src/database/file-store.js";
 import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
@@ -23,7 +23,7 @@ afterEach(async () => {
   }
 });
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "loomic-media-policy-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-media-policy-"));
   roots.push(root);
   const env = {
     dataRoot: root,

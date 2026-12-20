@@ -18,11 +18,11 @@ import { ImageToolsSection } from "@/components/image-tools-section";
 import { ImageActionSettings } from "@/components/workflow/nodes/image-action-settings";
 import { notifyModelDirectoryChanged } from "@/lib/model-directory-sync";
 import type { ImageModelInfo } from "@/lib/server-api";
-import type { Definition } from "@loomic/addon-runninghub/workflow";
-import type { WorkflowActionSource, WorkflowActions } from "@loomic/shared";
+import type { Definition } from "@zora/addon-runninghub/workflow";
+import type { WorkflowActionSource, WorkflowActions } from "@zora/shared";
 
 vi.mock("@/providers/addons", async () => {
-  const { providerPlugin } = await import("@loomic/addon-runninghub/web");
+  const { providerPlugin } = await import("@zora/addon-runninghub/web");
   return { imageActionAdapters: [providerPlugin.imageActions] };
 });
 

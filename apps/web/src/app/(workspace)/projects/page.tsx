@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProjectSummary, WorkspaceSummary } from "@loomic/shared";
+import type { ProjectSummary, WorkspaceSummary } from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoadingScreen } from "@/components/loading-screen";

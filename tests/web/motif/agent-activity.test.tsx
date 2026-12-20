@@ -97,7 +97,7 @@ it.each([
   ["done", "已完成"],
   ["canceled", "已取消"],
   ["failed", "已中断"],
-] as const)("shows a static Loomic logo when %s", (status, label) => {
+] as const)("shows a static Zora logo when %s", (status, label) => {
   render(<Activity running={false} status={status} />);
   const button = screen.getByRole("button", { name: `${label} · 用时 4s` });
   const title = button.querySelector('[data-slot="agent-activity-title"]');
@@ -109,7 +109,7 @@ it.each([
   expect(button.querySelector(".animate-logo-float")).toBeNull();
 });
 
-it("shows a static Loomic logo while running with reduced motion", () => {
+it("shows a static Zora logo while running with reduced motion", () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === "(prefers-reduced-motion: reduce)",
   }));

@@ -4,7 +4,7 @@ import type {
   ContextBreakdown,
   ContextStatus,
   SessionStats,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ReactNode } from "react";
 
 const breakdownItems = [

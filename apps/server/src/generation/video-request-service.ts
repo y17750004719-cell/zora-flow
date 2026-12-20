@@ -3,7 +3,7 @@ import {
   type MediaPlacementContext,
   type VideoGenerationPayload,
   canonicalVideoRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   getAvailableVideoModels,
   getDefaultVideoModelId,

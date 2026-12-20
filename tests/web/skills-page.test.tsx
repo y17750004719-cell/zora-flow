@@ -48,13 +48,13 @@ const skill = {
   source: "system",
   updatedAt: "2026-10-18T00:00:00.000Z",
   version: "1.0.0",
-  author: "Loomic",
+  author: "Zora",
 };
 const marketSkill = {
   packageName: "poster-skill",
   name: "Poster market skill",
   description: "Community tool",
-  author: "Loomic",
+  author: "Zora",
   version: "1.0.0",
   downloads: 10,
   keywords: [],

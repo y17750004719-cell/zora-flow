@@ -95,7 +95,7 @@ describe("project thumbnails", () => {
   });
 
   it("writes thumbnails locally without using Supabase Storage", async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-project-thumbnail-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-project-thumbnail-"));
     const projectQuery = fluent({
       data: { workspace_id: "workspace-1" },
       error: null,
@@ -214,7 +214,7 @@ describe("project lifecycle", () => {
       expect.objectContaining({
         p_canvas_type: "workflow",
         p_canvas_content: expect.objectContaining({
-          format: "loomic-workflow",
+          format: "zora-workflow",
         }),
       }),
     );
@@ -319,7 +319,7 @@ describe("project lifecycle", () => {
     const client = { from: vi.fn(() => workspaceQuery), operation };
     const service = createProjectService({
       createUserClient: () => client as never,
-      localStorageRoot: "/tmp/loomic-test-storage",
+      localStorageRoot: "/tmp/zora-test-storage",
       viewerService: {
         ensureViewer: vi.fn().mockResolvedValue({
           profile: { id: "resolved-local-user" },

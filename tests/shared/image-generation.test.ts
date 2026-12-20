@@ -1,7 +1,7 @@
 import {
   pickNearestAspectRatio,
   pickRegionResolution,
-} from "@loomic/addon-sdk/image-size";
+} from "@zora/addon-sdk/image-size";
 import { describe, expect, it } from "vitest";
 import {
   type ImageRatio,

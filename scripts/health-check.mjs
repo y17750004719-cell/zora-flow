@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "dotenv";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const envValue = (key) => env[key.replace(/^LOOMIC_/, "ZORA_")] ?? env[key];
 let env = { ...process.env };
 try {
   env = {
@@ -17,7 +18,7 @@ try {
 }
 const dataRoot = resolve(
   root,
-  (env.LOOMIC_DATA_ROOT || "data").replace(/^~\//, `${homedir()}/`),
+  (envValue("LOOMIC_DATA_ROOT") || "data").replace(/^~\//, `${homedir()}/`),
 );
 console.log(`Node.js: ${process.version}`);
 console.log(`项目数据：${dataRoot}`);
@@ -45,8 +46,16 @@ try {
   } finally {
     smoke.close();
   }
-  await access(resolve(dataRoot, "loomic.db"));
-  const db = new Database(resolve(dataRoot, "loomic.db"), { readonly: true });
+  const dbName = await access(resolve(dataRoot, "zora.db"))
+    .then(() => "zora.db")
+    .catch(async () => {
+      await access(resolve(dataRoot, "loomic.db"));
+      console.log(
+        "提示：检测到旧库 loomic.db，首次启动服务时将自动无损迁移至 zora.db",
+      );
+      return "loomic.db";
+    });
+  const db = new Database(resolve(dataRoot, dbName), { readonly: true });
   try {
     const status = db.pragma("quick_check", { simple: true });
     console.log(
@@ -66,7 +75,10 @@ try {
 }
 
 for (const [label, url] of [
-  ["API", `http://127.0.0.1:${env.LOOMIC_SERVER_PORT || "3001"}/api/health`],
+  [
+    "API",
+    `http://127.0.0.1:${envValue("LOOMIC_SERVER_PORT") || "3001"}/api/health`,
+  ],
   ["Web", "http://127.0.0.1:3000"],
 ]) {
   try {

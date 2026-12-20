@@ -1,6 +1,6 @@
 "use client";
 
-import { imagePreferenceParamsSchema } from "@loomic/shared";
+import { imagePreferenceParamsSchema } from "@zora/shared";
 import type { RefObject } from "react";
 import type { useImageModelPreference } from "../../hooks/use-image-model-preference";
 import { sanitizeImagePreferenceForModel } from "../../lib/media-preference-sanitize";

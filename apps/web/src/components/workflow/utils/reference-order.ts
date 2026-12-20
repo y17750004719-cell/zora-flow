@@ -1,10 +1,10 @@
 import { assetPreviewUrl } from "@/lib/local-media-url";
+import type { Edge } from "@xyflow/react";
 import {
   computeLayerCompositionSignature,
   connectedWorkflowTexts,
   isWorkflowTextEdge,
-} from "@loomic/shared";
-import type { Edge } from "@xyflow/react";
+} from "@zora/shared";
 import type { ImageReference, WorkflowNode } from "../types";
 import { workflowInputMimeType } from "./canvas-images";
 

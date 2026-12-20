@@ -4,8 +4,8 @@ import type {
 } from "@/components/chat/image-compare-lightbox";
 import { localMediaUrl } from "@/lib/local-media-url";
 import { getAddonNode } from "@/providers/addon-nodes";
-import { computeLayerCompositionSignature } from "@loomic/shared";
 import type { Edge } from "@xyflow/react";
+import { computeLayerCompositionSignature } from "@zora/shared";
 import type { WorkflowNode } from "../types";
 import { resolveIncomingNodeReferences } from "./reference-order";
 

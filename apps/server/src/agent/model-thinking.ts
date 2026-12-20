@@ -1,7 +1,7 @@
 import {
   type ThinkingEffort,
   resolveChatModelThinkingCapability,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getProviderAddon } from "../addons/registry.js";
 import type { ProviderConnection } from "../config/env.js";
 

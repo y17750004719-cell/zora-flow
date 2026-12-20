@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryStore } from "@langchain/langgraph-checkpoint";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { afterEach, expect, it } from "vitest";
 import {
   type CreativeRevision,
@@ -37,7 +37,7 @@ afterEach(async () => {
   }
 });
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "loomic-ledger-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-ledger-"));
   roots.push(root);
   const client = createLocalClient({
     dataRoot: root,

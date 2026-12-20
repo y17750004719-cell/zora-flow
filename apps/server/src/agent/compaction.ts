@@ -14,7 +14,7 @@ import {
   type TokenUsage,
   contextStatusSchema,
   tokenUsageSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { createMiddleware } from "langchain";
 import { z } from "zod";
 import { contextConfig } from "../config/context-config.js";
@@ -156,7 +156,7 @@ export function createContextMiddleware({
     },
   );
   return createMiddleware({
-    name: "loomicContext",
+    name: "zoraContext",
     stateSchema: z.object({
       _summarizationEvent: z
         .object({
@@ -207,7 +207,7 @@ export function createContextMiddleware({
         updatedAt: new Date().toISOString(),
       };
       if (emitContext)
-        await dispatchCustomEvent("loomic.context.updated", snapshot);
+        await dispatchCustomEvent("zora.context.updated", snapshot);
       return {
         _contextMeter: { ...meter, status: snapshot, temporaryTokens: 0 },
       };
@@ -215,10 +215,16 @@ export function createContextMiddleware({
     wrapModelCall: async (request, handler) => {
       // This hook is last: filesystem/tool prompts and temporary vision inputs are already attached.
       const rawHistory = request.messages.filter(
-        (message) => !message.additional_kwargs.loomic_request_only,
+        (message) =>
+          !(
+            message.additional_kwargs.zora_request_only ||
+            message.additional_kwargs.loomic_request_only
+          ),
       );
       const temporary = request.messages.filter(
-        (message) => message.additional_kwargs.loomic_request_only,
+        (message) =>
+          message.additional_kwargs.zora_request_only ||
+          message.additional_kwargs.loomic_request_only,
       );
       const previous = request.state._summarizationEvent;
       let history = capAgentMessages(
@@ -297,7 +303,7 @@ export function createContextMiddleware({
       });
       const publish = async (snapshot: ContextStatus) => {
         if (emitContext)
-          await dispatchCustomEvent("loomic.context.updated", snapshot);
+          await dispatchCustomEvent("zora.context.updated", snapshot);
       };
       let signal: AbortSignal | undefined;
       let summaryCalls = 0;
@@ -326,7 +332,7 @@ export function createContextMiddleware({
           response = await Promise.race([
             model.invoke([new HumanMessage(`${SUMMARY_PROMPT}${text}`)], {
               signal,
-              tags: ["loomic:compaction", "nostream"],
+              tags: ["zora:compaction", "nostream"],
               callbacks: [],
             }),
             stopped,
@@ -345,7 +351,7 @@ export function createContextMiddleware({
         if (usage) {
           cumulativeUsage = addUsage(cumulativeUsage, usage);
         }
-        await dispatchCustomEvent("loomic.usage.recorded", {
+        await dispatchCustomEvent("zora.usage.recorded", {
           id: randomUUID(),
           kind: "summary",
           durationMs: performance.now() - summaryStartedAt,
@@ -477,7 +483,7 @@ export function createContextMiddleware({
           durationMs: Date.now() - started,
         });
         if (emitContext)
-          await dispatchCustomEvent("loomic.context.compacted", metadata);
+          await dispatchCustomEvent("zora.context.compacted", metadata);
       }
       if (pressure() >= budget.limit) await compact(false);
       await publish(status(pressure()));

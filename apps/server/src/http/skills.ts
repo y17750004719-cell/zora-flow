@@ -6,7 +6,7 @@ import {
   skillUpdateRequestSchema,
   workspaceSkillListResponseSchema,
   workspaceSkillToggleRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type {

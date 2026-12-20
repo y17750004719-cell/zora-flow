@@ -5,10 +5,16 @@ import {
   type ModelInfo,
   type ThinkingEffort,
   thinkingEffortSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useSyncExternalStore } from "react";
+import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "../lib/legacy-storage";
 
-const key = "loomic:agent-thinking-effort";
+const key = "zora:agent-thinking-effort";
+const legacyKey = legacyStorageKey(key);
 const initialEffort = "medium";
 const listeners = new Set<() => void>();
 let selection: ThinkingEffort = initialEffort;
@@ -17,7 +23,9 @@ let writeFailed = false;
 function read(): ThinkingEffort {
   if (writeFailed) return selection;
   try {
-    const parsed = thinkingEffortSchema.safeParse(localStorage.getItem(key));
+    const parsed = thinkingEffortSchema.safeParse(
+      readMigratedStorageItem(key, legacyKey),
+    );
     return parsed.success ? parsed.data : initialEffort;
   } catch {
     return selection;
@@ -39,8 +47,7 @@ function subscribe(listener: () => void) {
 function setThinkingEffort(value: ThinkingEffort) {
   selection = value;
   try {
-    localStorage.setItem(key, value);
-    writeFailed = false;
+    writeFailed = !writeMigratedStorageItem(key, legacyKey, value);
   } catch {
     writeFailed = true;
   }

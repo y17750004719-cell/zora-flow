@@ -1,4 +1,4 @@
-import type { SkillCreateRequest, SkillUpdateRequest } from "@loomic/shared";
+import type { SkillCreateRequest, SkillUpdateRequest } from "@zora/shared";
 import { dynamicFrom } from "../../database/dynamic.js";
 import type { FileState, RecordData } from "../../database/file-store.js";
 import {

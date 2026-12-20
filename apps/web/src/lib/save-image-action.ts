@@ -1,4 +1,4 @@
-import type { WorkflowActionSource, WorkflowActions } from "@loomic/shared";
+import type { WorkflowActionSource, WorkflowActions } from "@zora/shared";
 import {
   fetchWorkspaceSettings,
   imageActionsChannel,

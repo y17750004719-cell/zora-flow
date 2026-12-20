@@ -4,7 +4,7 @@ import {
   LOCAL_USER_ID,
   LOCAL_USER_NAME,
   LOCAL_WORKSPACE_ID,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { tableRows } from "./file-store.js";
 import type { FileState, RecordData } from "./file-store.js";
 import { dataError, insertRecord } from "./records.js";
@@ -17,6 +17,7 @@ export function bootstrapViewer(state: FileState) {
       email: LOCAL_USER_EMAIL,
       display_name: LOCAL_USER_NAME,
     });
+  if (profile.email === "local@loomic.app") profile.email = LOCAL_USER_EMAIL;
   const workspace =
     tableRows(state, "workspaces").find((w) => w.id === LOCAL_WORKSPACE_ID) ??
     insertRecord(state, "workspaces", {

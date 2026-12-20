@@ -6,8 +6,8 @@ import type {
   ActivityMeta,
   ChatSessionSummary,
   ContentBlock,
-} from "@loomic/shared";
-import type { ChatMessage as ChatMessageData } from "@loomic/shared";
+} from "@zora/shared";
+import type { ChatMessage as ChatMessageData } from "@zora/shared";
 import {
   createSession,
   deleteSession as deleteSessionApi,
@@ -345,7 +345,8 @@ export function useChatSessions({
           const index = previous.findIndex(
             ({ createdAt, id }) =>
               createdAt &&
-              (createdAt > reply.createdAt! ||
+              reply.createdAt &&
+              (createdAt > reply.createdAt ||
                 (createdAt === reply.createdAt && id > reply.id)),
           );
           return index < 0

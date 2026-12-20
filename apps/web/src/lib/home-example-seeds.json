@@ -6,7 +6,7 @@
     "examples": [
       {
         "title": "Design pixel-perfect web interface.",
-        "prompt": "Generate a landing page for a furniture shop called Loomic, Neo Brutalism style. These are the product images:",
+        "prompt": "Generate a landing page for a furniture shop called Zora, Neo Brutalism style. These are the product images:",
         "previewImages": [
           "/home-seeds/examples/nano-banana-pro/e1-1.webp",
           "/home-seeds/examples/nano-banana-pro/e1-2.webp",
@@ -131,7 +131,7 @@
           {
             "type": "image",
             "name": "Logo",
-            "imgSrc": "/home-seeds/inputs/common/loomic-logo.png"
+            "imgSrc": "/home-seeds/inputs/common/zora-logo.png"
           }
         ]
       }
@@ -283,7 +283,7 @@
           {
             "type": "image",
             "name": "Logo",
-            "imgSrc": "/home-seeds/inputs/common/loomic-logo.png"
+            "imgSrc": "/home-seeds/inputs/common/zora-logo.png"
           },
           {
             "type": "tool",
@@ -304,7 +304,7 @@
           {
             "type": "image",
             "name": "Logo",
-            "imgSrc": "/home-seeds/inputs/common/loomic-logo.png"
+            "imgSrc": "/home-seeds/inputs/common/zora-logo.png"
           },
           {
             "type": "tool",
@@ -672,7 +672,7 @@
           {
             "type": "image",
             "name": "Logo",
-            "imgSrc": "/home-seeds/inputs/common/loomic-logo.png"
+            "imgSrc": "/home-seeds/inputs/common/zora-logo.png"
           },
           {
             "type": "image",

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import websocket from "@fastify/websocket";
 import { AIMessageChunk } from "@langchain/core/messages";
-import { LOCAL_USER_ID } from "@loomic/shared";
+import { LOCAL_USER_ID } from "@zora/shared";
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
@@ -508,7 +508,7 @@ describe("Agent WebSocket stream", () => {
         (async function* () {
           yield {
             event: "on_custom_event",
-            name: "loomic.context.compacted",
+            name: "zora.context.compacted",
             run_id: "compact-1",
             data: {
               beforeTokens: 180000,
@@ -520,7 +520,7 @@ describe("Agent WebSocket stream", () => {
           };
           yield {
             event: "on_custom_event",
-            name: "loomic.context.updated",
+            name: "zora.context.updated",
             data: { ...status, tokens: 63000 },
           };
           yield {
@@ -534,7 +534,7 @@ describe("Agent WebSocket stream", () => {
           };
           yield {
             event: "on_custom_event",
-            name: "loomic.context.updated",
+            name: "zora.context.updated",
             data: status,
           };
           yield {

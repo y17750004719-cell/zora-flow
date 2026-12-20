@@ -1,7 +1,6 @@
 import { usePreparedImageActionSource } from "@/components/workflow/utils/prepared-image-action-source";
 import type { ImageModelInfo } from "@/lib/server-api";
 import { imageActionAdapters } from "@/providers/addons";
-import type { WorkflowActions } from "@loomic/shared";
 import {
   act,
   fireEvent,
@@ -10,6 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { WorkflowActions } from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   canvas,

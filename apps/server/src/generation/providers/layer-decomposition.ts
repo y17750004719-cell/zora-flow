@@ -1,18 +1,18 @@
 import type {
   LayerDecompositionProviderParams,
   RawDecomposedLayer,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 export type {
   LayerDecompositionProviderParams,
   RawDecomposedLayer,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import {
   type ImageModelCapabilities,
   type LayerDecompositionCapabilities,
   MAX_LAYERS_PER_FRAME,
   layerDecompositionOptionsSchema,
   validateLayerDecompositionRequestForCapabilities,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type OpenAI from "openai";
 import { z } from "zod";
 import { GenerationError } from "../utils.js";

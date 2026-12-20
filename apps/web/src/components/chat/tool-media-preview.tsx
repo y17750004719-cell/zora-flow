@@ -3,7 +3,7 @@
 import { Download, Image as ImageIcon, Video } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
-import type { ImageArtifact } from "@loomic/shared";
+import type { ImageArtifact } from "@zora/shared";
 import { imageDownloadFilename } from "../../lib/image-download-filename";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { getAssetUrl } from "../../lib/server-api";

@@ -1,7 +1,7 @@
 import {
   isLayerFrameCompositeFresh,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 export function workflowThumbnailAssetId(content: unknown): string | undefined {
   const parsed = workflowCanvasContentSchema.safeParse(content);

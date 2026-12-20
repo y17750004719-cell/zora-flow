@@ -1,7 +1,12 @@
 import {
+  legacyStorageKey,
+  removeMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "@/lib/legacy-storage";
+import {
   type WorkflowCanvasContent,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 export type WorkflowConflictDraft = {
   id: string;
   baseVersion: number;
@@ -33,7 +38,11 @@ const MAX_DRAFT_CHARS = 1_000_000;
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function conflictDraftPrefix(projectId: string, canvasId: string) {
-  return `loomic:canvas-draft:${encodeURIComponent(projectId)}:${encodeURIComponent(canvasId)}:`;
+  return `zora:canvas-draft:${encodeURIComponent(projectId)}:${encodeURIComponent(canvasId)}:`;
+}
+
+function draftPrefixPair(prefix: string) {
+  return [prefix, legacyStorageKey(prefix)] as const;
 }
 
 export function readConflictDrafts(prefix: string): WorkflowConflictDraft[] {
@@ -43,8 +52,17 @@ export function readConflictDrafts(prefix: string): WorkflowConflictDraft[] {
       storage.key(index),
     );
     const drafts: WorkflowConflictDraft[] = [];
+    const prefixes = draftPrefixPair(prefix);
     for (const key of keys) {
-      if (!key?.startsWith(prefix)) continue;
+      const matchedPrefix = prefixes.find((candidate) =>
+        key?.startsWith(candidate),
+      );
+      if (!matchedPrefix || !key) continue;
+      if (
+        matchedPrefix !== prefix &&
+        storage.getItem(prefix + key.slice(matchedPrefix.length)) !== null
+      )
+        continue;
       const raw = storage.getItem(key);
       if (!raw || raw.length > MAX_DRAFT_CHARS) continue;
       let json: unknown;
@@ -54,9 +72,17 @@ export function readConflictDrafts(prefix: string): WorkflowConflictDraft[] {
         continue;
       }
       const draft = parseDraft(json);
-      if (!draft || key !== prefix + draft.id) continue;
-      if (Date.now() - draft.createdAt >= DRAFT_TTL_MS) storage.removeItem(key);
-      else drafts.push(draft);
+      if (!draft || key !== matchedPrefix + draft.id) continue;
+      if (Date.now() - draft.createdAt >= DRAFT_TTL_MS) {
+        removeMigratedStorageItem(
+          prefix + draft.id,
+          legacyStorageKey(prefix + draft.id),
+        );
+      } else {
+        if (matchedPrefix !== prefix)
+          writeMigratedStorageItem(prefix + draft.id, key, raw);
+        drafts.push(draft);
+      }
     }
     return drafts.sort((a, b) => b.createdAt - a.createdAt);
   } catch {
@@ -85,8 +111,12 @@ export function writeConflictDraft(
       !existing.some((item) => item.id === id)
     )
       return { draft, stored: false };
-    window.localStorage.setItem(prefix + id, serialized);
-    return { draft, stored: true };
+    const stored = writeMigratedStorageItem(
+      prefix + id,
+      legacyStorageKey(prefix + id),
+      serialized,
+    );
+    return { draft, stored };
   } catch {
     return { draft, stored: false };
   }
@@ -94,7 +124,7 @@ export function writeConflictDraft(
 
 export function discardConflictDraft(prefix: string, id: string): void {
   try {
-    window.localStorage.removeItem(prefix + id);
+    removeMigratedStorageItem(prefix + id, legacyStorageKey(prefix + id));
   } catch {
     /* The current page can still remove its in-memory copy. */
   }
@@ -107,7 +137,7 @@ export function downloadConflictDraft(draft: WorkflowConflictDraft) {
   try {
     const link = document.createElement("a");
     link.href = url;
-    link.download = `loomic-canvas-draft-${draft.id}.json`;
+    link.download = `zora-canvas-draft-${draft.id}.json`;
     link.click();
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 1000);

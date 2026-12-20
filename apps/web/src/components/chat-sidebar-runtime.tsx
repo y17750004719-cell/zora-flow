@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   parseStoredImagePreference,
   parseStoredVideoPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   CanvasVisibleBounds,
   ImageArtifact,
@@ -14,7 +14,7 @@ import type {
   ToolBlock,
   VideoArtifact,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   normalizeAgentModelValue,
   useAgentModel,

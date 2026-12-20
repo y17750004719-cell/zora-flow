@@ -12,8 +12,8 @@ import {
   useState,
 } from "react";
 
-import { LoomicLogo } from "@/components/icons/loomic-logo";
-import { LoomicLogoAnimated } from "@/components/icons/loomic-logo-animated";
+import { ZoraLogo } from "@/components/icons/zora-logo";
+import { ZoraLogoAnimated } from "@/components/icons/zora-logo-animated";
 import { AgentDisclosure } from "@/components/ui/motif/agent-disclosure";
 import {
   LoadingState,
@@ -266,7 +266,7 @@ export const AgentActivityHeader = ({
 /**
  * The line that says where the run is: the wait while it goes, the receipt after.
  *
- * Loading State keeps the label and clock while the Loomic logo animates. When
+ * Loading State keeps the label and clock while the Zora logo animates. When
  * the run ends or motion is reduced, the logo is static.
  */
 export const AgentActivityTitle = ({
@@ -293,12 +293,12 @@ export const AgentActivityTitle = ({
         data-slot="agent-activity-title"
       >
         {reducedMotion ? (
-          <LoomicLogo
+          <ZoraLogo
             className="size-4 shrink-0 text-foreground/75"
             data-slot="agent-activity-mark"
           />
         ) : (
-          <LoomicLogoAnimated className="size-4 shrink-0 text-foreground/75" />
+          <ZoraLogoAnimated className="size-4 shrink-0 text-foreground/75" />
         )}
         <LoadingStateLabel>{label}</LoadingStateLabel>
         <LoadingStateClock startedAt={startedAt} />
@@ -315,7 +315,7 @@ export const AgentActivityTitle = ({
       )}
       data-slot="agent-activity-title"
     >
-      <LoomicLogo
+      <ZoraLogo
         aria-hidden="true"
         className="size-4 shrink-0 text-foreground/60"
         data-slot="agent-activity-mark"

@@ -9,15 +9,15 @@ import type {
   Json,
   MessageListResponse,
   SessionStats,
-} from "@loomic/shared";
-import { activityMetaSchema } from "@loomic/shared";
+} from "@zora/shared";
+import { activityMetaSchema } from "@zora/shared";
 
 import { tableRows } from "../../database/file-store.js";
 import { insertRecord, isVisibleRecord } from "../../database/records.js";
-import { agentRunPatch } from "../agent-runs/agent-run-service.js";
-import type { UpdateAgentRunInput } from "../agent-runs/types.js";
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
+import { agentRunPatch } from "../agent-runs/agent-run-service.js";
 import { aggregateSessionStats } from "../agent-runs/session-stats.js";
+import type { UpdateAgentRunInput } from "../agent-runs/types.js";
 import { DeletionError, createTrashService } from "../cleanup/trash-service.js";
 import { reconcileImageJobBlocks } from "../jobs/image-job-results.js";
 import type { ThreadService } from "./thread-service.js";

@@ -49,8 +49,8 @@ import type {
   ModelListResponse,
   WorkflowActions,
   WorkflowCanvasDetail,
-} from "@loomic/shared";
-import { normalizeAgentAvatarConfig } from "@loomic/shared";
+} from "@zora/shared";
+import { normalizeAgentAvatarConfig } from "@zora/shared";
 
 function WorkflowPageContent() {
   const searchParams = useSearchParams();

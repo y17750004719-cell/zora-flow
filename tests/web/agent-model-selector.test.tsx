@@ -85,12 +85,12 @@ describe("AgentModelSelector", () => {
     const thinking = screen.getByRole("button", { name: "gpt-6-sol" });
     expect(thinking).toHaveAccessibleDescription("思考");
     await user.click(thinking);
-    expect(localStorage.getItem("loomic:agent-model")).toContain("gpt-6-sol");
+    expect(localStorage.getItem("zora:agent-model")).toContain("gpt-6-sol");
     await user.click(screen.getByRole("button", { name: "Agent" }));
     await user.click(
       screen.getByRole("button", { name: "Auto (workspace default)" }),
     );
-    expect(localStorage.getItem("loomic:agent-model")).toBeNull();
+    expect(localStorage.getItem("zora:agent-model")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Agent" }));
     expect(
       screen.getByRole("button", { name: "Auto (workspace default)" }),

@@ -1,4 +1,4 @@
-# Loomic 本地开发命令
+# Zora 本地开发命令
 
 在仓库根目录执行。需要 Node.js 和 pnpm；也可以用 `corepack pnpm` 代替 `pnpm`。
 

@@ -1,4 +1,4 @@
-import { providerPlugin } from "@loomic/addon-zhenzhen/server";
+import { providerPlugin } from "@zora/addon-zhenzhen/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSkillService } from "../../../apps/server/src/features/skills/skill-service.js";
 import { GoogleImageProvider } from "../../../apps/server/src/generation/providers/google-image.js";

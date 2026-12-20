@@ -7,10 +7,6 @@ import {
   nodeDescriptors,
 } from "@/providers/addon-nodes";
 import {
-  type WorkflowCanvasDetail,
-  isValidWorkflowConnection,
-} from "@loomic/shared";
-import {
   type Connection,
   type Edge,
   type EdgeChange,
@@ -24,6 +20,10 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
+import {
+  type WorkflowCanvasDetail,
+  isValidWorkflowConnection,
+} from "@zora/shared";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { textNodeSize } from "../nodes/text-node";
 import type {

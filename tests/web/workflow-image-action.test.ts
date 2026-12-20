@@ -1,13 +1,13 @@
 import { useSelectionTools } from "@/components/workflow/utils/selection-tools";
-import { bindingError } from "@loomic/addon-runninghub/image-action-binding";
+import { act, renderHook } from "@testing-library/react";
+import { bindingError } from "@zora/addon-runninghub/image-action-binding";
 import {
   type Definition,
   type Field,
   type RunningHubSource,
   mappedActionInputs,
-} from "@loomic/addon-runninghub/workflow";
-import { workflowCanvasContentSchema } from "@loomic/shared";
-import { act, renderHook } from "@testing-library/react";
+} from "@zora/addon-runninghub/workflow";
+import { workflowCanvasContentSchema } from "@zora/shared";
 import { expect, it } from "vitest";
 
 const field = (slotId: string, kind: Field["kind"]): Field => ({
@@ -118,7 +118,7 @@ for (const sourceType of ["workflow", "app"] as const) {
       runKey: "688a9210-ccbd-44c8-a17d-7ab69bbafa53",
     };
     const content = {
-      format: "loomic-workflow",
+      format: "zora-workflow",
       version: 1,
       viewport: { x: 0, y: 0, zoom: 1 },
       nodes: [
@@ -155,7 +155,7 @@ for (const sourceType of ["workflow", "app"] as const) {
 }
 
 it("pins newly seen image tools before download and preserves an explicit unpin", () => {
-  const key = "loomic:selection-toolbar-preference";
+  const key = "zora:selection-toolbar-preference";
   localStorage.setItem(
     key,
     JSON.stringify({
@@ -195,7 +195,7 @@ it("pins newly seen image tools before download and preserves an explicit unpin"
 });
 
 it("inserts upscale before the already seen decomposition tool", () => {
-  const key = "loomic:selection-toolbar-preference";
+  const key = "zora:selection-toolbar-preference";
   const { result, unmount } = renderHook(useSelectionTools);
   try {
     const previous = [

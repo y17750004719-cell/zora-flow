@@ -1,4 +1,4 @@
-import { zhenzhenServerPlugin } from "@loomic/addon-zhenzhen/server";
+import { zhenzhenServerPlugin } from "@zora/addon-zhenzhen/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resolveImageRequestWithPreference,

@@ -19,7 +19,7 @@ import type {
   ThinkingEffort,
   VideoArtifact,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ChatInputHandle } from "../components/chat-input";
 import { buildChatDraft } from "../lib/chat-message-draft";
 import { clientLogger } from "../lib/client-logger";

@@ -10,7 +10,7 @@ import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connect
 import { seedSystemSkills } from "../../../../apps/server/src/features/bootstrap/seed-system-skills.js";
 
 it("seeds bundled skills and files once without replacing disabled or edited skills", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-skill-seed-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-skill-seed-"));
   try {
     const db = new FileDatabase(join(root, "data"));
     await db.transaction(bootstrapViewer);

@@ -16,7 +16,7 @@
 ## 数据与任务
 
 - `canvas_type` 区分 `excalidraw` 与 `workflow`，旧画布默认为 `excalidraw`。
-- 工作流使用 `loomic-workflow` 格式及独立 `/api/workflow-canvases/:id` 接口；两种保存接口拒绝覆盖另一种格式。
+- 工作流使用 `zora-workflow` 格式及独立 `/api/workflow-canvases/:id` 接口；两种保存接口拒绝覆盖另一种格式。
 - 保存带版本号，冲突时显示错误，保留当前页面供核对。
 - 素材和生成历史保存资产 ID，临时图片字节、视频 blob URL、上传状态不会写入画布。
 - 图片/视频任务带节点 ID 和幂等键；工作流任务结果不会写入 Excalidraw 元素。

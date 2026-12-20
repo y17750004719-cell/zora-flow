@@ -5,7 +5,7 @@ import {
   subscribeAgentAvatarChanges,
 } from "@/lib/agent-avatar-sync";
 import { updateWorkspaceSettings } from "@/lib/server-api";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/server-api", () => ({ updateWorkspaceSettings: vi.fn() }));

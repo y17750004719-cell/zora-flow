@@ -7,7 +7,7 @@ import {
   broadcastAgentBotPositionReset,
   subscribeAgentAvatarChanges,
 } from "@/lib/agent-avatar-sync";
-import type { AgentAvatarConfig } from "@loomic/shared";
+import type { AgentAvatarConfig } from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AGENT_BOT_DRAG_THRESHOLD_PX,

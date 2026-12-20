@@ -19,7 +19,7 @@ import {
   resolveImageModelOptions,
   resolveImageModelProfile,
   resolveImageOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ImageModelInfo } from "../lib/server-api";
 import { getImageAddon } from "./addons";
 

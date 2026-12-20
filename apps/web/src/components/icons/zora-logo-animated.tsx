@@ -2,17 +2,17 @@
 
 import { cn } from "@/lib/utils";
 
-interface LoomicLogoAnimatedProps {
+interface ZoraLogoAnimatedProps {
   className?: string;
 }
 
 /**
- * Loomic logo with full animations:
+ * Zora logo with full animations:
  * - Body: gentle float + breathing
  * - Star eye: slow rotation + scale
  * - Smile: stroke draw-in animation
  */
-export function LoomicLogoAnimated({ className }: LoomicLogoAnimatedProps) {
+export function ZoraLogoAnimated({ className }: ZoraLogoAnimatedProps) {
   return (
     <span
       className={cn("inline-block animate-logo-float", className)}

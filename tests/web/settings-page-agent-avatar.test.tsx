@@ -1,4 +1,3 @@
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -7,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({

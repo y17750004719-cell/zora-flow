@@ -5,7 +5,7 @@ import type {
   ImageGenerationPreference,
   MediaPlacementContext,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { AuthenticatedUser, LocalClient } from "../database/user.js";
 import { getAvailableVideoModels } from "../generation/providers/registry.js";
 import {

@@ -14,7 +14,7 @@ import {
   imageActionsChannel,
 } from "@/lib/server-api";
 import { Tabs } from "@base-ui/react/tabs";
-import type { WorkflowActionSource, WorkflowActions } from "@loomic/shared";
+import type { WorkflowActionSource, WorkflowActions } from "@zora/shared";
 import { useEffect, useRef, useState } from "react";
 
 const actions = [

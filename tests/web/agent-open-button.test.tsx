@@ -1,5 +1,4 @@
 import { AgentOpenButton } from "@/components/canvas/agent-open-button";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -9,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { createRef, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -197,7 +197,7 @@ describe("AgentOpenButton", () => {
       "@/lib/agent-avatar-sync"
     );
     localStorage.setItem(
-      "loomic:agent-bot-position:v1",
+      "zora:agent-bot-position:v1",
       JSON.stringify({
         anchorX: "right",
         offsetX: 0,
@@ -297,9 +297,7 @@ describe("AgentOpenButton", () => {
       fireEvent.click(button, { detail: 1 });
     };
     const stored = () =>
-      JSON.parse(
-        localStorage.getItem("loomic:agent-bot-position:v1") ?? "null",
-      );
+      JSON.parse(localStorage.getItem("zora:agent-bot-position:v1") ?? "null");
     const toggle = () => fireEvent.click(button, { detail: 1 });
 
     drag(1345, 49, 700, 200);

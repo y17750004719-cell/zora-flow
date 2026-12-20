@@ -1,4 +1,4 @@
-import { sanitizeReusableVideoMetadata } from "@loomic/addon-zhenzhen/server/video-models";
+import { sanitizeReusableVideoMetadata } from "@zora/addon-zhenzhen/server/video-models";
 import {
   type ImagePreferenceParams,
   type VideoPreferenceParams,
@@ -6,7 +6,7 @@ import {
   normalizeImageAspectRatioSelection,
   normalizeImageOutputOptions,
   videoPreferenceParamsSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getVideoAddon } from "../providers/addons";
 import { getImageParameterChoices } from "../providers/image-options";
 import type { ImageModelInfo, VideoModelInfo } from "./server-api";

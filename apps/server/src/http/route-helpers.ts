@@ -1,7 +1,7 @@
 import {
   applicationErrorResponseSchema,
   unauthenticatedErrorResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { RequestAuthenticator } from "../database/user.js";
 

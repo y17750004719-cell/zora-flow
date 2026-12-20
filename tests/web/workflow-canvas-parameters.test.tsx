@@ -1,11 +1,11 @@
 import { localMediaUrl } from "@/lib/local-media-url";
-import { getZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { getZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
 import {
   resolveImageCapabilitiesForProtocol,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+} from "@zora/shared";
 import { describe, expect, it, vi } from "vitest";
 import { canvas, getApi, show } from "./workflow-canvas.fixtures";
 

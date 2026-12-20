@@ -5,13 +5,13 @@ import {
   type WorkflowCanvasContent,
   type WorkflowCanvasNode,
   mediaPlacementContextSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   ImageBackground,
   ImageComplexity,
   ImageOutputFormat,
   ImageSvgOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 const outputFormats = ["png", "jpg", "webp", "gif", "svg"] as const;
 const backgrounds = ["auto", "opaque", "transparent"] as const;

@@ -1,5 +1,5 @@
-import type { CanvasHost } from "@loomic/addon-sdk";
 import type { Edge } from "@xyflow/react";
+import type { CanvasHost } from "@zora/addon-sdk";
 import type { Definition } from "../workflow.js";
 
 export type RunningHubCanvasNode = {

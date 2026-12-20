@@ -9,7 +9,7 @@ import {
   runCancelResponseSchema,
   runCreateRequestSchema,
   runCreateResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { AgentRunService } from "../agent/runtime.js";
 import type { RequestAuthenticator } from "../database/user.js";

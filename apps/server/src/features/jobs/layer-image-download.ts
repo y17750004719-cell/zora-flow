@@ -1,4 +1,4 @@
-import type { ProviderProxyConfig } from "@loomic/shared";
+import type { ProviderProxyConfig } from "@zora/shared";
 import { retryTransientDownload } from "./executors/executor-shared.js";
 import { downloadRemoteImageSafely } from "./safe-image-download.js";
 export const MAX_LAYER_IMAGE_BYTES = 25 * 1024 * 1024;

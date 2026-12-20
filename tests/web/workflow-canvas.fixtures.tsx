@@ -2,7 +2,6 @@ import { workflowCanvasFixture } from "./helpers/workflow-canvas-state";
 import "@testing-library/jest-dom/vitest";
 import assert from "node:assert/strict";
 import type { CanvasMenuActions } from "@/components/canvas/canvas-project-menu";
-import type { WorkflowCanvasDetail } from "@loomic/shared";
 import {
   type RenderResult,
   act,
@@ -14,6 +13,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactFlowState, Viewport } from "@xyflow/react";
+import type { WorkflowCanvasDetail } from "@zora/shared";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,7 +26,7 @@ const api = vi.hoisted(() => ({
   fetchWorkflowCanvas: vi.fn(),
   fetchWorkspaceSettings: vi.fn(),
   updateWorkspaceSettings: vi.fn(),
-  imageActionsChannel: "loomic:image-actions",
+  imageActionsChannel: "zora:image-actions",
   getAssetUrl: vi.fn(),
   saveWorkflowCanvas: vi.fn(),
   uploadFile: vi.fn(),

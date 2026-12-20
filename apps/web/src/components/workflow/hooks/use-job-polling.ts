@@ -10,7 +10,7 @@ import {
   isJobTerminal,
   layerDecompositionJobResultSchema,
   mjResultSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkflowNode, WorkflowOutput } from "../types";
 import type { WorkflowGraph } from "./use-workflow-graph";

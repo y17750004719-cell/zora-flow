@@ -11,7 +11,7 @@ describe("scoped filesystem reads", () => {
   });
 
   it("reads and searches the root without following sibling paths or symlinks", async () => {
-    parent = await mkdtemp(join(tmpdir(), "loomic-scoped-read-"));
+    parent = await mkdtemp(join(tmpdir(), "zora-scoped-read-"));
     const root = join(parent, "project");
     const outside = join(parent, "project-secret");
     await mkdir(join(root, "nested"), { recursive: true });

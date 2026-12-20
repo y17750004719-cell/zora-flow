@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 
-import type { MessageMention } from "@loomic/shared";
+import type { MessageMention } from "@zora/shared";
 import {
   type DeletionSnapshot,
   INLINE_NODE_SELECTOR,

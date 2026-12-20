@@ -16,16 +16,16 @@
 ## 已有环境配置
 
 服务器首次启动且运行时配置文件不存在时，会导入已有的
-`LOOMIC_PROVIDER_CHANGE2PRO_*` 连接配置。例如：
+`ZORA_PROVIDER_CHANGE2PRO_*` 连接配置。例如：
 
 ```dotenv
-LOOMIC_PROVIDER_IDS=change2pro
-LOOMIC_PROVIDER_CHANGE2PRO_ENABLED=true
-LOOMIC_PROVIDER_CHANGE2PRO_BASE_URL=https://api.change2pro.com
-LOOMIC_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_PROTOCOL=responses
-LOOMIC_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_BASE_URL=https://api.change2pro.com/v1
-LOOMIC_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_API_KEY=replace-with-your-key
-LOOMIC_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_MODELS=replace-with-your-model-id
+ZORA_PROVIDER_IDS=change2pro
+ZORA_PROVIDER_CHANGE2PRO_ENABLED=true
+ZORA_PROVIDER_CHANGE2PRO_BASE_URL=https://api.change2pro.com
+ZORA_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_PROTOCOL=responses
+ZORA_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_BASE_URL=https://api.change2pro.com/v1
+ZORA_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_API_KEY=replace-with-your-key
+ZORA_PROVIDER_CHANGE2PRO_CHAT_RESPONSES_MODELS=replace-with-your-model-id
 ```
 
 其他现有连接字段见 `.env.example`。通用的
@@ -35,7 +35,7 @@ provider 请使用设置页。运行时文件创建后，修改这些初始化�
 
 ## 文件、备份与回滚
 
-- 连接保存在 `<LOOMIC_DATA_ROOT>/provider_connections.json`（默认仓库内 `data/`），其中不含密钥。
+- 连接保存在 `<ZORA_DATA_ROOT>/provider_connections.json`（默认仓库内 `data/`），其中不含密钥。
 - 密钥以明文保存在同目录 `.env` 中，权限为 `0600`；这不是加密存储。
 - API 只返回脱敏预览。编辑时留空保留原密钥，Clear API key 后保存会清除密钥。
 - Server 与 Worker 必须以同一账号访问同一份配置。Server 保存后立即刷新，

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { expect, it } from "vitest";
 import { FileDatabase } from "../../../apps/server/src/database/file-store.js";
 import { closeSqlite } from "../../../apps/server/src/database/sqlite-connection.js";
@@ -16,7 +16,7 @@ import {
 import { ONE_PIXEL_PNG } from "../helpers/provider-fixtures.js";
 
 it("stores only references on new writes, deduplicates uploads against existing media and restores provider inputs", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-media-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-media-"));
   const client = createLocalClient({
     dataRoot: root,
     localStorageRoot: join(root, "media"),
@@ -105,7 +105,7 @@ it("stores only references on new writes, deduplicates uploads against existing 
 });
 
 it("cleans interrupted stream staging and protects registered media from replacement", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-stream-staging-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-stream-staging-"));
   const database = new FileDatabase(root);
   const bucket = "project-assets";
   const objectPath = "fixture/generated.mp4";

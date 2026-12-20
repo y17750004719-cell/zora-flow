@@ -20,7 +20,7 @@ const DEFAULTS: Record<string, RecordData> = {
     name: "Main Canvas",
     is_primary: false,
     content: {
-      format: "loomic-workflow",
+      format: "zora-workflow",
       version: 1,
       nodes: [],
       edges: [],

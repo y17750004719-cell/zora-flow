@@ -20,7 +20,7 @@ afterEach(async () => {
   }
 });
 it("rejects backups inside active data or media and excludes lock directories", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-backup-paths-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-backup-paths-"));
   roots.push(root);
   const storage = join(root, "storage");
   await mkdir(storage);
@@ -53,7 +53,7 @@ it("rejects backups inside active data or media and excludes lock directories", 
 });
 
 it("backs up and restores SQLite with an external media directory, preserving the previous installation", async () => {
-  const parent = await mkdtemp(join(tmpdir(), "loomic-external-"));
+  const parent = await mkdtemp(join(tmpdir(), "zora-external-"));
   roots.push(parent);
   const root = join(parent, "data");
   const storage = join(parent, "media");

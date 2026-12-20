@@ -56,7 +56,10 @@ test("host and shared source do not know the RunningHub provider", async () => {
 
 test("add-on source does not import host internals or shared", async () => {
   const source = await sourceText("addons", (file) => !file.includes(".test."));
-  assert.doesNotMatch(source, /from ["'][^"']*(?:apps\/|@\/|@loomic\/shared)/);
+  assert.doesNotMatch(
+    source,
+    /from ["'][^"']*(?:apps\/|@\/|@(?:zora|loomic)\/shared)/,
+  );
 });
 
 test("provider add-ons do not import one another", async () => {
@@ -64,8 +67,8 @@ test("provider add-ons do not import one another", async () => {
     sourceText("addons/runninghub", (file) => !file.includes(".test.")),
     sourceText("addons/zhenzhen", (file) => !file.includes(".test.")),
   ]);
-  assert.doesNotMatch(runningHub, /@loomic\/addon-zhenzhen/);
-  assert.doesNotMatch(zhenzhen, /@loomic\/addon-runninghub/);
+  assert.doesNotMatch(runningHub, /@(?:zora|loomic)\/addon-zhenzhen/);
+  assert.doesNotMatch(zhenzhen, /@(?:zora|loomic)\/addon-runninghub/);
 });
 
 test("ZHENZHEN sources contain no RunningHub implementation", async () => {
@@ -82,8 +85,7 @@ test("provider packages stay explicit build-time dependencies", async () => {
   const providerDependencies = ({ manifest }) =>
     Object.keys(manifest.dependencies)
       .filter(
-        (name) =>
-          name !== "@loomic/addon-sdk" && addonPackagePattern.test(name),
+        (name) => name !== "@zora/addon-sdk" && addonPackagePattern.test(name),
       )
       .sort();
   const installed = providerDependencies(server);

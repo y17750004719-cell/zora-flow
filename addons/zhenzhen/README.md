@@ -1,6 +1,6 @@
 # ZHENZHEN Add-on
 
-ZHENZHEN 的聊天、图片、视频实现和能力字段全部归本包维护。本包不导入 `apps/` 或 `@loomic/shared`；可以与通用模型能力重复定义字段。宿主仅负责连接装配、错误转换、HTTP/Agent 入口、画布数据以及 Job 的持久化、排队、恢复和素材存储。
+ZHENZHEN 的聊天、图片、视频实现和能力字段全部归本包维护。本包不导入 `apps/` 或 `@zora/shared`；可以与通用模型能力重复定义字段。宿主仅负责连接装配、错误转换、HTTP/Agent 入口、画布数据以及 Job 的持久化、排队、恢复和素材存储。
 
 ## 结构
 
@@ -81,7 +81,7 @@ Job API 中使用 `provider_options`。服务器在入队前及提交前校验�
 
 ## 以后添加特殊供应商
 
-1. 新建 `addons/<id>/` workspace 包，命名 `@loomic/addon-<id>`，入口 `addon.ts`，`package.json` 标记 `"loomicAddon": true`。
+1. 新建 `addons/<id>/` workspace 包，命名 `@zora/addon-<id>`，入口 `addon.ts`，`package.json` 标记 `"zoraAddon": true`。
 2. 导出 `./manifest`、`./server`、`./web`，两个运行入口统一导出 `providerPlugin`；manifest 使用 `apiVersion: 1` 和唯一的 ID、connectionId。
 3. 按 ZHENZHEN 的 Server/Web hooks 实现装配接口；供应商内部维护自己的模型与字段。Web 入口只能导出浏览器可用代码；通过 host ports 使用宿主 UI/API。
 4. 为 Server/Web workspace 声明包依赖并安装，运行 `pnpm addons:generate`。应用 dev/test/typecheck/build 也会刷新清单；检查生成清单和 TypeScript 错误后重启/构建。
@@ -91,7 +91,7 @@ Provider 扩展与画布 Node 扩展是两种契约。未来组件插件使用 `
 
 ## 验证
 
-运行 `pnpm --filter @loomic/addon-zhenzhen test` 验证型号基线、149 个最小请求、特殊协议、参数拒绝、边界隔离和 SDK 注册检查。宿主测试另外覆盖 Agent 真实注册目录、HTTP 私有字段入队、旧/新协议恢复、未知提交不重复扣费、嵌套素材恢复、旧图片参数、参数编辑器和样片成片准备。
+运行 `pnpm --filter @zora/addon-zhenzhen test` 验证型号基线、149 个最小请求、特殊协议、参数拒绝、边界隔离和 SDK 注册检查。宿主测试另外覆盖 Agent 真实注册目录、HTTP 私有字段入队、旧/新协议恢复、未知提交不重复扣费、嵌套素材恢复、旧图片参数、参数编辑器和样片成片准备。
 
 所有网络生成测试使用 fake fetch，不调用真实付费生成接口。上游账户权限、生成质量和实际计费不在本地模拟验证范围内。
 

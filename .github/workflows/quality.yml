@@ -19,12 +19,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm --filter @loomic/shared test
-      - run: pnpm --filter @loomic/addon-runninghub exec vitest run server --exclude 'acceptance/**'
-      - run: pnpm --filter @loomic/addon-zhenzhen test
-      - run: pnpm --filter @loomic/web exec vitest run --coverage
-      - run: pnpm --filter @loomic/server exec vitest run --coverage
-      - run: pnpm --filter @loomic/server benchmark:media
+      - run: pnpm --filter @zora/shared test
+      - run: pnpm --filter @zora/addon-runninghub exec vitest run server --exclude 'acceptance/**'
+      - run: pnpm --filter @zora/addon-zhenzhen test
+      - run: pnpm --filter @zora/web exec vitest run --coverage
+      - run: pnpm --filter @zora/server exec vitest run --coverage
+      - run: pnpm --filter @zora/server benchmark:media
 
   windows:
     runs-on: windows-latest
@@ -44,7 +44,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node -e "require('node:fs').copyFileSync('.env.example', '.env.local')"
       - run: pnpm health
-      - run: pnpm --filter @loomic/shared build
-      - run: pnpm --filter @loomic/server typecheck
+      - run: pnpm --filter @zora/shared build
+      - run: pnpm --filter @zora/server typecheck
       - run: pnpm test:workspace
-      - run: pnpm --filter @loomic/server exec vitest run
+      - run: pnpm --filter @zora/server exec vitest run

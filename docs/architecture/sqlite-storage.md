@@ -1,6 +1,6 @@
 # 本地 SQLite 存储
 
-项目、画布、聊天、任务、队列、技能、Agent Store 和 Checkpoint 共用 `data/loomic.db`。供应商配置、沙盒和媒体仍为文件。保留服务层 API、表名、状态值、软删除与版本冲突语义。
+项目、画布、聊天、任务、队列、技能、Agent Store 和 Checkpoint 共用 `data/zora.db`。供应商配置、沙盒和媒体仍为文件。保留服务层 API、表名、状态值、软删除与版本冲突语义。
 
 ## 存储和事务
 
@@ -28,7 +28,7 @@ Checkpoint 使用 LangGraph MemorySaver 的序列化和 pending-write 规则，�
 
 新数据目录首次打开时初始化 SQLite schema。早期 JSON 格式的导入命令已退役。
 
-先停止 API 和 Worker，再校验和备份。CLI 检查服务状态并持有维护锁。校验覆盖 SQLite 完整性、业务引用、唯一键、检查点及媒体 SHA256。`LOOMIC_STORAGE_ROOT` 指向数据目录外时，备份包含 `external-storage/`，恢复前需保持外置媒体目录配置。
+先停止 API 和 Worker，再校验和备份。CLI 检查服务状态并持有维护锁。校验覆盖 SQLite 完整性、业务引用、唯一键、检查点及媒体 SHA256。`ZORA_STORAGE_ROOT` 指向数据目录外时，备份包含 `external-storage/`，恢复前需保持外置媒体目录配置。
 
 ```sh
 pnpm verify:sqlite
@@ -38,8 +38,8 @@ pnpm restore:data "/absolute/path/to/data-backups/2026-11-15T12-00-00-000Z"
 
 恢复会先保留当前目录为 `data-before-restore-<时间>`，再复制备份。恢复后可对目标目录再次运行 `pnpm verify:sqlite`。
 
-手工备份同样必须停掉所有写入者，再复制整个目录，包括仍存在的 `loomic.db-wal` / `loomic.db-shm`。运行中分次复制这三个文件不能保证一致性，不要单独删 WAL 或数据库来处理锁问题。
+手工备份同样必须停掉所有写入者，再复制整个目录，包括仍存在的 `zora.db-wal` / `zora.db-shm`。运行中分次复制这三个文件不能保证一致性，不要单独删 WAL 或数据库来处理锁问题。
 
 `pnpm health` 检查数据库 quick_check；`pnpm benchmark:sqlite` 输出查询和空轮询 P50/P95、并发读取、恢复耗时和文件大小。生产数据上的压测只读，不创建外部生成任务。
 
-`pnpm --filter @loomic/server benchmark:media` 使用独立临时目录中的合成数据，输出消息更新和画布保存的 P50/P95、10 次并发消息更新耗时及实际加载的各表行数，并验证写入结果。此基准不访问用户数据库或外部供应商。
+`pnpm --filter @zora/server benchmark:media` 使用独立临时目录中的合成数据，输出消息更新和画布保存的 P50/P95、10 次并发消息更新耗时及实际加载的各表行数，并验证写入结果。此基准不访问用户数据库或外部供应商。

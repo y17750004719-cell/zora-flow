@@ -7,7 +7,7 @@ import { resolveAssetImages } from "../../../../apps/server/src/agent/tools/reso
 
 describe("resolve asset images", () => {
   it("resolves historical asset IDs from local storage", async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-agent-assets-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-agent-assets-"));
     const objectPath = "workspace-1/generated/old.png";
     const filePath = join(root, "project-assets", objectPath);
     await mkdir(dirname(filePath), { recursive: true });

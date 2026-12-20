@@ -129,14 +129,14 @@ vi.mock("../../../../apps/server/src/features/jobs/layer-decomposition.js", {
   spy: true,
 });
 
-import { fitRegionSizeToBounds } from "@loomic/addon-sdk/image-size";
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
-import { getZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
-import { ZhenzhenVideoProvider } from "@loomic/addon-zhenzhen/server/video-provider";
+import { fitRegionSizeToBounds } from "@zora/addon-sdk/image-size";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
+import { getZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
+import { ZhenzhenVideoProvider } from "@zora/addon-zhenzhen/server/video-provider";
 import {
   type ImageModelCapabilities,
   resolveImageCapabilitiesForProtocol,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getExecutor } from "../../../../apps/server/src/features/jobs/job-executor.js";
 import {
   executeLayerDecompositionJob,
@@ -167,7 +167,7 @@ let localStorageRoot: string;
 
 beforeEach(async () => {
   mocks.downloadImageBuffer.mockClear();
-  localStorageRoot = await mkdtemp(join(tmpdir(), "loomic-executor-fixture-"));
+  localStorageRoot = await mkdtemp(join(tmpdir(), "zora-executor-fixture-"));
 });
 afterEach(async () => {
   await rm(localStorageRoot, { recursive: true, force: true });
@@ -630,7 +630,7 @@ describe("layer decomposition job executor", () => {
         remote ? cancel : undefined,
       );
       const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import(
-        "@loomic/shared"
+        "@zora/shared"
       );
       const { loadServerEnv } = await import(
         "../../../../apps/server/src/config/env.js"
@@ -644,7 +644,7 @@ describe("layer decomposition job executor", () => {
       const { createJobService, JobCanceledError } = await import(
         "../../../../apps/server/src/features/jobs/job-service.js"
       );
-      const root = await mkdtemp(join(tmpdir(), "loomic-layer-cancel-"));
+      const root = await mkdtemp(join(tmpdir(), "zora-layer-cancel-"));
       const queue = createFileQueue(root);
       try {
         const config = loadServerEnv(
@@ -1578,7 +1578,7 @@ describe("generation job executors", () => {
   });
 
   it("persists queued GIF output with animation options and a GIF file extension", async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-gif-executor-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-gif-executor-"));
     const executor = getExecutor("image_generation");
     if (!executor) throw new Error("image executor was not registered");
     mocks.imageMetadataFormat = "gif";
@@ -1647,7 +1647,7 @@ describe("generation job executors", () => {
   });
 
   it("persists generated media in local storage", async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-executor-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-executor-"));
     try {
       const env = {
         authMode: "local",
@@ -1697,9 +1697,7 @@ it.each([
 ] as const)(
   "confirms remote cancellation through the $jobType executor",
   async ({ jobType, providerName, model }) => {
-    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import(
-      "@loomic/shared"
-    );
+    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
     const { loadServerEnv } = await import(
       "../../../../apps/server/src/config/env.js"
     );
@@ -1712,7 +1710,7 @@ it.each([
     const { createJobService } = await import(
       "../../../../apps/server/src/features/jobs/job-service.js"
     );
-    const root = await mkdtemp(join(tmpdir(), "loomic-provider-cancel-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-provider-cancel-"));
     const queue = createFileQueue(root);
     try {
       const env = loadServerEnv({ dataRoot: root }, {});
@@ -1940,7 +1938,7 @@ describe("remote video downloads", () => {
 });
 
 it("resumes a persisted video download after restart without resubmission or duplicate workflow nodes", async () => {
-  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@loomic/shared");
+  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
   const { loadServerEnv } = await import(
     "../../../../apps/server/src/config/env.js"
   );
@@ -1956,7 +1954,7 @@ it("resumes a persisted video download after restart without resubmission or dup
   const { processMessage } = await import(
     "../../../../apps/server/src/worker.js"
   );
-  const root = await mkdtemp(join(tmpdir(), "loomic-video-restart-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-video-restart-"));
   const env = loadServerEnv(
     { dataRoot: root, localStorageRoot: join(root, "storage") },
     {},
@@ -2116,7 +2114,7 @@ it("resumes a persisted video download after restart without resubmission or dup
 });
 
 it("persists a queued image job in a workflow canvas across client restarts", async () => {
-  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@loomic/shared");
+  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
   const { loadServerEnv } = await import(
     "../../../../apps/server/src/config/env.js"
   );
@@ -2135,7 +2133,7 @@ it("persists a queued image job in a workflow canvas across client restarts", as
   const { readLocalAsset } = await import(
     "../../../../apps/server/src/features/uploads/upload-service.js"
   );
-  const root = await mkdtemp(join(tmpdir(), "loomic-job-restart-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-job-restart-"));
   const env = loadServerEnv(
     { dataRoot: root, localStorageRoot: join(root, "storage") },
     {},
@@ -2208,7 +2206,7 @@ it("persists a queued image job in a workflow canvas across client restarts", as
       .single();
     expect(saved.error).toBeNull();
     expect(saved.data?.content).toMatchObject({
-      format: "loomic-workflow",
+      format: "zora-workflow",
       nodes: [
         expect.objectContaining({
           id: output.canvas_node_id,

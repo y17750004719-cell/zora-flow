@@ -20,4 +20,4 @@ export type UpdateAgentRunInput = {
   status: PersistedAgentRunStatus;
   usage?: TokenUsage;
 };
-import type { RunPerformance, TokenUsage } from "@loomic/shared";
+import type { RunPerformance, TokenUsage } from "@zora/shared";

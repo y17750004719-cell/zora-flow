@@ -4,7 +4,7 @@ import {
   classifyMjButton,
   mjParamsSchema,
   workflowMidjourneyOutput,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useRef, useState } from "react";
 import type { WorkflowNode } from "../types";
 import { useWorkflowCanvas } from "../workflow-context";

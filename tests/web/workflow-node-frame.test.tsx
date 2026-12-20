@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import type { CanvasNodeUi } from "@loomic/addon-sdk";
 import {
   act,
   fireEvent,
@@ -8,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Position, type ReactFlowState } from "@xyflow/react";
+import type { CanvasNodeUi } from "@zora/addon-sdk";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { expect, it, vi } from "vitest";
 import {

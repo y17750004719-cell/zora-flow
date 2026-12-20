@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatSidebar } from "@/components/chat-sidebar";
-import type { StreamEvent } from "@loomic/shared";
+import type { StreamEvent } from "@zora/shared";
 
 import { ToastProvider } from "@/components/toast";
 import type { WebSocketHandle } from "@/hooks/use-websocket";
@@ -130,7 +130,7 @@ describe("ChatWorkbench WebSocket flow", () => {
       type: "message.delta",
       runId: "run_123",
       messageId: "message_123",
-      delta: "Hello from Loomic",
+      delta: "Hello from Zora",
       timestamp: "2026-03-23T12:00:01.000Z",
     });
     emit({
@@ -139,7 +139,7 @@ describe("ChatWorkbench WebSocket flow", () => {
       timestamp: "2026-03-23T12:00:02.000Z",
     });
 
-    expect(await screen.findByText(/Hello from Loomic/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Hello from Zora/i)).toBeInTheDocument();
   });
 
   it("renders a useful fallback when a failed event has an empty error", async () => {

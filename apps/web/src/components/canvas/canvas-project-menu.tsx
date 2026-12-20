@@ -1,5 +1,5 @@
 "use client";
-import { LoomicLogo } from "@/components/icons/loomic-logo";
+import { ZoraLogo } from "@/components/icons/zora-logo";
 import { useToast } from "@/components/toast";
 import {
   DropdownMenu,
@@ -84,7 +84,7 @@ export function CanvasProjectMenu({
           className="flex items-center justify-center size-8 rounded-xl bg-card/80 backdrop-blur-sm shadow-sm border border-border hover:bg-card transition-colors cursor-pointer outline-none"
           aria-label="菜单"
         >
-          <LoomicLogo className="size-5 text-foreground" />
+          <ZoraLogo className="size-5 text-foreground" />
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" sideOffset={6} className="w-56">

@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { expect, it } from "vitest";
 import { loadServerEnv } from "../../../apps/server/src/config/env.js";
 import { tableRows } from "../../../apps/server/src/database/file-store.js";
@@ -10,7 +10,7 @@ import { createJobService } from "../../../apps/server/src/features/jobs/job-ser
 import { createLocalClient } from "../../../apps/server/src/local-client.js";
 
 it("atomically reuses replayed and pending agent image jobs across service restarts", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-dedup-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-dedup-"));
   try {
     const env = loadServerEnv({ dataRoot: root }, {});
     const client = createLocalClient(env);

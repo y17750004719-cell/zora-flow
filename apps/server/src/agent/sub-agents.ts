@@ -1,4 +1,4 @@
-import type { VideoGenerationPreference } from "@loomic/shared";
+import type { VideoGenerationPreference } from "@zora/shared";
 import type { SubAgent } from "deepagents";
 
 import type { AvailableVideoModel } from "../generation/providers/registry.js";

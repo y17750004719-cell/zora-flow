@@ -1,7 +1,7 @@
 import { convertToOpenAIFunction } from "@langchain/core/utils/function_calling";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
+import { getZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
 import {
   type SubmitVideoJobFn,
   createVideoGenerateTool,

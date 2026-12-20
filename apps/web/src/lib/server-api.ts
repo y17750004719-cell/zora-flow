@@ -1,18 +1,18 @@
-import type { SkillFilesResponse } from "@loomic/shared";
+import type { SkillFilesResponse } from "@zora/shared";
 import {
   type GenerateCanvasTextRequest,
   generateCanvasTextResponseSchema,
   type layerCompositeRequestSchema,
   layerCompositeResponseSchema,
   layerDecompositionRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   ImageModelInfo,
   ImageToolRequest,
   VideoModelInfo,
-} from "@loomic/shared";
-export type { ImageModelInfo, VideoModelInfo } from "@loomic/shared";
-import { sessionStatsSchema } from "@loomic/shared";
+} from "@zora/shared";
+export type { ImageModelInfo, VideoModelInfo } from "@zora/shared";
+import { sessionStatsSchema } from "@zora/shared";
 import type {
   AssetSignedUrlResponse,
   ChatMessageCreateRequest,
@@ -45,7 +45,7 @@ import type {
   WorkspaceSettingsResponse,
   WorkspaceSettingsUpdateRequest,
   WorkspaceSkillListResponse,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import { dedupeRequest } from "./dedupe-request";
 import { getServerBaseUrl } from "./env";
@@ -294,7 +294,7 @@ export async function updateProfile(
   });
 }
 
-export const imageActionsChannel = "loomic:image-actions";
+export const imageActionsChannel = "zora:image-actions";
 
 export async function fetchWorkspaceSettings(
   accessToken: string,

@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import type { ContextStatus, SessionStats } from "@loomic/shared";
+import type { ContextStatus, SessionStats } from "@zora/shared";
 import { X } from "lucide-react";
 import { useBreakpoint } from "../../hooks/use-breakpoint";
 import { ContextDetailPanel } from "./context-detail-panel";

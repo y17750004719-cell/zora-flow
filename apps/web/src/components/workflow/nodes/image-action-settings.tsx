@@ -9,7 +9,7 @@ import {
   type WorkflowActionSource,
   imageToolModelBindingFor,
   workflowModelActionSourceSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useEffect, useRef, useState } from "react";
 import { type ImageAction, actionLabels } from "../utils/image-action";
 

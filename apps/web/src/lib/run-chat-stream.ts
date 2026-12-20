@@ -1,8 +1,4 @@
-import type {
-  RunCreateRequest,
-  StreamEvent,
-  WsCommandAck,
-} from "@loomic/shared";
+import type { RunCreateRequest, StreamEvent, WsCommandAck } from "@zora/shared";
 import type { WebSocketHandle } from "../hooks/use-websocket";
 
 export class ChatSessionBusyError extends Error {}

@@ -1,5 +1,5 @@
-import { ZhenzhenVideoError } from "@loomic/addon-zhenzhen/server/errors";
-import { videoGenerationPayloadSchema } from "@loomic/shared";
+import { ZhenzhenVideoError } from "@zora/addon-zhenzhen/server/errors";
+import { videoGenerationPayloadSchema } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bridgeAddon } from "../../../apps/server/src/addons/registry.js";
 import {

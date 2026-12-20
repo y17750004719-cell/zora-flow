@@ -52,7 +52,7 @@ describe("useAgentModel", () => {
       }),
     );
     localStorage.setItem(
-      "loomic:agent-model",
+      "zora:agent-model",
       "change2pro/responses:gpt-6.1-sol",
     );
     const { result } = renderHook(() => useAgentModel());
@@ -62,7 +62,7 @@ describe("useAgentModel", () => {
     );
     expect(result.current.model).toBe("relay/current:gpt-6.1-sol");
     expect(result.current.activeModel).toBeNull();
-    expect(localStorage.getItem("loomic:agent-model")).toContain("current");
+    expect(localStorage.getItem("zora:agent-model")).toContain("current");
   });
 
   it("preserves custom connection IDs when selecting and restoring models", () => {

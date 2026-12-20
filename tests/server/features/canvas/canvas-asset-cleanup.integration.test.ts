@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { expect, it } from "vitest";
 
 import { loadServerEnv } from "../../../../apps/server/src/config/env.js";
@@ -19,7 +19,7 @@ const enabled = true;
 it.skipIf(!enabled).each(["local", "storage"] as const)(
   "moves a project into the seven-day recovery period using %s files",
   async (mode) => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-cleanup-integration-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-cleanup-integration-"));
     const env = loadServerEnv({
       dataRoot: join(root, "database"),
       localStorageRoot: root,
@@ -210,7 +210,7 @@ it.skipIf(!enabled).each(["local", "storage"] as const)(
 it.skipIf(!enabled)(
   "cleans 500 assets across 100 canvases in under 30 seconds",
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-cleanup-performance-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-cleanup-performance-"));
     const env = loadServerEnv({
       dataRoot: join(root, "database"),
       localStorageRoot: root,

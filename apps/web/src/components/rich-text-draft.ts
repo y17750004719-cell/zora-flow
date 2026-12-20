@@ -1,4 +1,4 @@
-import type { ContentBlock, MessageMention } from "@loomic/shared";
+import type { ContentBlock, MessageMention } from "@zora/shared";
 import { createMentionNode } from "./rich-text-dom";
 
 /** Rebuild with DOM factories so text stays inert and inline order is preserved. */

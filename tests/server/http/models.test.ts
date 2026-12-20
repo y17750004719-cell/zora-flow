@@ -31,7 +31,7 @@ async function getCatalog(env: ReturnType<typeof loadServerEnv>) {
       statusCode: response.statusCode,
       body: response.json() as {
         models: Array<
-          Pick<import("@loomic/shared").ModelInfo, "id" | "thinking">
+          Pick<import("@zora/shared").ModelInfo, "id" | "thinking">
         >;
         defaultModel?: string;
       },

@@ -5,7 +5,7 @@ import { Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { LoomicLogo } from "@/components/icons/loomic-logo";
+import { ZoraLogo } from "@/components/icons/zora-logo";
 import { ThemeToggleButton } from "@/components/theme-toggle-button";
 import { cn } from "@/lib/utils";
 
@@ -200,7 +200,7 @@ export function AppSidebar() {
         {/* Logo */}
         <Link
           href="/home"
-          title="Loomic"
+          title="Zora"
           className="mb-1 flex h-9 w-9 items-center justify-center"
         >
           <motion.div
@@ -208,7 +208,7 @@ export function AppSidebar() {
             whileTap={{ scale: 0.9 }}
             transition={{ type: "spring", stiffness: 400, damping: 17 }}
           >
-            <LoomicLogo className="size-7 text-foreground" />
+            <ZoraLogo className="size-7 text-foreground" />
           </motion.div>
         </Link>
 

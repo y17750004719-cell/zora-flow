@@ -11,7 +11,7 @@ import {
   redactProxyUrl,
   stripProxyUrlCredentials,
   validateProxyUrl,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "./route-helpers.js";
@@ -66,13 +66,13 @@ import { testProviderConnection } from "./provider-connection-test.js";
 const connectionSettingsSchema = z
   .object({
     midjourneyConfig: z
-      .custom<import("@loomic/shared").MidjourneyConnectionConfig>(
+      .custom<import("@zora/shared").MidjourneyConnectionConfig>(
         (value) => midjourneyConnectionConfigSchema.safeParse(value).success,
       )
       .transform((value) => midjourneyConnectionConfigSchema.parse(value))
       .optional(),
     proxy: z
-      .custom<import("@loomic/shared").ProviderProxyConfig>(
+      .custom<import("@zora/shared").ProviderProxyConfig>(
         (value) => providerProxyConfigSchema.strict().safeParse(value).success,
       )
       .optional(),
@@ -832,7 +832,7 @@ function publicProvider(
 }
 
 function publicGlobalProxy(
-  proxy: import("@loomic/shared").GlobalOutboundProxyConfig,
+  proxy: import("@zora/shared").GlobalOutboundProxyConfig,
 ) {
   return {
     managed: proxy.managed,

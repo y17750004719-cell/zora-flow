@@ -10,16 +10,14 @@
       "ws": ["./node_modules/@types/ws"],
       "js-yaml": ["./node_modules/@types/js-yaml"],
       "proper-lockfile": ["./node_modules/@types/proper-lockfile"],
-      "@loomic/shared": ["./node_modules/@loomic/shared/dist/index.d.ts"],
-      "@loomic/addon-sdk/*": ["./node_modules/@loomic/addon-sdk/src/*"],
-      "@loomic/addon-sdk": ["./node_modules/@loomic/addon-sdk/src/index.ts"],
-      "@loomic/addon-zhenzhen/*": ["../../addons/zhenzhen/*"],
-      "@loomic/addon-zhenzhen/server/video-provider": [
+      "@zora/shared": ["./node_modules/@zora/shared/dist/index.d.ts"],
+      "@zora/addon-sdk/*": ["./node_modules/@zora/addon-sdk/src/*"],
+      "@zora/addon-sdk": ["./node_modules/@zora/addon-sdk/src/index.ts"],
+      "@zora/addon-zhenzhen/*": ["../../addons/zhenzhen/*"],
+      "@zora/addon-zhenzhen/server/video-provider": [
         "../../addons/zhenzhen/server/video-adapter.ts"
       ],
-      "@loomic/addon-runninghub/*": [
-        "./node_modules/@loomic/addon-runninghub/*"
-      ],
+      "@zora/addon-runninghub/*": ["./node_modules/@zora/addon-runninghub/*"],
       "@langchain/core": ["./node_modules/@langchain/core"],
       "@langchain/core/*": ["./node_modules/@langchain/core/*"],
       "@langchain/langgraph": ["./node_modules/@langchain/langgraph"],

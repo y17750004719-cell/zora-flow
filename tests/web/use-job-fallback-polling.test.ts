@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useJobFallbackPolling } from "@/hooks/use-job-fallback-polling";
 import { fetchJob, getAssetUrl } from "@/lib/server-api";
-import type { BackgroundJob, StreamEvent } from "@loomic/shared";
+import type { BackgroundJob, StreamEvent } from "@zora/shared";
 import type { RefObject } from "react";
 
 vi.mock("@/lib/server-api", () => ({
@@ -120,7 +120,7 @@ describe("useJobFallbackPolling", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    localStorage.removeItem("loomic:pending-jobs:canvas-1");
+    localStorage.removeItem("zora:pending-jobs:canvas-1");
   });
 
   it("returns a completed image job as an artifact for the canvas insertion path", async () => {
@@ -403,7 +403,7 @@ describe("useJobFallbackPolling", () => {
   it("restores pending image jobs after a page remount and stops on the first failure", async () => {
     vi.useFakeTimers();
     localStorage.setItem(
-      "loomic:pending-jobs:canvas-1",
+      "zora:pending-jobs:canvas-1",
       JSON.stringify([
         { jobId: "job-1", jobType: "image_generation", sessionId: "session-1" },
       ]),
@@ -421,7 +421,7 @@ describe("useJobFallbackPolling", () => {
     );
     await tick();
     expect(onJobFailed).toHaveBeenCalledExactlyOnceWith(failed, "session-1");
-    expect(localStorage.getItem("loomic:pending-jobs:canvas-1")).toBeNull();
+    expect(localStorage.getItem("zora:pending-jobs:canvas-1")).toBeNull();
     unmount();
   });
 
@@ -453,4 +453,89 @@ describe("useJobFallbackPolling", () => {
     expect(fetchJob).toHaveBeenCalledExactlyOnceWith("token", "job-1");
     unmount();
   });
+});
+
+it("merges legacy pending jobs and prefers the current entry for a duplicate ID", () => {
+  localStorage.clear();
+  const current = {
+    jobId: "one",
+    jobType: "image_generation",
+    sessionId: "new",
+  };
+  const old = { jobId: "two", jobType: "video_generation", sessionId: "old" };
+  localStorage.setItem("zora:pending-jobs:canvas-1", JSON.stringify([current]));
+  localStorage.setItem(
+    "loomic:pending-jobs:canvas-1",
+    JSON.stringify([{ ...current, sessionId: "old" }, old, old]),
+  );
+  const { unmount } = renderHook(() =>
+    useJobFallbackPolling({
+      canvasId: "canvas-1",
+      accessTokenRef: { current: "token" },
+      onJobSucceeded: vi.fn(),
+      onJobFailed: vi.fn(),
+    }),
+  );
+  expect(
+    JSON.parse(localStorage.getItem("zora:pending-jobs:canvas-1") ?? "null"),
+  ).toEqual([current, old]);
+  expect(localStorage.getItem("loomic:pending-jobs:canvas-1")).toBeNull();
+  unmount();
+  localStorage.clear();
+});
+
+it("recovers valid pending jobs while preserving corrupted old data", () => {
+  localStorage.clear();
+  const current = {
+    jobId: "one",
+    jobType: "image_generation",
+    sessionId: "new",
+  };
+  localStorage.setItem("zora:pending-jobs:canvas-1", JSON.stringify([current]));
+  localStorage.setItem("loomic:pending-jobs:canvas-1", "broken");
+  const { result, unmount } = renderHook(() =>
+    useJobFallbackPolling({
+      canvasId: "canvas-1",
+      accessTokenRef: { current: "token" },
+      onJobSucceeded: vi.fn(),
+      onJobFailed: vi.fn(),
+    }),
+  );
+  expect(result.current.hasActiveJobs).toBe(true);
+  expect(localStorage.getItem("loomic:pending-jobs:canvas-1")).toBe("broken");
+  expect(localStorage.getItem("zora:pending-jobs:canvas-1")).toBe(
+    JSON.stringify([current]),
+  );
+  unmount();
+  localStorage.clear();
+});
+
+it("migrates an old pending job and removes both keys after it finishes", async () => {
+  localStorage.clear();
+  vi.useFakeTimers();
+  const entry = {
+    jobId: "job-1",
+    jobType: "image_generation",
+    sessionId: "session-1",
+  };
+  localStorage.setItem("loomic:pending-jobs:canvas-1", JSON.stringify([entry]));
+  vi.mocked(fetchJob).mockResolvedValue({ job: job({ status: "failed" }) });
+  const { unmount } = renderHook(() =>
+    useJobFallbackPolling({
+      canvasId: "canvas-1",
+      accessTokenRef: { current: "token" },
+      onJobSucceeded: vi.fn(),
+      onJobFailed: vi.fn(),
+    }),
+  );
+  expect(localStorage.getItem("zora:pending-jobs:canvas-1")).toBe(
+    JSON.stringify([entry]),
+  );
+  localStorage.setItem("loomic:pending-jobs:canvas-1", JSON.stringify([entry]));
+  await tick();
+  expect(localStorage.getItem("zora:pending-jobs:canvas-1")).toBeNull();
+  expect(localStorage.getItem("loomic:pending-jobs:canvas-1")).toBeNull();
+  unmount();
+  vi.useRealTimers();
+  localStorage.clear();
 });

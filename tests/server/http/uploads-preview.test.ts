@@ -34,7 +34,7 @@ it("authorizes previews even on cache hits and keeps original downloads intact",
   })
     .jpeg()
     .toBuffer();
-  const root = await mkdtemp(join(tmpdir(), "loomic-preview-test-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-preview-test-"));
   await Promise.all([
     writeFile(join(root, "asset"), buffer),
     writeFile(join(root, "large"), large),

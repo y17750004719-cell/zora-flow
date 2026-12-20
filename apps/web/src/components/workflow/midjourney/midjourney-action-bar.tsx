@@ -3,7 +3,7 @@ import {
   type MjButton,
   classifyMjButton,
   workflowMidjourneyOutput,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   ArrowDown,
   ArrowLeft,

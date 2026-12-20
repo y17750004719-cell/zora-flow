@@ -20,7 +20,7 @@ import {
   fetchAvailableModels,
   fetchModelsFromTemporaryConnection,
 } from "@/lib/provider-settings-api";
-import type { ProviderProxyConfig } from "@loomic/shared";
+import type { ProviderProxyConfig } from "@zora/shared";
 import { DEEPSEEK_BUILTIN_KEY } from "../builtin-providers";
 import { DeepSeekWebToolsSettings } from "./deepseek-web-tools-settings";
 

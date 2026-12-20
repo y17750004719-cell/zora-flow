@@ -1,6 +1,8 @@
 import type { ImageModelInfo, VideoModelInfo } from "@/lib/server-api";
 import type { imageActionAdapters } from "@/providers/addons";
 import type { WorkflowImageSettings } from "@/providers/image-options";
+import type { Node } from "@xyflow/react";
+import type { Connection, Edge } from "@xyflow/react";
 import type {
   AgentAvatarConfig,
   ImageOutputOptions,
@@ -10,9 +12,7 @@ import type {
   WorkflowActions,
   WorkflowCanvasDetail,
   WorkflowCanvasNode,
-} from "@loomic/shared";
-import type { Node } from "@xyflow/react";
-import type { Connection, Edge } from "@xyflow/react";
+} from "@zora/shared";
 import type { RefObject } from "react";
 import type { ImageAction } from "./utils/image-action";
 import type { createPreviewQualityController } from "./utils/preview-quality";
@@ -32,12 +32,12 @@ export type WorkflowOutput = {
   mimeType: string;
   createdAt: string;
   jobId: string;
-  mjResult?: import("@loomic/shared").MjResult | undefined;
+  mjResult?: import("@zora/shared").MjResult | undefined;
 };
 
 export type WorkflowNodeData = Record<string, unknown> & {
-  mjParams?: import("@loomic/shared").MjParams | undefined;
-  mjResult?: import("@loomic/shared").MjResult | undefined;
+  mjParams?: import("@zora/shared").MjParams | undefined;
+  mjResult?: import("@zora/shared").MjResult | undefined;
   mjRunKey?: string | undefined;
   mjProgress?: string | undefined;
   label: string;

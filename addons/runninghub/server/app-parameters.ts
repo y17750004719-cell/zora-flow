@@ -76,7 +76,7 @@ function parseField(raw: unknown): Field {
     kind,
     required: kind === "image" || kind === "select",
   };
-  // Vendor image defaults are upload tokens, not Loomic assets.
+  // Vendor image defaults are upload tokens, not Zora assets.
   if (kind === "image") return fieldSchema.parse(field);
 
   const data: unknown =

@@ -1,6 +1,6 @@
 import { AIMessageChunk } from "@langchain/core/messages";
 import { InMemoryStore, MemorySaver } from "@langchain/langgraph-checkpoint";
-import type { RunCreateRequest } from "@loomic/shared";
+import type { RunCreateRequest } from "@zora/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LoomicAgent } from "../../../apps/server/src/agent/deep-agent.js";

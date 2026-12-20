@@ -12,7 +12,7 @@ import {
 import { SegmentedPlatePicker } from "@/components/ui/motif/resolution-picker";
 import { saveGlobalImageAction } from "@/lib/save-image-action";
 import type { ImageModelInfo } from "@/lib/server-api";
-import type { WorkflowActionSource, WorkflowActions } from "@loomic/shared";
+import type { WorkflowActionSource, WorkflowActions } from "@zora/shared";
 import { GripVertical, Pin, PinOff, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkflowCanvasContextValue } from "../types";
@@ -26,7 +26,7 @@ import {
   selectionTools,
 } from "../utils/selection-tools";
 import { ImageActionSettings } from "./image-action-settings";
-const transferType = "application/x-loomic-selection-tool";
+const transferType = "application/x-zora-selection-tool";
 
 export function SelectionToolbarSettings({
   open,

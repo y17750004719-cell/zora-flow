@@ -6,7 +6,7 @@ import {
   mjParamsSchema,
   mjResultSchema,
   workflowMidjourneyOutput,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ProviderConnection, ServerEnv } from "../config/env.js";
@@ -34,7 +34,7 @@ const imagine = scope
   .extend({
     prompt: z.string().min(1).max(10_000),
     params: z
-      .custom<import("@loomic/shared").MjParams>(
+      .custom<import("@zora/shared").MjParams>(
         (value) => mjParamsSchema.safeParse(value).success,
       )
       .transform((value) => mjParamsSchema.parse(value)),
@@ -79,7 +79,7 @@ export function registerMidjourneyRoutes(
     return c;
   };
   const historicalConnection = (
-    job: import("@loomic/shared").BackgroundJob,
+    job: import("@zora/shared").BackgroundJob,
     accessToken: string,
   ) => {
     const c = connection(String(job.payload.connection_id));
@@ -158,7 +158,7 @@ export function registerMidjourneyRoutes(
           .regex(/^[^\r\n]+$/)
           .optional(),
         midjourneyConfig: z
-          .custom<import("@loomic/shared").MidjourneyConnectionConfig>(
+          .custom<import("@zora/shared").MidjourneyConnectionConfig>(
             (value) =>
               midjourneyConnectionConfigSchema.safeParse(value).success,
           )

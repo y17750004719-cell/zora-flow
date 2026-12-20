@@ -1,4 +1,4 @@
-import { type VideoResolution, parseImageRatio } from "@loomic/shared";
+import { type VideoResolution, parseImageRatio } from "@zora/shared";
 import type { VideoModelInfo } from "./server-api";
 
 export function getImageDisplayDimensions(

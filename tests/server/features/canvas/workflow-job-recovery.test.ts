@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { WorkflowCanvasContent } from "@loomic/shared";
+import type { WorkflowCanvasContent } from "@zora/shared";
 import { expect, it } from "vitest";
 import { getNodeDescriptors } from "../../../../apps/server/src/addons/registry.js";
 import { loadServerEnv } from "../../../../apps/server/src/config/env.js";
@@ -15,7 +15,7 @@ it.each(["expand", "upscale"] as const)(
 );
 
 it("restores only the matching Midjourney run on an image generator", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-mj-recovery-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-mj-recovery-"));
   try {
     const client = createLocalClient(
       loadServerEnv(
@@ -44,7 +44,7 @@ it("restores only the matching Midjourney run on an image generator", async () =
       );
     }
     const content: WorkflowCanvasContent = {
-      format: "loomic-workflow",
+      format: "zora-workflow",
       version: 1,
       edges: [],
       viewport: { x: 0, y: 0, zoom: 1 },
@@ -66,7 +66,7 @@ it("restores only the matching Midjourney run on an image generator", async () =
 });
 
 async function verifyRecovery(kind: "expand" | "upscale") {
-  const root = await mkdtemp(join(tmpdir(), "loomic-recovery-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-recovery-"));
   try {
     const client = createLocalClient(
       loadServerEnv(
@@ -152,7 +152,7 @@ async function verifyRecovery(kind: "expand" | "upscale") {
         );
     })();
     const content: WorkflowCanvasContent = {
-      format: "loomic-workflow",
+      format: "zora-workflow",
       version: 1,
       edges: [],
       viewport: { x: 0, y: 0, zoom: 1 },
@@ -372,7 +372,7 @@ it.each(["midjourney-generator", "midjourney-result"])(
           }),
         );
       const content: WorkflowCanvasContent = {
-        format: "loomic-workflow",
+        format: "zora-workflow",
         version: 1,
         nodes: [
           {

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import type { MarketplaceDetail, MarketplaceSkill } from "@loomic/shared";
+import type { MarketplaceDetail, MarketplaceSkill } from "@zora/shared";
 
 import { Button } from "@/components/ui/button";
 import {

@@ -12,8 +12,8 @@ import type {
   CanvasVisibleBounds,
   ImageArtifact,
   VideoArtifact,
-} from "@loomic/shared";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
+} from "@zora/shared";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RefObject } from "react";
 import type { WorkflowCanvasProps } from "./types";

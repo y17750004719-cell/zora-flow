@@ -1,6 +1,6 @@
 "use client";
 
-import type { DraftMessage } from "@loomic/shared";
+import type { DraftMessage } from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { uploadFile } from "../lib/server-api";
 

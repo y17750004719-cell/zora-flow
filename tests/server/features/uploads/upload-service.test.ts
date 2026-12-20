@@ -189,7 +189,7 @@ describe("upload service", () => {
 });
 
 it("rejects a registered asset when only its size changes inside the write lock", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-claimed-asset-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-claimed-asset-"));
   const bucket = "project-assets";
   const objectPath = "video.mp4";
   const target = join(root, bucket, objectPath);
@@ -219,7 +219,7 @@ it("rejects a registered asset when only its size changes inside the write lock"
 });
 
 it("binds file identity and range metadata to the opened descriptor across replacement", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-asset-identity-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-asset-identity-"));
   const bucket = "project-assets";
   const object_path = "video.mp4";
   const target = join(root, bucket, object_path);

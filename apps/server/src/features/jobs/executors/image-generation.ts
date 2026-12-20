@@ -1,12 +1,12 @@
 import {
   fitRegionSizeToBounds,
   pickNearestAspectRatio,
-} from "@loomic/addon-sdk/image-size";
+} from "@zora/addon-sdk/image-size";
 import {
   layerDecompositionRequestSchema,
   validateLayerDecompositionRequestForCapabilities,
-} from "@loomic/shared";
-import { storedImageToolRequestSchema } from "@loomic/shared";
+} from "@zora/shared";
+import { storedImageToolRequestSchema } from "@zora/shared";
 import sharp from "sharp";
 import { regionEditInstruction } from "../../../agent/erase-instruction.js";
 import { sanitizeSvg } from "../../../lib/svg-sanitizer.js";

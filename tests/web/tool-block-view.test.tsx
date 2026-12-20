@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import type { ToolBlock } from "@loomic/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ToolBlock } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ToolBlockView } from "@/components/chat/tool-block-view";
@@ -270,7 +270,7 @@ describe("compact tool calls", () => {
 
 it("shows safe historical media details and does not infer missing preferences", async () => {
   localStorage.setItem(
-    "loomic:image-model-preference",
+    "zora:image-model-preference",
     JSON.stringify({
       mode: "manual",
       models: ["other-global-model"],
@@ -372,7 +372,7 @@ it.each([
 ])(
   "renders the historical ratio $label independently of current preferences",
   async ({ selected, effective, submission, label }) => {
-    const key = "loomic:image-model-preference";
+    const key = "zora:image-model-preference";
     const savedBlock: ToolBlock = {
       ...imageBlock,
       input: { title: "Study", prompt: "Keep the original framing" },

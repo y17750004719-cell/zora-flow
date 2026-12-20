@@ -6,7 +6,7 @@ import { writeLogFile } from "../utils/log-file.js";
  * - stdout: human-readable one-liner with color-coded level
  * - file: JSON lines, one file per day (pipeline-YYYY-MM-DD.log)
  *
- * Default directory: apps/server/logs/; LOOMIC_LOG_FILE overrides the file.
+ * Default directory: apps/server/logs/; ZORA_LOG_FILE overrides the file.
  *
  * Usage:
  *   const log = createPipelineLogger("ws");

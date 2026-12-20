@@ -1,4 +1,4 @@
-import { LOCAL_USER_ID } from "@loomic/shared";
+import { LOCAL_USER_ID } from "@zora/shared";
 import { expect, it } from "vitest";
 import { loadServerEnv } from "../../../apps/server/src/config/env.js";
 import { createLocalRequestAuthenticator } from "../../../apps/server/src/database/user.js";

@@ -1,7 +1,7 @@
 import {
   type WorkflowCanvasContent,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { WorkflowNode } from "../types";
 import { constrainGenerationDimensions } from "./generation-dimensions";
 export const stableKey = (value: unknown) =>

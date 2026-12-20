@@ -692,12 +692,17 @@ export function normalizeWorkflowActions(
   return Object.keys(normalized).length ? normalized : undefined;
 }
 
+export const WORKFLOW_CANVAS_FORMAT = "zora-workflow" as const;
+export const LEGACY_WORKFLOW_CANVAS_FORMAT = "loomic-workflow" as const;
+
 export function createWorkflowCanvasContentSchema(
   descriptors: readonly WorkflowConnectionDescriptor[] = [],
 ) {
   return z
     .object({
-      format: z.literal("loomic-workflow"),
+      format: z
+        .enum([WORKFLOW_CANVAS_FORMAT, LEGACY_WORKFLOW_CANVAS_FORMAT])
+        .transform(() => WORKFLOW_CANVAS_FORMAT),
       version: z.literal(1),
       nodes: z.array(workflowCanvasNodeSchema).max(500),
       edges: z.array(workflowCanvasEdgeSchema).max(2000),

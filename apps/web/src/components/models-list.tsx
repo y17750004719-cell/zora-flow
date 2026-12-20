@@ -1,6 +1,6 @@
 "use client";
 
-import { type ModelRules, classifyConnectionModel } from "@loomic/shared";
+import { type ModelRules, classifyConnectionModel } from "@zora/shared";
 import { Image as ImageIcon, MessageSquare, Video } from "lucide-react";
 
 const categories = ["chat", "image", "video"] as const;

@@ -18,8 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover } from "@base-ui/react/popover";
-import type { CanvasGenerationProps, NodeDescriptor } from "@loomic/addon-sdk";
 import type { NodeProps } from "@xyflow/react";
+import type { CanvasGenerationProps, NodeDescriptor } from "@zora/addon-sdk";
 import { Check } from "lucide-react";
 import { Puzzle } from "lucide-react";
 import type { ReactNode } from "react";

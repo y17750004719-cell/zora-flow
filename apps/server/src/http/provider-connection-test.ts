@@ -1,7 +1,7 @@
 import type {
   ProviderConnectionTestCategory,
   ProviderConnectionTestResult,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getProviderAddon } from "../addons/registry.js";
 import type { ProviderConnection } from "../config/env.js";
 import { guardedProviderProbe } from "../features/jobs/safe-image-download.js";

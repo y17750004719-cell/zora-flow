@@ -3,7 +3,7 @@
 import type {
   ImageGenerationPreference,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   forwardRef,
   useCallback,
@@ -234,7 +234,7 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           onInput={handleInput}
-          placeholder="让 Loomic 帮你设计..."
+          placeholder="让 Zora 帮你设计..."
           disabled={disabled}
           rows={2}
           className="w-full resize-none bg-transparent px-3 pt-3 pb-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50 sm:px-4 sm:pt-4"

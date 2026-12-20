@@ -1,7 +1,7 @@
 import type { Message } from "@/hooks/use-chat-sessions";
 import { useChatStream } from "@/hooks/use-chat-stream";
-import type { ContentBlock } from "@loomic/shared";
 import { act, renderHook } from "@testing-library/react";
+import type { ContentBlock } from "@zora/shared";
 import { expect, it } from "vitest";
 
 it("stops orphaned tool spinners when a run completes without tool results", () => {

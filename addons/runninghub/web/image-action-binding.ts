@@ -1,4 +1,4 @@
-import type { ImageActionKind } from "@loomic/addon-sdk";
+import type { ImageActionKind } from "@zora/addon-sdk";
 import {
   type Definition,
   imageActionSourceSchema,

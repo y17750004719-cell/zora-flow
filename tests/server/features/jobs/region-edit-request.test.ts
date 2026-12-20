@@ -1,6 +1,6 @@
-import { getZhenzhenImageCapabilities } from "@loomic/addon-zhenzhen/image-options";
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
-import { resolveImageCapabilitiesForProtocol } from "@loomic/shared";
+import { getZhenzhenImageCapabilities } from "@zora/addon-zhenzhen/image-options";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
+import { resolveImageCapabilitiesForProtocol } from "@zora/shared";
 import { describe, expect, it } from "vitest";
 import { buildRegionEditGenerateParams } from "../../../../apps/server/src/features/jobs/region-edit-request.js";
 import { OpenAIImageProvider } from "../../../../apps/server/src/generation/providers/openai-image.js";

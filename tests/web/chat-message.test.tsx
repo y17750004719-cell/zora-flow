@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import type { ContentBlock, ToolBlock } from "@loomic/shared";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ContentBlock, ToolBlock } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatMessage } from "@/components/chat-message";
@@ -29,7 +29,7 @@ describe("ChatMessage inline content", () => {
     output: { results: [] },
   };
 
-  it("keeps one Loomic activity header and gives mixed thinking its own disclosure", () => {
+  it("keeps one Zora activity header and gives mixed thinking its own disclosure", () => {
     const thought = {
       type: "thinking",
       thinking: "正在构思",

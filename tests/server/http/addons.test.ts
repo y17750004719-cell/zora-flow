@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  directory = await mkdtemp(join(tmpdir(), "loomic-addon-http-"));
+  directory = await mkdtemp(join(tmpdir(), "zora-addon-http-"));
   const store = createRuntimeProviderConfigStore(directory);
   await store.initialize([
     {

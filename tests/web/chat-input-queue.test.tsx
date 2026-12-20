@@ -111,7 +111,7 @@ describe("ChatInput queue shortcuts", () => {
   });
 
   it("uses the selected effort after a failed storage write even when the old value is readable", () => {
-    const key = "loomic:agent-thinking-effort";
+    const key = "zora:agent-thinking-effort";
     localStorage.setItem(key, "low");
     function Harness() {
       const [value, choose] = useThinkingEffort();

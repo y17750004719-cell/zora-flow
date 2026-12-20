@@ -6,8 +6,8 @@ import {
   type StreamEvent,
   type ToolBlock,
   compactionNotice,
-  normalizeLoomicError,
-} from "@loomic/shared";
+  normalizeZoraError,
+} from "@zora/shared";
 import { sanitizeErrorMessage } from "../lib/error-message";
 import type { Message } from "./use-chat-sessions";
 
@@ -248,7 +248,7 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                 : "completed";
           const error =
             event.type === "run.failed"
-              ? normalizeLoomicError(event.error)
+              ? normalizeZoraError(event.error)
               : null;
           const reason = error
             ? sanitizeErrorMessage(

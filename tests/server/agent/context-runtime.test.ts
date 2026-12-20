@@ -7,7 +7,7 @@ import {
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { MemorySaver } from "@langchain/langgraph";
-import type { StreamEvent } from "@loomic/shared";
+import type { StreamEvent } from "@zora/shared";
 import { type AgentMiddleware, createAgent, createMiddleware } from "langchain";
 import { afterEach, expect, it, vi } from "vitest";
 import { createContextMiddleware } from "../../../apps/server/src/agent/compaction.js";

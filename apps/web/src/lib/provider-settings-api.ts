@@ -1,5 +1,5 @@
-import type { AddonManifest } from "@loomic/addon-sdk";
-import type { ModelContext, ModelRules } from "@loomic/shared";
+import type { AddonManifest } from "@zora/addon-sdk";
+import type { ModelContext, ModelRules } from "@zora/shared";
 import { getServerBaseUrl } from "./env";
 import { notifyModelDirectoryChanged } from "./model-directory-sync";
 
@@ -12,7 +12,7 @@ import type {
   ProviderSettingsPatch,
   ProviderSettingsResponse,
   TemporaryConnectionParams,
-} from "@loomic/shared";
+} from "@zora/shared";
 export type {
   FetchModelsResponse,
   ProviderSettingsConnection,
@@ -21,7 +21,7 @@ export type {
   TemporaryConnectionParams,
   ProviderConnectionTestResult,
   GlobalOutboundProxyConfig,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 export function updateGlobalProxy(
   accessToken: string,

@@ -1,5 +1,5 @@
 import { ChatOpenAICompletions } from "@langchain/openai";
-import type { ThinkingEffort } from "@loomic/shared";
+import type { ThinkingEffort } from "@zora/shared";
 
 import { DEEPSEEK_CONFIG } from "./deepseek-config.js";
 

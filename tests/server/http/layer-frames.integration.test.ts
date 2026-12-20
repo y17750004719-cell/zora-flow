@@ -6,7 +6,7 @@ import {
   LOCAL_WORKSPACE_ID,
   type LayerDecompositionOptions,
   layerDecompositionJobResultSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/server/src/app.js";
@@ -23,7 +23,7 @@ import { createFileQueue } from "../../../apps/server/src/queue/file-queue.js";
 import "../../../apps/server/src/features/jobs/executors/image-generation.js";
 
 it("queues, recovers and composites a decomposed frame with idempotent asset writes", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-layer-routes-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-layer-routes-"));
   const modelId = "seedream-v5.5/layer-decomposition";
   const nb3 = "zhenzhen-image-nb-3-layer-decomposition";
   const genericAlias = "vendor-layer-alias";
@@ -547,7 +547,7 @@ it("queues, recovers and composites a decomposed frame with idempotent asset wri
 });
 
 it("restores a soft-deleted layer asset when the same PNG is written again", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-layer-assets-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-layer-assets-"));
   try {
     const env = loadServerEnv({ dataRoot: root }, {});
     const client = createLocalClient(env);

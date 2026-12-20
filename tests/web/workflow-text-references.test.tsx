@@ -13,10 +13,6 @@ import {
 } from "@/components/workflow/utils/reference-order";
 import { serializeGraph } from "@/components/workflow/utils/serialization";
 import {
-  resolveImageCapabilitiesForProtocol,
-  workflowCanvasContentSchema,
-} from "@loomic/shared";
-import {
   act,
   fireEvent,
   render,
@@ -24,6 +20,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import {
+  resolveImageCapabilitiesForProtocol,
+  workflowCanvasContentSchema,
+} from "@zora/shared";
 import { expect, it, vi } from "vitest";
 import { workflowCanvasFixture } from "./helpers/workflow-canvas-state";
 import { deferred, getApi, getFlow, show } from "./workflow-canvas.fixtures";

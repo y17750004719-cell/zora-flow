@@ -1,6 +1,6 @@
 "use client";
 
-import type { ContentBlock, MessageMention } from "@loomic/shared";
+import type { ContentBlock, MessageMention } from "@zora/shared";
 import type React from "react";
 import {
   forwardRef,

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { parseImageRatio } from "@loomic/shared";
+import { parseImageRatio } from "@zora/shared";
 import { Scan } from "lucide-react";
 
 const DEFAULT_OPTIONS = ["1:1", "16:9", "9:16", "4:3", "3:4"] as const;

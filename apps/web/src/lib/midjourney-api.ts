@@ -1,4 +1,4 @@
-import type { BackgroundJob } from "@loomic/shared";
+import type { BackgroundJob } from "@zora/shared";
 import { getServerBaseUrl } from "./env";
 export async function midjourneyRequest<T>(
   token: string,

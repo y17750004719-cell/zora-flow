@@ -3,7 +3,7 @@ import type {
   ProjectCreateRequest,
   ProjectSummary,
   ProjectUpdateRequest,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
 import { structuredLogger } from "../../utils/structured-logger.js";

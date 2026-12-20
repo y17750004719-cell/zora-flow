@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Loomic 停止脚本 - 优雅地停止所有服务但保留数据
+# Zora Flow 停止脚本 - 优雅地停止所有服务但保留数据
 
 set -u
 
@@ -19,18 +19,18 @@ pause_before_exit() {
 }
 
 print_line ""
-print_line "Loomic 服务停止脚本"
+print_line "Zora Flow 服务停止脚本"
 print_line "==================="
 print_line ""
 
-# ── Stop Loomic services ──────────────────────────────────────
-print_line "【1/1】停止 Loomic 服务（Web/API/Worker）..."
+# ── Stop Zora Flow services ──────────────────────────────────────
+print_line "【1/1】停止 Zora Flow 服务（Web/API/Worker）..."
 
 readonly PORT_CLEANUP_POLLS=25
 readonly PORT_CLEANUP_INTERVAL=0.2
 source "$ROOT_DIR/scripts/mac-launcher-processes.sh"
 
-if ! loomic_stop_ports 3000 3001; then
+if ! zora_stop_ports 3000 3001; then
   print_line "请检查上述端口冲突或停止错误。"
   pause_before_exit
   exit 1

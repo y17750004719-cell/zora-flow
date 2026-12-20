@@ -10,8 +10,8 @@ import {
   normalizeStreamEvent,
   wsCommandSchema,
   wsRpcResponseSchema,
-} from "@loomic/shared";
-import type { ContentBlock, StreamEvent, ToolBlock } from "@loomic/shared";
+} from "@zora/shared";
+import type { ContentBlock, StreamEvent, ToolBlock } from "@zora/shared";
 import type { AgentRunService } from "../agent/runtime.js";
 import type {
   AuthenticatedUser,

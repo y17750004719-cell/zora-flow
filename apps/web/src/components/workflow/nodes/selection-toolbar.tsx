@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { imageDownloadFilename } from "@/lib/image-download-filename";
 import { assetDownloadUrl } from "@/lib/local-media-url";
-import type { ImageUpscaleResolution } from "@loomic/shared";
+import type { ImageUpscaleResolution } from "@zora/shared";
 import {
   Check,
   Download,

@@ -1,10 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { prepareVideoRequest } from "@loomic/addon-zhenzhen/web/video-options";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { prepareVideoRequest } from "@zora/addon-zhenzhen/web/video-options";
 import {
   type VideoSettingsValue,
   ZhenzhenVideoSettings,
-} from "@loomic/addon-zhenzhen/web/video-settings";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+} from "@zora/addon-zhenzhen/web/video-settings";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -77,7 +77,7 @@ describe("provider video editor", () => {
 describe("prepared follow-up workflows", () => {
   it("preserves draft region and requires an enabled final model", async () => {
     const { videoFollowUps } = await import(
-      "@loomic/addon-zhenzhen/web/video-options"
+      "@zora/addon-zhenzhen/web/video-options"
     );
     const final =
       "ZHENZHEN/z-video:seedance-2.5-global-standard-draft-to-video";

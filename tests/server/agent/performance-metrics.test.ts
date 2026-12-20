@@ -66,18 +66,18 @@ it("tracks subagents, summaries with missing usage, and non-streaming calls with
   collector.observe({ event: "on_chat_model_end", run_id: "sub" });
   collector.observe({
     event: "on_custom_event",
-    name: "loomic.usage.recorded",
+    name: "zora.usage.recorded",
     data: { id: "summary", durationMs: 200 },
   });
   collector.observe({
     event: "on_chat_model_start",
     run_id: "internal",
-    tags: ["loomic:compaction"],
+    tags: ["zora:compaction"],
   });
   collector.observe({
     event: "on_chat_model_end",
     run_id: "internal",
-    tags: ["loomic:compaction"],
+    tags: ["zora:compaction"],
   });
   const result = collector.snapshot();
   expect(result.requestCount).toBe(2);
@@ -94,16 +94,16 @@ it("keeps critic latency and usage separate from main and summary samples", () =
   collector.observe({
     event: "on_chat_model_start",
     run_id: "critic-model",
-    tags: ["loomic:visual-critic"],
+    tags: ["zora:visual-critic"],
   });
   collector.observe({
     event: "on_chat_model_end",
     run_id: "critic-model",
-    tags: ["loomic:visual-critic"],
+    tags: ["zora:visual-critic"],
   });
   const record = {
     event: "on_custom_event",
-    name: "loomic.usage.recorded",
+    name: "zora.usage.recorded",
     data: { kind: "critic", id: "sample", durationMs: 40, usage },
   };
   collector.observe(record);

@@ -1,5 +1,5 @@
 import { assetPreviewUrl } from "@/lib/local-media-url";
-import type { LayerFrameItem } from "@loomic/shared";
+import type { LayerFrameItem } from "@zora/shared";
 
 export function layerStyle(
   layer: LayerFrameItem,

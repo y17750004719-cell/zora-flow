@@ -7,7 +7,7 @@ import {
   LOCAL_USER_ID,
   LOCAL_WORKSPACE_ID,
   mjParamsSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadServerEnv } from "../../../../../apps/server/src/config/env.js";
@@ -625,7 +625,7 @@ it.each([{ code: 1, result: "" }, { code: 22 }])(
   },
 );
 
-import * as shared from "@loomic/shared";
+import * as shared from "@zora/shared";
 
 it("compiles an Imagine prompt and bot type only once before paid submission", async () => {
   const compile = vi.spyOn(shared, "compileMidjourneyPrompt");

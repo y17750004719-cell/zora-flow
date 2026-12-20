@@ -2,7 +2,7 @@ import { useLastUpscaleResolution } from "@/components/workflow/utils/upscale-re
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-const storageKey = "loomic:image-upscale-resolution:v1";
+const storageKey = "zora:image-upscale-resolution:v1";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);

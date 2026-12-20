@@ -1,4 +1,4 @@
-import type { ImageModelCapabilities } from "@loomic/shared";
+import type { ImageModelCapabilities } from "@zora/shared";
 import sharp from "sharp";
 import { expect, it } from "vitest";
 import {

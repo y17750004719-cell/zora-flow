@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { closeSqlite } from "../src/database/sqlite-connection.js";
 import { createLocalClient } from "../src/local-client.js";
 
 // Synthetic data only: never opens the user's database or contacts a provider.
 async function benchmark(messages: number, canvases: number, assets: number) {
-  const root = await mkdtemp(join(tmpdir(), "loomic-media-benchmark-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-media-benchmark-"));
   try {
     const client = createLocalClient({
       dataRoot: root,

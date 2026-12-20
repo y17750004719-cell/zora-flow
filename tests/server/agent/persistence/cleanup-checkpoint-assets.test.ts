@@ -1,4 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -19,7 +26,7 @@ afterEach(async () => {
 });
 
 it("backs up legacy data under the database lock and compacts it without dropping references", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-checkpoint-cleanup-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-checkpoint-cleanup-"));
   roots.push(root);
   const db = new FileDatabase(root);
   await db.transaction((state) => {
@@ -67,11 +74,45 @@ it("backs up legacy data under the database lock and compacts it without droppin
 
 it("leaves invalid source data untouched", async () => {
   const root = await mkdtemp(
-    join(tmpdir(), "loomic-checkpoint-cleanup-invalid-"),
+    join(tmpdir(), "zora-checkpoint-cleanup-invalid-"),
   );
   roots.push(root);
   const path = join(root, "assets.json");
   await writeFile(path, "invalid JSON");
-  await expect(cleanupCheckpointAssets(root)).rejects.toThrow();
+  await expect(cleanupCheckpointAssets(root)).rejects.toThrow(
+    "database not found",
+  );
   expect(await readFile(path, "utf8")).toBe("invalid JSON");
+});
+
+it("migrates a legacy database before resolving its backup and stat paths", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zora-checkpoint-legacy-"));
+  roots.push(root);
+  const db = new FileDatabase(root);
+  await db.transaction((state) => {
+    tableRows(state, "checkpoint_assets").push({
+      id: "legacy",
+      thread_id: "legacy",
+      values: [],
+    });
+  });
+  closeSqlite(root);
+  await rename(join(root, "zora.db"), join(root, "loomic.db"));
+  const result = await cleanupCheckpointAssets(root);
+  expect(result.checkpoints).toBe(1);
+  expect(result.backupPath).toMatch(/zora\.db\.backup-/);
+  expect((await stat(join(root, "zora.db"))).size).toBeGreaterThan(0);
+  expect(
+    (await stat(join(root, "loomic.db.pre-zora-backup"))).size,
+  ).toBeGreaterThan(0);
+  expect(result.afterBytes).toBeGreaterThan(0);
+});
+
+it("preserves a corrupt legacy SQLite database", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zora-checkpoint-corrupt-"));
+  roots.push(root);
+  const legacy = join(root, "loomic.db");
+  await writeFile(legacy, "invalid SQLite");
+  await expect(cleanupCheckpointAssets(root)).rejects.toThrow();
+  expect(await readFile(legacy, "utf8")).toBe("invalid SQLite");
 });

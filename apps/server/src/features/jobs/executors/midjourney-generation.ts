@@ -5,7 +5,7 @@ import {
   mjButtonSchema,
   mjParamsSchema,
   mjResultSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import type { ProviderConnection } from "../../../config/env.js";
 import { structuredLogger } from "../../../utils/structured-logger.js";

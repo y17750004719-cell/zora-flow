@@ -1,6 +1,7 @@
 "use client";
 
-import { parseStoredVideoPreference } from "@loomic/shared";
+import { parseStoredVideoPreference } from "@zora/shared";
+import { legacyStorageKey } from "../lib/legacy-storage";
 import {
   isVideoPreferenceModel,
   sanitizeVideoPreferenceForModel,
@@ -12,8 +13,9 @@ import {
 } from "./use-media-preference";
 
 const store = createMediaPreferenceStore(
-  "loomic:video-model-preference",
+  "zora:video-model-preference",
   parseStoredVideoPreference,
+  legacyStorageKey("zora:video-model-preference"),
 );
 async function fetchCatalog() {
   const { models } = await fetchVideoModels();

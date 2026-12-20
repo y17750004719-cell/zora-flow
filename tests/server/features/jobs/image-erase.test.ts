@@ -2,7 +2,7 @@ import {
   ImageExpandInputError,
   buildExpandAssets,
   validateExpandAssets as validateSdkExpandAssets,
-} from "@loomic/addon-sdk/image-expand";
+} from "@zora/addon-sdk/image-expand";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { loadServerEnv } from "../../../../apps/server/src/config/env.js";

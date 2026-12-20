@@ -1,4 +1,4 @@
-import type { RunPerformance } from "@loomic/shared";
+import type { RunPerformance } from "@zora/shared";
 import { expect, it } from "vitest";
 import { aggregateSessionStats } from "../../../../apps/server/src/features/agent-runs/session-stats.js";
 

@@ -2,7 +2,6 @@ import "@testing-library/jest-dom/vitest";
 import { ContextRing } from "@/components/chat/context-ring";
 import { useSessionStats } from "@/hooks/use-session-stats";
 import { fetchSessionStats } from "@/lib/server-api";
-import type { SessionStats } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -12,6 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { SessionStats } from "@zora/shared";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 

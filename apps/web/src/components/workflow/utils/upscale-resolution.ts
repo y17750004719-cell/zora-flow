@@ -1,15 +1,21 @@
 import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "@/lib/legacy-storage";
+import {
   type ImageUpscaleResolution,
   upscaleResolutionSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useEffect, useState } from "react";
 
-const storageKey = "loomic:image-upscale-resolution:v1";
-const eventName = "loomic:image-upscale-resolution";
+const storageKey = "zora:image-upscale-resolution:v1";
+const eventName = "zora:image-upscale-resolution";
+const legacyKey = legacyStorageKey(storageKey);
 
 function readResolution(): ImageUpscaleResolution | undefined {
   try {
-    const value = localStorage.getItem(storageKey);
+    const value = readMigratedStorageItem(storageKey, legacyKey);
     return upscaleResolutionSchema.safeParse(value).data;
   } catch {
     return undefined;
@@ -41,7 +47,7 @@ export function useLastUpscaleResolution() {
     (resolution: ImageUpscaleResolution) => {
       setLastResolution(resolution);
       try {
-        localStorage.setItem(storageKey, resolution);
+        writeMigratedStorageItem(storageKey, legacyKey, resolution);
       } catch {
         // Storage can be unavailable in private browsing contexts.
       }

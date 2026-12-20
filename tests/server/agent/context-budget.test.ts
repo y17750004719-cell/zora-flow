@@ -1,4 +1,4 @@
-import type { ModelContext } from "@loomic/shared";
+import type { ModelContext } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { contextBudget } from "../../../apps/server/src/agent/context-budget.js";
 import { contextConfig } from "../../../apps/server/src/config/context-config.js";

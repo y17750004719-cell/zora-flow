@@ -9,11 +9,6 @@ import {
   normalizeWorkflowImageSettings,
   resolveImageOptionsForModel,
 } from "@/providers/image-options";
-import { getZhenzhenImageCapabilities } from "@loomic/addon-zhenzhen/image-options";
-import {
-  IMAGE_ASPECT_RATIO_AUTO,
-  resolveImageCapabilitiesForProtocol,
-} from "@loomic/shared";
 import {
   cleanup,
   fireEvent,
@@ -21,6 +16,11 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { getZhenzhenImageCapabilities } from "@zora/addon-zhenzhen/image-options";
+import {
+  IMAGE_ASPECT_RATIO_AUTO,
+  resolveImageCapabilitiesForProtocol,
+} from "@zora/shared";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

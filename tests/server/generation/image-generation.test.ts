@@ -1,4 +1,4 @@
-import { resolveImageCapabilitiesForProtocol } from "@loomic/shared";
+import { resolveImageCapabilitiesForProtocol } from "@zora/shared";
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

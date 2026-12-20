@@ -282,7 +282,7 @@ describe("chat service", () => {
 });
 
 it("settles agent metadata and the assistant message together across write and response failures", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-settlement-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-settlement-"));
   let failBeforeCommit = false;
   const database = new FileDatabase(
     root,
@@ -385,7 +385,7 @@ it("settles agent metadata and the assistant message together across write and r
 });
 
 it("pages a stable SQLite timeline and only reconciles jobs referenced by the page", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-chat-pagination-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-chat-pagination-"));
   const database = new FileDatabase(root);
   const client = createRepositoryClient(
     { port: 0, localStorageRoot: database.storageRoot },

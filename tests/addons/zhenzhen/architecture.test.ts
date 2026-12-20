@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineProviderPlugins } from "@loomic/addon-sdk";
+import { defineProviderPlugins } from "@zora/addon-sdk";
 import { describe, expect, it } from "vitest";
 import { zhenzhenPlugin } from "../../../addons/zhenzhen/addon.js";
 
@@ -32,7 +32,7 @@ describe("add-on boundaries", () => {
     )) {
       const source = await readFile(file, "utf8");
       expect(source, file).not.toMatch(
-        /(?:from\s+|import\s*\()["'][^"']*(?:@loomic\/shared|apps\/|packages\/shared)/,
+        /(?:from\s+|import\s*\()["'][^"']*(?:@(?:zora|loomic)\/shared|apps\/|packages\/shared)/,
       );
       for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/g))
         expect(

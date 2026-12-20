@@ -1,6 +1,6 @@
 "use client";
 
-import { videoPreferenceParamsSchema } from "@loomic/shared";
+import { videoPreferenceParamsSchema } from "@zora/shared";
 import type { RefObject } from "react";
 import type { useVideoModelPreference } from "../../hooks/use-video-model-preference";
 import { supportedResolutions } from "../../lib/media-display-dimensions";

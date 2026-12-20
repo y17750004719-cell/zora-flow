@@ -24,7 +24,7 @@ import type {
   ImageArtifact,
   ModelInfo,
   StreamEvent,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import { ToastProvider } from "@/components/toast";
 import { useChatSessions } from "@/hooks/use-chat-sessions";
@@ -240,7 +240,7 @@ describe("ChatSidebar", () => {
     localStorage.clear();
   });
 
-  const effortKey = "loomic:agent-thinking-effort";
+  const effortKey = "zora:agent-thinking-effort";
   const fourLevelModel: ModelInfo = {
     id: "relay/chat:gpt-6.1-sol",
     name: "GPT-6.1 Sol",
@@ -1079,8 +1079,8 @@ describe("ChatSidebar", () => {
         mode: "manual",
         models: ["change2pro/image-openai:gpt-image-2.6-flare"],
       });
-      localStorage.setItem("loomic:agent-model", oldAgent);
-      localStorage.setItem("loomic:image-model-preference", oldImage);
+      localStorage.setItem("zora:agent-model", oldAgent);
+      localStorage.setItem("zora:image-model-preference", oldImage);
       if (initial) {
         sessionStorage.setItem(INITIAL_AGENT_MODEL_KEY, oldAgent);
         sessionStorage.setItem(
@@ -1129,7 +1129,7 @@ describe("ChatSidebar", () => {
           "imageGenerationPreference",
           JSON.parse(oldImage),
         );
-      expect(localStorage.getItem("loomic:agent-model")).toBe(oldAgent);
+      expect(localStorage.getItem("zora:agent-model")).toBe(oldAgent);
     },
   );
 
@@ -1139,9 +1139,9 @@ describe("ChatSidebar", () => {
       const user = userEvent.setup();
       const image = { mode: "manual", models: ["image-ready"] };
       const video = { mode: "manual", models: ["video-gone"] };
-      const videoKey = "loomic:video-model-preference";
+      const videoKey = "zora:video-model-preference";
       localStorage.setItem(
-        "loomic:image-model-preference",
+        "zora:image-model-preference",
         JSON.stringify(image),
       );
       localStorage.setItem(videoKey, JSON.stringify(video));
@@ -1186,7 +1186,7 @@ describe("ChatSidebar", () => {
       models: ["retired"],
       params: { resolution: "2k" },
     });
-    localStorage.setItem("loomic:image-model-preference", auto);
+    localStorage.setItem("zora:image-model-preference", auto);
     sessionStorage.setItem(INITIAL_IMAGE_GENERATION_PREFERENCE_KEY, auto);
     sessionStorage.setItem(
       INITIAL_VIDEO_GENERATION_PREFERENCE_KEY,
@@ -1201,7 +1201,7 @@ describe("ChatSidebar", () => {
     expect(payload).toHaveProperty("prompt", "画一只猫");
     expect(payload).not.toHaveProperty("imageGenerationPreference");
     expect(payload).not.toHaveProperty("videoGenerationPreference");
-    expect(localStorage.getItem("loomic:image-model-preference")).toBe(auto);
+    expect(localStorage.getItem("zora:image-model-preference")).toBe(auto);
   });
 
   it("keeps the homepage prompt pending until the user confirms a default for unavailable media", async () => {

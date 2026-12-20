@@ -43,9 +43,7 @@ it.each([
 ] as const)(
   "checks the %s route without writing runtime files",
   async (_name, connection, agentModel, keyOnDisk, status) => {
-    const directory = await mkdtemp(
-      join(tmpdir(), "loomic-provider-preflight-"),
-    );
+    const directory = await mkdtemp(join(tmpdir(), "zora-provider-preflight-"));
     try {
       const config = join(directory, "provider_connections.json");
       const secrets = join(directory, ".env");
@@ -82,7 +80,7 @@ it.each([
 );
 
 it("preserves env-only Change2Pro bootstrap", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "loomic-provider-bootstrap-"));
+  const directory = await mkdtemp(join(tmpdir(), "zora-provider-bootstrap-"));
   try {
     const source = {
       LOOMIC_PROVIDER_CHANGE2PRO_ENABLED: "true",

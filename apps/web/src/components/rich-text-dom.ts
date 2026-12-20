@@ -1,4 +1,4 @@
-import type { ContentBlock, MessageMention } from "@loomic/shared";
+import type { ContentBlock, MessageMention } from "@zora/shared";
 
 export type DeletionSnapshot = {
   pill: HTMLElement;

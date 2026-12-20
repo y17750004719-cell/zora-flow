@@ -1,4 +1,4 @@
-import { workflowCanvasContentSchema } from "@loomic/shared";
+import { workflowCanvasContentSchema } from "@zora/shared";
 import { tableRows } from "../../database/file-store.js";
 import type { LocalClient } from "../../database/user.js";
 import { structuredLogger } from "../../utils/structured-logger.js";

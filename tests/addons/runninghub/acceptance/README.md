@@ -12,13 +12,13 @@
 
 ```sh
 RUNNINGHUB_LIVE_CONFIG=/Volumes/ZO/Loomic/data RUNNINGHUB_LIVE_WEBAPP=1876619397124022274 \
-  pnpm --filter @loomic/addon-runninghub test acceptance/live-smoke.test.ts
+  pnpm --filter @zora/addon-runninghub test acceptance/live-smoke.test.ts
 ```
 
 ## 基线命令
 
 - `pnpm` 未在系统 PATH。使用 `corepack enable --install-directory /tmp/loomic-rh-bin pnpm`，把该目录放在 PATH 前端，版本 10.26.2。
-- `pnpm --filter @loomic/addon-runninghub test` 首次在干净工作区无法解析 `@loomic/shared` 构建产物。执行 `pnpm --filter @loomic/shared build` 后，基线 2 个文件 8 个测试通过。
+- `pnpm --filter @zora/addon-runninghub test` 首次在干净工作区无法解析 `@zora/shared` 构建产物。执行 `pnpm --filter @zora/shared build` 后，基线 2 个文件 8 个测试通过。
 - `pnpm test:workspace` 基线 41/41 通过。
 - `pnpm typecheck` 基线 4/4 通过，此次命中 Turbo 缓存。最终另用隔离缓存执行。
 
@@ -30,7 +30,7 @@ RUNNINGHUB_LIVE_CONFIG=/Volumes/ZO/Loomic/data RUNNINGHUB_LIVE_WEBAPP=1876619397
 
 | 命令 | 结果 |
 | --- | --- |
-| `pnpm --filter @loomic/addon-runninghub test` | 11 个通过，1 个需要显式启用的真实测试跳过。 |
+| `pnpm --filter @zora/addon-runninghub test` | 11 个通过，1 个需要显式启用的真实测试跳过。 |
 | `pnpm test:workspace` | 41/41 通过。 |
 | `pnpm typecheck` | 4/4 通过。使用 `TURBO_CACHE_DIR="$PWD/.turbo/cache"` 的首次完整执行 0 缓存命中。 |
 
@@ -42,7 +42,7 @@ RUNNINGHUB_LIVE_CONFIG=/Volumes/ZO/Loomic/data RUNNINGHUB_LIVE_WEBAPP=1876619397
 
 ### 重现隔离浏览器验收
 
-在独立工作区完成 `pnpm install --frozen-lockfile` 和 `pnpm --filter @loomic/shared build`。运行 `node scripts/generate-addons.mjs`。在两个终端分别启动隔离 API 和 worker，采用同一个新建临时目录作为 `LOOMIC_DATA_ROOT`。
+在独立工作区完成 `pnpm install --frozen-lockfile` 和 `pnpm --filter @zora/shared build`。运行 `node scripts/generate-addons.mjs`。在两个终端分别启动隔离 API 和 worker，采用同一个新建临时目录作为 `LOOMIC_DATA_ROOT`。
 
 ```sh
 cd apps/server
@@ -112,6 +112,6 @@ node tests/addons/runninghub/acceptance/isolated-web.mjs
 
 ### 自动化与本地合入检查
 
-- `pnpm --filter @loomic/addon-runninghub test` 通过 11 项，跳过 1 项按需启用的真实联调。两种错误链接均有校验断言。
+- `pnpm --filter @zora/addon-runninghub test` 通过 11 项，跳过 1 项按需启用的真实联调。两种错误链接均有校验断言。
 - `pnpm typecheck` 通过 4/4。本轮用上一轮的 Corepack `pnpm` shim。`git diff --check` 通过。
 - 检查时本地 `main` 为 `9c97f436b5a901890d1e018cf2bc0a109f05fb0d`。分支相对 `main` 涉及 21 个插件文件，包含上轮交付。主工作区 9 个未跟踪路径与这些文件无重叠，也没有占用这次分支新增的路径。检查主工作区时使用 `GIT_OPTIONAL_LOCKS=0`，实际合入未执行。

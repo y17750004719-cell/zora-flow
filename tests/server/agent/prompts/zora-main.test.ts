@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { LOOMIC_SYSTEM_PROMPT as prompt } from "../../../../apps/server/src/agent/prompts/loomic-main.js";
+import { ZORA_SYSTEM_PROMPT as prompt } from "../../../../apps/server/src/agent/prompts/zora-main.js";
 
-describe("Loomic system prompt", () => {
+describe("Zora system prompt", () => {
   it("orders all five instruction levels before the decision table", () => {
     expect(
       [...prompt.matchAll(/^([1-5])\. \*\*(.+?)\*\*/gm)].map(

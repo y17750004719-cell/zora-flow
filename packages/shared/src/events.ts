@@ -12,7 +12,7 @@ import {
   toolCallIdSchema,
 } from "./contracts.js";
 import type { SystemNoticeBlock } from "./contracts.js";
-import { loomicErrorSchema, normalizeLoomicError } from "./errors.js";
+import { normalizeZoraError, zoraErrorSchema } from "./errors.js";
 
 export {
   imageArtifactSchema,
@@ -84,7 +84,7 @@ export const runFailedEventSchema = z.object({
   usage: tokenUsageSchema.optional(),
   type: z.literal("run.failed"),
   runId: runIdSchema,
-  error: loomicErrorSchema,
+  error: zoraErrorSchema,
   timestamp: timestampSchema,
 });
 
@@ -186,7 +186,7 @@ export function normalizeStreamEvent(value: unknown): StreamEvent | null {
   const record = value as Record<string, unknown>;
   const candidate =
     record.type === "run.failed"
-      ? { ...record, error: normalizeLoomicError(record.error) }
+      ? { ...record, error: normalizeZoraError(record.error) }
       : value;
   const result = streamEventSchema.safeParse(candidate);
   return result.success ? result.data : null;

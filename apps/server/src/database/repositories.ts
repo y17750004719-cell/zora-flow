@@ -1,4 +1,4 @@
-import type { Database } from "@loomic/shared";
+import type { Database } from "@zora/shared";
 import type { ServerEnv } from "../config/env.js";
 import type { FileDatabase } from "./file-store.js";
 import { runOperation } from "./operations.js";

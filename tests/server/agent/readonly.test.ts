@@ -7,7 +7,7 @@ import {
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { InMemoryStore } from "@langchain/langgraph";
-import { isToolProhibited } from "@loomic/shared";
+import { isToolProhibited } from "@zora/shared";
 import { CompositeBackend, StateBackend, StoreBackend } from "deepagents";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLoomicDeepAgent } from "../../../apps/server/src/agent/deep-agent.js";
@@ -60,7 +60,7 @@ function toolCalls(names: string[]) {
       id: `${name}-${i}`,
       args:
         name === "execute"
-          ? { command: "touch /tmp/loomic-forbidden" }
+          ? { command: "touch /tmp/zora-forbidden" }
           : {
               file_path: "/workspace/file.txt",
               content: "changed",

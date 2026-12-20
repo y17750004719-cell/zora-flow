@@ -1,8 +1,8 @@
 # 图像生成 API：共享字段与供应商能力
 
-Loomic 以 OpenAI Images API 的字段语义作为通用图像请求基准，再按模型能力决定字段是否可用。共享业务参数在请求中使用统一字段；尺寸映射、HTTP 路径、同步或异步生命周期由各供应商 Adapter 处理。
+Zora 以 OpenAI Images API 的字段语义作为通用图像请求基准，再按模型能力决定字段是否可用。共享业务参数在请求中使用统一字段；尺寸映射、HTTP 路径、同步或异步生命周期由各供应商 Adapter 处理。
 
-应用默认质量为 `high`。这与 OpenAI API 的原生默认值 `auto` 不同，是 Loomic 的应用默认设置。
+应用默认质量为 `high`。这与 OpenAI API 的原生默认值 `auto` 不同，是 Zora 的应用默认设置。
 
 ```json
 {
@@ -25,7 +25,7 @@ Loomic 以 OpenAI Images API 的字段语义作为通用图像请求基准，再
 |---|---|---|
 | `quality` | `auto`、`low`、`medium`、`high`、`xhigh`、`max` | 取值由模型能力限制；OpenAI 2.5/2.6 和 ZHENZHEN 的支持范围不同。应用默认 `high`。 |
 | `outputFormat` | `png`、`jpg`、`webp`、`gif`、`svg` | 型号能力控制可选格式；OpenAI Adapter 将 `jpg` 映射成 API 的 `jpeg`。 |
-| `n` | 整数，API 字段范围 1-10 | 当前 Loomic 的生成和存储链路只声明单张输出能力，模型能力最大值为 1；官方 API 的 `n` 上限不代表 Loomic 已支持多张结果。 |
+| `n` | 整数，API 字段范围 1-10 | 当前 Zora 的生成和存储链路只声明单张输出能力，模型能力最大值为 1；官方 API 的 `n` 上限不代表 Zora 已支持多张结果。 |
 | `background` | `auto`、`opaque`、`transparent` | 透明背景只允许与 PNG 或 WebP 搭配，具体型号仍需支持。 |
 | `outputCompression` | 0-100 | 仅 JPEG/WebP；GIF、SVG 不支持。 |
 | `complexity` | `low`、`medium`、`high` | 按型号能力开放；ZHENZHEN lowprice 不支持。 |
@@ -36,7 +36,7 @@ Loomic 以 OpenAI Images API 的字段语义作为通用图像请求基准，再
 | `svg.reasoning.effort` | `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max` | 按 SVG 作者模型能力开放。 |
 | `providerOptions` | `openai`、`zhenzhen` 命名空间 | 仅保留供应商专属选项，例如 OpenAI 原生尺寸和编辑时的 `inputFidelity`、ZHENZHEN 原生尺寸。 |
 
-`ratio`、`resolution` 和 `customRatio` 保留 Loomic 的尺寸抽象；OpenAI 主要接收像素尺寸，ZHENZHEN 还可使用原生比例和分辨率档位。固定预设和自定义比例的尺寸算法如下。
+`ratio`、`resolution` 和 `customRatio` 保留 Zora 的尺寸抽象；OpenAI 主要接收像素尺寸，ZHENZHEN 还可使用原生比例和分辨率档位。固定预设和自定义比例的尺寸算法如下。
 
 | ratio | 比例 | 1K 请求尺寸 | 2K 请求尺寸 | 4K 请求尺寸 |
 |---|---|---|---|---|
@@ -76,9 +76,9 @@ Nano Banana 2.1（`gemini-nano-banana-2.1`）是独立模型，不是 Gemini 3.1
 
 ## 官方字段基准与应用支持范围
 
-OpenAI Images 的 Generations 和 Edits 官方字段见本页末尾引用。Loomic 使用的请求字段由 [`buildOpenAIRequestFields`](../../apps/server/src/generation/providers/openai-image-options.ts) 组装。
+OpenAI Images 的 Generations 和 Edits 官方字段见本页末尾引用。Zora 使用的请求字段由 [`buildOpenAIRequestFields`](../../apps/server/src/generation/providers/openai-image-options.ts) 组装。
 
-当前 Loomic 请求链路没有接入 OpenAI 专属的 `stream`、`partial_images`、`safety_identifier`、已弃用的 `user`、legacy `response_format`/`style`，也没有接通 Edits 的 `mask` 和 `markup`。`inputFidelity` 已通过 `providerOptions.openai` 支持，但仅对提供该能力的模型和图像编辑模式有效。这些基准字段是否在应用侧可用，取决于是否完成对应的验证、请求映射和响应处理；不要仅凭官方字段目录推断应用已经支持。
+当前 Zora 请求链路没有接入 OpenAI 专属的 `stream`、`partial_images`、`safety_identifier`、已弃用的 `user`、legacy `response_format`/`style`，也没有接通 Edits 的 `mask` 和 `markup`。`inputFidelity` 已通过 `providerOptions.openai` 支持，但仅对提供该能力的模型和图像编辑模式有效。这些基准字段是否在应用侧可用，取决于是否完成对应的验证、请求映射和响应处理；不要仅凭官方字段目录推断应用已经支持。
 
 旧画布和任务数据中的共享参数会在读取时从历史供应商命名空间归一化到通用字段；后续保存使用顶层共享字段，供应商特有选项继续留在 `providerOptions`。
 

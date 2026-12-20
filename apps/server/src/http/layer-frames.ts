@@ -1,7 +1,7 @@
 import {
   layerCompositeRequestSchema,
   layerCompositeResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import type { ServerEnv } from "../config/env.js";

@@ -7,7 +7,7 @@ import {
   resolveImageCapabilitiesForProtocol,
   resolveImageModelOptions,
   resolveOpenAIWireSpec,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { fileTypeFromBuffer } from "file-type";
 import OpenAI, { toFile } from "openai";
 

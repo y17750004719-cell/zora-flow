@@ -25,12 +25,12 @@ function installDependencies(...args) {
 }
 
 async function manage(action, id) {
-  const name = `@loomic/addon-${id}`;
+  const name = `@zora/addon-${id}`;
   if (
     !["install", "uninstall"].includes(action) ||
     !id ||
     !addonPackagePattern.test(name) ||
-    name === "@loomic/addon-sdk" ||
+    name === "@zora/addon-sdk" ||
     process.argv.length !== 4
   ) {
     throw new Error(
@@ -38,7 +38,7 @@ async function manage(action, id) {
     );
   }
   // The host still directly imports legacy ZHENZHEN media adapters.
-  if (action === "uninstall" && name === "@loomic/addon-zhenzhen")
+  if (action === "uninstall" && name === "@zora/addon-zhenzhen")
     throw new Error(
       "ZHENZHEN is built in. Use Settings → Plugins to disable it.",
     );
@@ -125,7 +125,7 @@ async function manage(action, id) {
       throw error;
     }
     console.log(
-      `${id} ${isInstall ? "installed" : "uninstalled"}. Restart Loomic to apply.`,
+      `${id} ${isInstall ? "installed" : "uninstalled"}. Restart Zora to apply.`,
     );
   } finally {
     await rm(lock, { recursive: true });

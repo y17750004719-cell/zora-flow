@@ -3,7 +3,7 @@ import {
   computeLayerCompositionSignature,
   isLayerFrameCompositeFresh,
   layerCompositeRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkflowGraph } from "../hooks/use-workflow-graph";
 

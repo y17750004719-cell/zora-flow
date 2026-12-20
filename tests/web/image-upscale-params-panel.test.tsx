@@ -1,6 +1,6 @@
 import { ImageUpscaleParamsPanel } from "@/components/workflow/nodes/image-upscale-params-panel";
-import type { ImageActionParamsFormProps } from "@loomic/addon-sdk";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ImageActionParamsFormProps } from "@zora/addon-sdk";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

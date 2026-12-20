@@ -1,6 +1,6 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
-import type { ContextBreakdown, ModelContext } from "@loomic/shared";
+import type { ContextBreakdown, ModelContext } from "@zora/shared";
 import {
   estimateMessageTokens,
   estimateRequestMessage,

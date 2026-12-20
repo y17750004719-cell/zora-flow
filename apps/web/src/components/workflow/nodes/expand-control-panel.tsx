@@ -3,7 +3,7 @@ import {
   ResolutionPicker,
   SegmentedPlatePicker,
 } from "@/components/ui/motif/resolution-picker";
-import type { ImageExpandResolution } from "@loomic/shared";
+import type { ImageExpandResolution } from "@zora/shared";
 import { Check, Scan, X } from "lucide-react";
 import { useId, useState } from "react";
 import {

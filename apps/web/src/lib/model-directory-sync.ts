@@ -1,4 +1,4 @@
-export const modelDirectoryChannel = "loomic:model-directory";
+export const modelDirectoryChannel = "zora:model-directory";
 
 let receiver: BroadcastChannel | undefined;
 let subscribers = 0;

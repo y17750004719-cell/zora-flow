@@ -3,7 +3,7 @@ import {
   type VideoModelInfo,
   normalizeCatalogModelName,
   resolveImageModelProfile,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 export type ModelKind = "image" | "video";
 export type GenerationModel = ImageModelInfo | VideoModelInfo;

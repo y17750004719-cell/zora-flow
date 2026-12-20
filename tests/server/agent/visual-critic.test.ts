@@ -221,7 +221,7 @@ it("uses the selected model with isolated bounded inputs and independently recor
   ]);
   const [messages, config] = f.invoke.mock.calls[0] ?? [];
   expect(config).toMatchObject({
-    tags: ["loomic:visual-critic", "nostream"],
+    tags: ["zora:visual-critic", "nostream"],
     callbacks: [],
     signal: expect.any(AbortSignal),
   });
@@ -259,7 +259,7 @@ it("uses the selected model with isolated bounded inputs and independently recor
   }
   expect(bytes).toBeLessThanOrEqual(4 * 1024 * 1024);
   expect(dispatch).toHaveBeenCalledWith(
-    "loomic.usage.recorded",
+    "zora.usage.recorded",
     expect.objectContaining({
       kind: "critic",
       usage: { inputTokens: 125, outputTokens: 15, totalTokens: 140 },

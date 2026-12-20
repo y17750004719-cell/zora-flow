@@ -1,6 +1,6 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { ChatOpenAICompletions, ChatOpenAIResponses } from "@langchain/openai";
-import type { ThinkingEffort } from "@loomic/shared";
+import type { ThinkingEffort } from "@zora/shared";
 import { createSubAgentMiddleware } from "deepagents";
 import { createAgent } from "langchain";
 import { describe, expect, it, vi } from "vitest";
@@ -46,12 +46,12 @@ function deepSeekConnection(
 
 function testEnv(providerConnections: ProviderConnection[]): ServerEnv {
   return {
-    dataRoot: "/tmp/loomic-test",
+    dataRoot: "/tmp/zora-test",
     authMode: "local",
     agentBackendMode: "state",
     agentModel: "deepseek/deepseek-official:deepseek-flash",
     providerConnections,
-    localStorageRoot: "/tmp/loomic-test/storage",
+    localStorageRoot: "/tmp/zora-test/storage",
     port: 3001,
     version: "test",
     webOrigin: "http://localhost:3000",

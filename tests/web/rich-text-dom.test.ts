@@ -9,7 +9,7 @@ import {
   trailingAtomicSibling,
   triggerBeforeCaret,
 } from "@/components/rich-text-dom";
-import type { MessageMention } from "@loomic/shared";
+import type { MessageMention } from "@zora/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 describe("rich-text-dom", () => {

@@ -6,7 +6,7 @@ import { requireAuth, sendDomainError } from "./route-helpers.js";
 import {
   assetSignedUrlResponseSchema,
   uploadResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { RequestAuthenticator } from "../database/user.js";
 import type { ViewerService } from "../features/bootstrap/ensure-user-foundation.js";

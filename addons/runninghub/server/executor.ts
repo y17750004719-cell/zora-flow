@@ -3,22 +3,22 @@ import {
   inspectSource,
   overrides,
   runningHubClient,
-} from "@loomic/addon-runninghub/client";
+} from "@zora/addon-runninghub/client";
 import {
   type Definition,
   type Values,
   isSingleImageAction,
   sourceLabel,
-} from "@loomic/addon-runninghub/workflow";
+} from "@zora/addon-runninghub/workflow";
 import type {
   AddonConnection,
   ImageActionKind,
   ImageExpandPadding,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import {
   ImageExpandInputError,
   buildExpandAssets,
-} from "@loomic/addon-sdk/image-expand";
+} from "@zora/addon-sdk/image-expand";
 import type Database from "better-sqlite3";
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";

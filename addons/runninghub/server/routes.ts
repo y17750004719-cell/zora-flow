@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
-import { runningHubClient } from "@loomic/addon-runninghub/client";
-import type { ImageActionKind, ImageExpandPadding } from "@loomic/addon-sdk";
-import type { AddonConnection } from "@loomic/addon-sdk";
+import { runningHubClient } from "@zora/addon-runninghub/client";
+import type { ImageActionKind, ImageExpandPadding } from "@zora/addon-sdk";
+import type { AddonConnection } from "@zora/addon-sdk";
 import {
   ImageExpandInputError,
   validateExpandAssets,
-} from "@loomic/addon-sdk/image-expand";
+} from "@zora/addon-sdk/image-expand";
 import type Database from "better-sqlite3";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -97,7 +97,7 @@ const run = z
 export type RunningHubRouteOptions = Omit<DefinitionRouteOptions, "store"> & {
   auth: RunningHubRequestAuthenticator;
   connectionFetch?: (
-    connection: import("@loomic/addon-sdk").AddonConnection,
+    connection: import("@zora/addon-sdk").AddonConnection,
   ) => typeof fetch;
   store: RunningHubProviderStore;
   getAdminClient: () => AdminClient;

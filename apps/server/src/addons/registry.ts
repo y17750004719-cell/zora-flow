@@ -1,12 +1,12 @@
-import { defineProviderPlugins } from "@loomic/addon-sdk";
+import { defineProviderPlugins } from "@zora/addon-sdk";
 import type {
   AddonConnection,
   ImageActionDescriptor,
   NodeDescriptor,
   ProtocolDescriptor,
   ProviderPlugin,
-} from "@loomic/addon-sdk";
-import { classifyConnectionModel } from "@loomic/shared";
+} from "@zora/addon-sdk";
+import { classifyConnectionModel } from "@zora/shared";
 import type { FastifyInstance } from "fastify";
 import { registerExecutor } from "../features/jobs/job-executor.js";
 import { GenerationError } from "../generation/utils.js";

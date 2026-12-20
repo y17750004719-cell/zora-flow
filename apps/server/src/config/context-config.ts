@@ -8,20 +8,28 @@ export const COMPACTION_CONFIG = {
   summaryTimeoutMs: 60_000,
 } as const;
 
+import { readEnvWithFallback } from "./env-fallback.js";
+
 export function contextConfig(env: NodeJS.ProcessEnv = process.env) {
+  const value = (name: string) =>
+    readEnvWithFallback(env, name.replace(/^LOOMIC_/, "ZORA_"), name);
   const positive = (name: string, fallback: number) => {
-    const value = Number(env[name]);
-    if (!env[name]?.trim()) return fallback;
-    if (!Number.isSafeInteger(value) || value <= 0)
-      throw new Error(`${name} must be a positive integer`);
-    return value;
+    const raw = value(name);
+    const parsed = Number(raw);
+    if (!raw?.trim()) return fallback;
+    if (!Number.isSafeInteger(parsed) || parsed <= 0)
+      throw new Error(
+        `${name.replace(/^LOOMIC_/, "ZORA_")} must be a positive integer`,
+      );
+    return parsed;
   };
   const ratio = Number(
-    env.LOOMIC_COMPACT_THRESHOLD?.trim() || COMPACTION_CONFIG.compactThreshold,
+    value("LOOMIC_COMPACT_THRESHOLD")?.trim() ||
+      COMPACTION_CONFIG.compactThreshold,
   );
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 1)
     throw new Error(
-      "LOOMIC_COMPACT_THRESHOLD must be greater than 0 and at most 1",
+      "ZORA_COMPACT_THRESHOLD must be greater than 0 and at most 1",
     );
   const config = {
     userContextLimit: positive(
@@ -30,7 +38,7 @@ export function contextConfig(env: NodeJS.ProcessEnv = process.env) {
     ),
     compactThreshold: ratio,
     // Use an explicit ceiling only when model capacity is unknown.
-    unknownCapacityLimit: env.LOOMIC_UNKNOWN_CONTEXT_LIMIT?.trim()
+    unknownCapacityLimit: value("LOOMIC_UNKNOWN_CONTEXT_LIMIT")?.trim()
       ? positive(
           "LOOMIC_UNKNOWN_CONTEXT_LIMIT",
           COMPACTION_CONFIG.unknownCapacityLimit,

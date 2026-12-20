@@ -1,14 +1,14 @@
-import { isLayerDecompositionOnlyModel } from "@loomic/shared";
+import { isLayerDecompositionOnlyModel } from "@zora/shared";
 import {
   IMAGE_ASPECT_RATIO_AUTO,
   type MediaGenerationDetails,
   imageModelSupportsAspectRatio,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type {
   ImageGenerationOptions,
   ImageGenerationPreference,
   ImageOutputOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { tool } from "langchain";
 import { z } from "zod";
 import {

@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  LOCAL_USER_EMAIL,
-  LOCAL_USER_ID,
-  LOCAL_USER_NAME,
-} from "@loomic/shared";
+import { LOCAL_USER_EMAIL, LOCAL_USER_ID, LOCAL_USER_NAME } from "@zora/shared";
 import type { ReactNode } from "react";
 
 const user = {

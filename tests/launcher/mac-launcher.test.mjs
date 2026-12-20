@@ -19,9 +19,9 @@ const helper = fileURLToPath(
 );
 
 function roots(t) {
-  const temp = mkdtempSync(join(tmpdir(), "loomic-mac-launcher-"));
+  const temp = mkdtempSync(join(tmpdir(), "zora-mac-launcher-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const root = join(temp, "loomic");
+  const root = join(temp, "zora");
   const peer = `${root}-peer`;
   for (const path of [root, peer]) {
     for (const directory of ["apps/web", "apps/server", "data"])
@@ -90,7 +90,7 @@ kill() {
     api=''
   fi
 }
-loomic_stop_ports 40000 40001
+zora_stop_ports 40000 40001
 `;
 
 for (const [scenario, status, signals, conflict] of [
@@ -144,9 +144,9 @@ for (const scenario of [
     writeFileSync(
       join(root, "scripts/mac-launcher-processes.sh"),
       `${readFileSync(helper, "utf8")}\n${String.raw`
-loomic_stop_ports() {
-  if [[ -n "$LOOMIC_LAUNCHER_PARENT" ]]; then
-    printf 'CLEANUP_PORTS %s\n' "$LOOMIC_LAUNCHER_PARENT"
+zora_stop_ports() {
+  if [[ -n "$ZORA_LAUNCHER_PARENT" ]]; then
+    printf 'CLEANUP_PORTS %s\n' "$ZORA_LAUNCHER_PARENT"
     [[ "$SCENARIO" != changes-during-cleanup ]] || child_cwd="$PEER"
   fi
 }
@@ -156,12 +156,12 @@ loomic_stop_ports() {
     writeFileSync(
       mocks,
       String.raw`
-LOOMIC_LAUNCHER_PARENT=""
+ZORA_LAUNCHER_PARENT=""
 child_cwd="$ROOT_FIXTURE"
 [[ "$SCENARIO" != peer ]] || child_cwd="$PEER"
 corepack() {
   case "$*" in
-    "pnpm --filter @loomic/shared build")
+    "pnpm --filter @zora/shared build")
       printf 'BUILD\n'
       [[ "$SCENARIO" != build-failure ]] || return 1
       printf 'fresh\n' > "$ROOT_FIXTURE/packages/shared/dist/index.js" ;;
@@ -259,7 +259,7 @@ if (process.platform === "darwin") {
       const own = await start(root);
       const other = await start(peer);
       const script =
-        'ROOT_DIR="$(cd -P "$2" && pwd -P)"; PORT_CLEANUP_POLLS=25; PORT_CLEANUP_INTERVAL=0.1; source "$1"; shift 2; loomic_stop_ports "$@"';
+        'ROOT_DIR="$(cd -P "$2" && pwd -P)"; PORT_CLEANUP_POLLS=25; PORT_CLEANUP_INTERVAL=0.1; source "$1"; shift 2; zora_stop_ports "$@"';
       const mixed = spawnSync(
         "bash",
         ["-uc", script, "real", helper, root, own.port, other.port],
@@ -277,3 +277,22 @@ if (process.platform === "darwin") {
     },
   );
 }
+
+test("stop launcher calls the current scoped cleanup helper", (t) => {
+  const { root } = roots(t);
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  copyFileSync(
+    new URL("../../stop.command", import.meta.url),
+    join(root, "stop.command"),
+  );
+  writeFileSync(
+    join(root, "scripts/mac-launcher-processes.sh"),
+    'zora_stop_ports() { printf "STOP_PORTS %s %s\\n" "$1" "$2"; }\n',
+  );
+  const result = spawnSync("bash", [join(root, "stop.command")], {
+    encoding: "utf8",
+    input: "\n",
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /STOP_PORTS 3000 3001/);
+});

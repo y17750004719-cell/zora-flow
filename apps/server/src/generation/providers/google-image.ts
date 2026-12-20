@@ -9,7 +9,7 @@ import {
   resolveGeminiWireSpec,
   resolveImageCapabilitiesForProtocol,
   resolveImageModelOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { runWithOutboundProxy } from "../../net/outbound-proxy.js";
 
 import { detectImageMimeType } from "../../lib/file-validation.js";
@@ -55,7 +55,7 @@ type GoogleImageProviderOptions = {
   baseUrl?: string;
   models: readonly ModelInfo[];
   modelMap?: Record<string, string>;
-  proxy?: import("@loomic/shared").ProviderProxyConfig | undefined;
+  proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
 };
 
 /** Gemini finish reasons that indicate content policy / safety blocks. */
@@ -74,7 +74,7 @@ export class GoogleImageProvider implements ImageProvider {
   readonly models: readonly ModelInfo[];
 
   private client: GoogleGenAI;
-  private proxy: import("@loomic/shared").ProviderProxyConfig | undefined;
+  private proxy: import("@zora/shared").ProviderProxyConfig | undefined;
   private modelMap: Record<string, string>;
   private apiKey: string;
 

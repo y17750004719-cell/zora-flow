@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useCallback } from "react";
 
-import type { SkillCategory, SkillListItem, SkillSource } from "@loomic/shared";
+import type { SkillCategory, SkillListItem, SkillSource } from "@zora/shared";
 
 import {
   DropdownMenu,

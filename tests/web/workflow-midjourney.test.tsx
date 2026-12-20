@@ -11,7 +11,6 @@ import {
   resetMidjourneyAdvancedParams,
 } from "@/components/workflow/midjourney/midjourney-param-helpers";
 import { MidjourneyReferences } from "@/components/workflow/midjourney/midjourney-references";
-import { mjParamsSchema } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -23,6 +22,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { mjParamsSchema } from "@zora/shared";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { workflowCanvasFixture } from "./helpers/workflow-canvas-state";

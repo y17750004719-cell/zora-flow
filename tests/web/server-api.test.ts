@@ -450,7 +450,7 @@ describe("server API request contracts", () => {
       "token",
       "c1",
       {
-        format: "loomic-workflow",
+        format: "zora-workflow",
         version: 1,
         nodes: [],
         edges: [],

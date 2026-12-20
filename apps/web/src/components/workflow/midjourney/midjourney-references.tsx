@@ -1,7 +1,7 @@
 "use client";
 
 import { assetPreviewUrl } from "@/lib/local-media-url";
-import { type MjParams, mjVersion } from "@loomic/shared";
+import { type MjParams, mjVersion } from "@zora/shared";
 import { type DragEvent, type ReactNode, useState } from "react";
 
 import type { ImageReference } from "../types";
@@ -164,7 +164,7 @@ export function MidjourneyReferences({
     event.preventDefault();
     setDragTarget(undefined);
     setDraggingAssetId(undefined);
-    const id = event.dataTransfer.getData("application/x-loomic-mj-asset");
+    const id = event.dataTransfer.getData("application/x-zora-mj-asset");
     if (id) moveAsset(id, destination);
   }
 
@@ -410,7 +410,7 @@ export function MidjourneyReferences({
                           onDragStart={(event) => {
                             setDraggingAssetId(id);
                             event.dataTransfer.setData(
-                              "application/x-loomic-mj-asset",
+                              "application/x-zora-mj-asset",
                               id,
                             );
                             event.dataTransfer.effectAllowed = "move";

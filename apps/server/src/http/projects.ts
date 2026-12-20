@@ -6,7 +6,7 @@ import {
   projectCreateResponseSchema,
   projectListResponseSchema,
   projectUpdateRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { z } from "zod";
 
 import type { RequestAuthenticator } from "../database/user.js";

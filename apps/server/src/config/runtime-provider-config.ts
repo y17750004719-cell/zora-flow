@@ -15,7 +15,7 @@ import {
   stripProxyUrlCredentials,
   validateCustomProviderId,
   validateProxyUrl,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { parse as parseDotenv } from "dotenv";
 import { z } from "zod";
 
@@ -50,7 +50,7 @@ const providerConnectionSchema = z.object({
     })
     .optional(),
   midjourneyConfig: z
-    .custom<import("@loomic/shared").MidjourneyConnectionConfig>(
+    .custom<import("@zora/shared").MidjourneyConnectionConfig>(
       (value) => midjourneyConnectionConfigSchema.safeParse(value).success,
     )
     .transform((value) => midjourneyConnectionConfigSchema.parse(value))
@@ -80,7 +80,7 @@ const storedConnectionsSchema = z.array(providerConnectionSchema);
 
 export type ProviderSettingsPatch = {
   midjourneyConfig?: ProviderConnection["midjourneyConfig"];
-  proxy?: import("@loomic/shared").ProviderProxyConfig | undefined;
+  proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   displayName?: string | undefined;
   modelRules?: ProviderConnection["modelRules"];
   modelContexts?: ProviderConnection["modelContexts"];
@@ -197,13 +197,21 @@ export function createRuntimeProviderConfigStore(
     return stored.map((connection) => {
       const apiKey =
         envKeys[apiKeyEnvName(connection)] ??
+        envKeys[legacyApiKeyEnvName(connection)] ??
         providerAddons
           .map((addon) =>
             "keySource" in addon ? addon.keySource(connection) : undefined,
           )
           .filter((source) => source !== undefined)
-          .map((source) => envKeys[apiKeyEnvName(source)])[0];
-      const proxyUrl = envKeys[proxyEnvName(connection)];
+          .map(
+            (source) =>
+              envKeys[apiKeyEnvName(source)] ??
+              envKeys[legacyApiKeyEnvName(source)],
+          )
+          .find((value) => value !== undefined);
+      const proxyUrl =
+        envKeys[proxyEnvName(connection)] ??
+        envKeys[legacyProxyEnvName(connection)];
       return {
         ...connection,
         ...(apiKey ? { apiKey } : {}),
@@ -262,18 +270,22 @@ export function createRuntimeProviderConfigStore(
     const allConnections = new Set(
       [...connections, ...next].flatMap((connection) => [
         apiKeyEnvName(connection),
+        legacyApiKeyEnvName(connection),
         proxyEnvName(connection),
+        legacyProxyEnvName(connection),
       ]),
     );
     const nextByKey = new Map(
       next.flatMap((connection) => [
         [apiKeyEnvName(connection), connection.apiKey] as const,
+        [legacyApiKeyEnvName(connection), undefined] as const,
         [
           proxyEnvName(connection),
           connection.proxy?.url && hasProxyUrlCredentials(connection.proxy.url)
             ? connection.proxy.url
             : undefined,
         ] as const,
+        [legacyProxyEnvName(connection), undefined] as const,
       ]),
     );
     const keyUpdates = Object.fromEntries(
@@ -291,7 +303,7 @@ export function createRuntimeProviderConfigStore(
   }
 
   const globalProxyFile = join(directory, "outbound_proxy.json");
-  let globalProxy: import("@loomic/shared").GlobalOutboundProxyConfig = {
+  let globalProxy: import("@zora/shared").GlobalOutboundProxyConfig = {
     managed: false,
     enabled: false,
   };
@@ -305,9 +317,10 @@ export function createRuntimeProviderConfigStore(
           hasAuth: z.boolean().optional(),
         })
         .parse(JSON.parse(await fs.readFile(globalProxyFile, "utf8")));
-      const secret = parseDotenv(
-        await readEnv(),
-      ).LOOMIC_GLOBAL_OUTBOUND_PROXY_URL;
+      const env = parseDotenv(await readEnv());
+      const secret =
+        env.ZORA_GLOBAL_OUTBOUND_PROXY_URL ??
+        env.LOOMIC_GLOBAL_OUTBOUND_PROXY_URL;
       globalProxy = {
         ...stored,
         ...(secret && stripProxyUrlCredentials(secret) === stored.url
@@ -433,8 +446,9 @@ export function createRuntimeProviderConfigStore(
         const previousEnv = await readEnv();
         await writeEnv(
           {
-            LOOMIC_GLOBAL_OUTBOUND_PROXY_URL:
+            ZORA_GLOBAL_OUTBOUND_PROXY_URL:
               url && hasProxyUrlCredentials(url) ? url : undefined,
+            LOOMIC_GLOBAL_OUTBOUND_PROXY_URL: undefined,
           },
           previousEnv,
         );
@@ -626,7 +640,12 @@ export function createRuntimeProviderConfigStore(
           throw new Error("Unknown provider ID. Create the provider first.");
         }
         const envKeys = parseDotenv(await readEnv());
-        const occupiedKeys = new Set(connections.map(apiKeyEnvName));
+        const occupiedKeys = new Set(
+          connections.flatMap((item) => [
+            apiKeyEnvName(item),
+            legacyApiKeyEnvName(item),
+          ]),
+        );
         for (
           let attempt = 0;
           attempt < (requestedId === undefined ? 5 : 1);
@@ -644,10 +663,13 @@ export function createRuntimeProviderConfigStore(
             (item) => item.connectionId === connectionId,
           );
           const envKey = apiKeyEnvName(connection);
+          const legacyEnvKey = legacyApiKeyEnvName(connection);
           if (
             saved ||
             occupiedKeys.has(envKey) ||
-            Object.hasOwn(envKeys, envKey)
+            occupiedKeys.has(legacyEnvKey) ||
+            Object.hasOwn(envKeys, envKey) ||
+            Object.hasOwn(envKeys, legacyEnvKey)
           ) {
             if (requestedId === undefined) continue;
             if (saved && isDeepStrictEqual(saved, connection)) {
@@ -695,7 +717,13 @@ function apiKeyEnvName(
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_");
   const id = connection.connectionId.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
-  return `LOOMIC_PROVIDER_${provider}_${id}_API_KEY`;
+  return `ZORA_PROVIDER_${provider}_${id}_API_KEY`;
+}
+
+function legacyApiKeyEnvName(
+  connection: Pick<ProviderConnection, "providerId" | "connectionId">,
+) {
+  return apiKeyEnvName(connection).replace(/^ZORA_/, "LOOMIC_");
 }
 
 function proxyEnvName(
@@ -705,7 +733,13 @@ function proxyEnvName(
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_");
   const id = connection.connectionId.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
-  return `LOOMIC_PROVIDER_${provider}_${id}_PROXY_URL`;
+  return `ZORA_PROVIDER_${provider}_${id}_PROXY_URL`;
+}
+
+function legacyProxyEnvName(
+  connection: Pick<ProviderConnection, "providerId" | "connectionId">,
+) {
+  return proxyEnvName(connection).replace(/^ZORA_/, "LOOMIC_");
 }
 
 export function resolveProxyPatch(

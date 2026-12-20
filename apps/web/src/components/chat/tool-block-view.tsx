@@ -19,7 +19,7 @@ import {
   mediaGenerationDetailsSchema,
   publicMediaModel,
   redactMediaDetailText,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { ChatImage } from "./image-lightbox";
 import {
   MediaGenerationDetailsView,

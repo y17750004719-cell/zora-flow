@@ -1,4 +1,4 @@
-import type { LayerDecompositionOptions } from "@loomic/shared";
+import type { LayerDecompositionOptions } from "@zora/shared";
 import { useCallback } from "react";
 import type { WorkflowCanvasContextValue } from "../types";
 

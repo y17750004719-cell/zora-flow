@@ -1,4 +1,4 @@
-import { defineProviderPlugins } from "@loomic/addon-sdk";
+import { defineProviderPlugins } from "@zora/addon-sdk";
 import { expect, it } from "vitest";
 
 function addon(id: string, protocol: string, nodeType: string) {

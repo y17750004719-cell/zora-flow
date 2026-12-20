@@ -13,7 +13,9 @@ const cwd = fileURLToPath(new URL("../apps/server/", import.meta.url));
 const watchPaths = ["./src", "../../packages/shared/dist", "../../addons"];
 
 export function buildChildArgs(name, env = process.env) {
-  const noWatch = env.LOOMIC_NO_WATCH === "1" || env.LOOMIC_WATCH === "0";
+  const noWatch =
+    (env.ZORA_NO_WATCH ?? env.LOOMIC_NO_WATCH) === "1" ||
+    (env.ZORA_WATCH ?? env.LOOMIC_WATCH) === "0";
   return [
     ...(!noWatch
       ? [

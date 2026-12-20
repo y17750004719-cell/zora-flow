@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Package, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { MarketplaceDetail, MarketplaceSkill } from "@loomic/shared";
+import type { MarketplaceDetail, MarketplaceSkill } from "@zora/shared";
 
 import { useToast } from "@/components/toast";
 import {

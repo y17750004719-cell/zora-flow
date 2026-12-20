@@ -1,4 +1,4 @@
-import { ZhenzhenVideoProvider } from "@loomic/addon-zhenzhen/server/video-provider";
+import { ZhenzhenVideoProvider } from "@zora/addon-zhenzhen/server/video-provider";
 import { describe, expect, it, vi } from "vitest";
 import { resolveAsyncVideo } from "../../../apps/server/src/features/jobs/executors/async-video.js";
 

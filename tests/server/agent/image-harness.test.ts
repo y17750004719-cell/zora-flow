@@ -17,7 +17,7 @@ import {
   LOCAL_USER_ID,
   LOCAL_WORKSPACE_ID,
   type StreamEvent,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { StateBackend } from "deepagents";
 import { tool } from "langchain";
 import sharp from "sharp";
@@ -122,7 +122,11 @@ function generate(
 }
 function requestText(messages: BaseMessage[]) {
   return messages
-    .filter((item) => item.additional_kwargs.loomic_request_only === true)
+    .filter(
+      (item) =>
+        item.additional_kwargs.zora_request_only === true ||
+        item.additional_kwargs.loomic_request_only === true,
+    )
     .map((item) => item.text)
     .join("\n");
 }
@@ -180,7 +184,7 @@ async function fixture(
     ],
     generate: vi.fn(),
   });
-  const root = await mkdtemp(join(tmpdir(), "loomic-harness-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-harness-"));
   roots.push(root);
   const data = await sharp({
     create: { width: 2400, height: 1792, channels: 3, background: "blue" },

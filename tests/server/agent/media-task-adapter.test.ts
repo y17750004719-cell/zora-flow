@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
-import { getZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
-import { ZhenzhenVideoProvider } from "@loomic/addon-zhenzhen/server/video-provider";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
+import { getZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
+import { ZhenzhenVideoProvider } from "@zora/addon-zhenzhen/server/video-provider";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod/v4";
 import { createMediaTaskAdapterFactory } from "../../../apps/server/src/agent/media-task-adapter.js";

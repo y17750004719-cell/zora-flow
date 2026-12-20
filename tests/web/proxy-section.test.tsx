@@ -29,7 +29,7 @@ it("saves an enabled global proxy and links back to the provider section", async
   render(<ProxySection onNavigateTab={navigate} />);
   await screen.findByText(/检测到进程环境变量代理/);
   expect(
-    screen.getByText("访问 Loomic 本地服务与素材始终强制直连。"),
+    screen.getByText("访问 Zora 本地服务与素材始终强制直连。"),
   ).toBeVisible();
   await user.click(screen.getByRole("switch", { name: "启用全局代理" }));
   await user.type(

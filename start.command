@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Loomic macOS development launcher.
+# Zora macOS development launcher.
 # This file is intentionally conservative: it validates the local setup but
 # never installs dependencies, creates .env.local, or prints secret values.
 
@@ -12,7 +12,7 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$ROOT_DIR" || exit 1
-export LOOMIC_NO_WATCH="${LOOMIC_NO_WATCH:-1}"
+export ZORA_NO_WATCH="${ZORA_NO_WATCH:-${LOOMIC_NO_WATCH:-1}}"
 
 # Finder-launched .command files may not inherit the user's interactive shell
 # PATH. Resolve pnpm directly, with Corepack as the fallback for projects that
@@ -72,7 +72,7 @@ env_value() {
 }
 
 print_line ""
-print_line "Loomic 开发环境启动器"
+print_line "Zora 开发环境启动器"
 print_line "===================="
 print_line "项目目录：$ROOT_DIR"
 print_line ""
@@ -87,7 +87,7 @@ fi
 
 # Workspace lifecycle scripts call `pnpm` themselves. Put a temporary shim
 # first so those nested calls use the same Corepack-selected version too.
-PNPM_SHIM_DIR="${TMPDIR:-/tmp}/loomic-pnpm-bin-$$"
+PNPM_SHIM_DIR="${TMPDIR:-/tmp}/zora-pnpm-bin-$$"
 mkdir -p "$PNPM_SHIM_DIR"
 if [[ "${#PNPM_CMD[@]}" -gt 1 ]]; then
   "${PNPM_CMD[0]}" enable --install-directory "$PNPM_SHIM_DIR"
@@ -119,7 +119,7 @@ fi
 
 
 # The preflight imports Shared, and an existing dist may have stale exports.
-if ! "${PNPM_CMD[@]}" --filter @loomic/shared build; then
+if ! "${PNPM_CMD[@]}" --filter @zora/shared build; then
   print_line "错误：无法构建启动检查所需的共享模块。"
   pause_before_exit
   exit 1
@@ -142,8 +142,8 @@ print_line ""
 print_line "【2/2】准备本地数据并启动服务..."
 print_line ""
 
-if ! loomic_stop_ports "$WEB_PORT" "$API_PORT"; then
-  print_line "未启动 Loomic，请先处理上述端口冲突。"
+if ! zora_stop_ports "$WEB_PORT" "$API_PORT"; then
+  print_line "未启动 Zora，请先处理上述端口冲突。"
   pause_before_exit
   exit 1
 fi
@@ -153,7 +153,7 @@ DEV_STARTED=""
 is_launcher_child() {
   [[ -n "$DEV_STARTED" && "$(LC_ALL=C ps -p "$DEV_PID" -o lstart= 2>/dev/null)" == "$DEV_STARTED" &&
     "$(ps -p "$DEV_PID" -o ppid= 2>/dev/null | tr -d ' ')" == "$$" &&
-    "$(loomic_process_cwd "$DEV_PID")" == "$ROOT_DIR" ]]
+    "$(zora_process_cwd "$DEV_PID")" == "$ROOT_DIR" ]]
 }
 
 cleanup() {
@@ -161,9 +161,9 @@ cleanup() {
   trap - EXIT INT TERM
   if [[ -n "$DEV_PID" ]] && kill -0 "$DEV_PID" 2>/dev/null; then
     print_line ""
-    print_line "正在停止 Loomic 服务..."
+    print_line "正在停止 Zora 服务..."
     if is_launcher_child; then
-      LOOMIC_LAUNCHER_PARENT="$DEV_PID" loomic_stop_ports "$WEB_PORT" "$API_PORT" || true
+      ZORA_LAUNCHER_PARENT="$DEV_PID" LOOMIC_LAUNCHER_PARENT="$DEV_PID" zora_stop_ports "$WEB_PORT" "$API_PORT" || true
       if is_launcher_child; then kill -TERM "$DEV_PID" 2>/dev/null || true; fi
     fi
     wait "$DEV_PID" 2>/dev/null || true

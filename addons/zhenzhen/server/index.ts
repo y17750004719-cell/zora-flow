@@ -1,4 +1,4 @@
-import type { AddonConnection } from "@loomic/addon-sdk";
+import type { AddonConnection } from "@zora/addon-sdk";
 import { zhenzhenPlugin } from "../addon.js";
 import { ZHENZHEN_CONFIG } from "../config.js";
 import { isZhenzhenImageModel } from "../image-options.js";

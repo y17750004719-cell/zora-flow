@@ -2,8 +2,8 @@ import { useToast } from "@/components/toast";
 import { GenerationOverlay } from "@/components/ui/motif/generation-overlay";
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
-import type { LayerFrameItem } from "@loomic/shared";
 import { type NodeProps, useStore } from "@xyflow/react";
+import type { LayerFrameItem } from "@zora/shared";
 import { Layers } from "lucide-react";
 import {
   type CSSProperties,

@@ -7,7 +7,7 @@ import {
   DEFAULT_EXPAND_PROMPT,
   type Definition,
   type Preview,
-} from "@loomic/addon-runninghub/workflow";
+} from "@zora/addon-runninghub/workflow";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { executeWorkflow } from "../../../../addons/runninghub/server/executor.js";
@@ -50,7 +50,7 @@ testWithInstalledAddon.each(["workflow", "app"] as const)(
   "%s: imports, resolves two slots, resumes partial outputs and fences ambiguous submissions",
   async (sourceType) => {
     const isApp = sourceType === "app";
-    const root = await mkdtemp(join(tmpdir(), "loomic-rh-fixture-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-rh-fixture-"));
     const store = createRuntimeProviderConfigStore(root);
     await store.initialize([]);
     await store.update([
@@ -1294,7 +1294,7 @@ testWithInstalledAddon.each(["workflow", "app"] as const)(
 );
 
 it("upgrades an existing v1 SQLite database and restores definition revisions from an offline backup", async () => {
-  const temp = await mkdtemp(join(tmpdir(), "loomic-rh-migration-"));
+  const temp = await mkdtemp(join(tmpdir(), "zora-rh-migration-"));
   const root = join(temp, "data");
   try {
     ensureRunningHubSchema(getSqlite(root));

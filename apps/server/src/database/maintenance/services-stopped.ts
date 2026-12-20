@@ -30,7 +30,7 @@ export async function assertServicesStopped(dataRoot: string, port: number) {
     ).some(Boolean)
   )
     throw new Error(
-      `Stop Loomic API/Worker before data maintenance (port ${port})`,
+      `Stop Zora API/Worker before data maintenance (port ${port})`,
     );
 
   for (const file of new Set([
@@ -52,7 +52,7 @@ export async function assertServicesStopped(dataRoot: string, port: number) {
       throw error;
     }
     throw new Error(
-      `Stop Loomic API/Worker before data maintenance (dev runner PID ${pid})`,
+      `Stop Zora API/Worker before data maintenance (dev runner PID ${pid})`,
     );
   }
 
@@ -82,7 +82,7 @@ export async function assertServicesStopped(dataRoot: string, port: number) {
         /[\s"'](?:\.\/)?src\//.test(command)
       )
         throw new Error(
-          `Stop Loomic API/Worker before data maintenance (PID ${item.ProcessId})`,
+          `Stop Zora API/Worker before data maintenance (PID ${item.ProcessId})`,
         );
     }
     return;
@@ -117,7 +117,7 @@ export async function assertServicesStopped(dataRoot: string, port: number) {
       )
     )
       throw new Error(
-        `Stop Loomic API/Worker before data maintenance (PID ${pid})`,
+        `Stop Zora API/Worker before data maintenance (PID ${pid})`,
       );
   }
 }

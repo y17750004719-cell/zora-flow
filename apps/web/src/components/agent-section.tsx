@@ -1,6 +1,6 @@
 "use client";
 
-import type { ModelInfo, ModelListResponse } from "@loomic/shared";
+import type { ModelInfo, ModelListResponse } from "@zora/shared";
 import { useEffect, useState } from "react";
 
 import { SettingsCard } from "./settings/settings-primitives";

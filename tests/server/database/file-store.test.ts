@@ -18,7 +18,7 @@ afterEach(async () => {
   }
 });
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "loomic-file-db-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-file-db-"));
   roots.push(root);
   return new FileDatabase(root);
 }

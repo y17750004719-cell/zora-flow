@@ -17,7 +17,7 @@ describe("ReadOnlyBackend", () => {
   });
 
   it("allows reads and blocks file, edit, upload, and command operations", async () => {
-    root = await mkdtemp(join(tmpdir(), "loomic-readonly-"));
+    root = await mkdtemp(join(tmpdir(), "zora-readonly-"));
     await writeFile(join(root, "existing.txt"), "unchanged");
     const backend = new ReadOnlyBackend(
       new FilesystemBackend({ rootDir: root, virtualMode: true }),
@@ -62,7 +62,7 @@ describe("ReadOnlyBackend", () => {
   });
 
   it("denies writes across every production storage route", async () => {
-    root = await mkdtemp(join(tmpdir(), "loomic-readonly-routes-"));
+    root = await mkdtemp(join(tmpdir(), "zora-readonly-routes-"));
     const { factory } = createProductionBackendFactory("canvas-1", {
       sandboxRoot: root,
       skillsRoot: root,
@@ -85,7 +85,7 @@ describe("ReadOnlyBackend", () => {
   });
 
   it("keeps local workspace reads available without a command backend", async () => {
-    root = await mkdtemp(join(tmpdir(), "loomic-readonly-dev-"));
+    root = await mkdtemp(join(tmpdir(), "zora-readonly-dev-"));
     await mkdir(join(root, "skills"));
     await writeFile(join(root, "package.json"), '{"name":"demo"}');
     const result = createDevelopmentBackend({ agentFilesRoot: root });

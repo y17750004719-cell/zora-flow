@@ -1,5 +1,5 @@
 import { getAddonNode } from "@/providers/addon-nodes";
-import { parseImageRatio } from "@loomic/shared";
+import { parseImageRatio } from "@zora/shared";
 import type { WorkflowNode } from "../types";
 
 export function constrainGenerationDimensions(

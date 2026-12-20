@@ -13,7 +13,7 @@ import {
   type ModelRules,
   normalizeProviderEnvKey,
   validateCustomProviderId,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { ArrowLeft, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -38,9 +38,9 @@ type Protocol = ProviderSettingsConnection["protocol"];
 type Capability = ProviderSettingsConnection["capabilities"][number];
 
 export type ProviderFormData = {
-  proxy?: import("@loomic/shared").ProviderProxyConfig | undefined;
+  proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   midjourneyConfig?:
-    | import("@loomic/shared").MidjourneyConnectionConfig
+    | import("@zora/shared").MidjourneyConnectionConfig
     | undefined;
   modelRules?: ModelRules;
   modelContexts?: Record<string, ModelContext>;

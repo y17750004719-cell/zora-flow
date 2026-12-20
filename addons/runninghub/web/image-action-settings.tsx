@@ -1,4 +1,4 @@
-import type { ImageActionSettingsProps } from "@loomic/addon-sdk";
+import type { ImageActionSettingsProps } from "@zora/addon-sdk";
 import { useEffect, useId, useState } from "react";
 import { imageActionDescriptor } from "../addon.js";
 import {

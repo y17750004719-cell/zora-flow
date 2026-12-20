@@ -1,11 +1,11 @@
 import { useToast } from "@/components/toast";
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
+import type { NodeProps } from "@xyflow/react";
 import {
   computeLayerCompositionSignature,
   isLayerFrameCompositeFresh,
-} from "@loomic/shared";
-import type { NodeProps } from "@xyflow/react";
+} from "@zora/shared";
 import { Eye } from "lucide-react";
 import { useState } from "react";
 import { useNodeAuthoritativeSize } from "../hooks/use-sync-node-handle-internals";

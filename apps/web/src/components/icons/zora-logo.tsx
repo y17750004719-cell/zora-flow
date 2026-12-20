@@ -1,15 +1,15 @@
 import type { SVGProps } from "react";
 
 /**
- * Loomic brand logo — 6-petal blob with star (left) and smile (right).
+ * Zora brand logo — 6-petal blob with star (left) and smile (right).
  *
  * Uses `currentColor` for the blob fill so the icon automatically adapts to
  * light / dark themes.  Inner elements are always the opposite colour.
  *
  * @example
- * <LoomicLogo className="size-7 text-foreground" />
+ * <ZoraLogo className="size-7 text-foreground" />
  */
-export function LoomicLogo(props: SVGProps<SVGSVGElement>) {
+export function ZoraLogo(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       aria-hidden="true"
@@ -44,7 +44,7 @@ export function LoomicLogo(props: SVGProps<SVGSVGElement>) {
  * Inverted variant for dark backgrounds — white blob, dark inner elements.
  * Use this when you need explicit colour control (e.g. OG images, login panel).
  */
-export function LoomicLogoInverted(props: SVGProps<SVGSVGElement>) {
+export function ZoraLogoInverted(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       aria-hidden="true"

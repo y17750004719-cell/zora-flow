@@ -18,11 +18,6 @@ import { useSelectionTools } from "@/components/workflow/utils/selection-tools";
 import { WorkflowCanvasContext } from "@/components/workflow/workflow-context";
 import { type ImageModelInfo, compositeLayerFrameApi } from "@/lib/server-api";
 import {
-  type LayerDecompositionOptions,
-  computeLayerCompositionSignature,
-  resolveImageCapabilitiesForProtocol,
-} from "@loomic/shared";
-import {
   act,
   fireEvent,
   render,
@@ -31,6 +26,11 @@ import {
   within,
 } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
+import {
+  type LayerDecompositionOptions,
+  computeLayerCompositionSignature,
+  resolveImageCapabilitiesForProtocol,
+} from "@zora/shared";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
@@ -76,7 +76,7 @@ vi.mock("@/lib/env", () => ({
 }));
 
 it("migrates the toolbar once and respects unpinning", () => {
-  const key = "loomic:selection-toolbar-preference";
+  const key = "zora:selection-toolbar-preference";
   localStorage.setItem(
     key,
     JSON.stringify({
@@ -921,7 +921,7 @@ it.each([
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
-    const key = "loomic:selection-toolbar-preference";
+    const key = "zora:selection-toolbar-preference";
     localStorage.setItem(
       key,
       JSON.stringify({

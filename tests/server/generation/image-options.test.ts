@@ -1,4 +1,4 @@
-import { calculateImageSize } from "@loomic/shared";
+import { calculateImageSize } from "@zora/shared";
 import { describe, expect, it } from "vitest";
 import {
   imageOptionsSchema,

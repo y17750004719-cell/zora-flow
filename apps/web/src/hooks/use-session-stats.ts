@@ -1,6 +1,6 @@
 "use client";
 
-import type { SessionStats, StreamEvent } from "@loomic/shared";
+import type { SessionStats, StreamEvent } from "@zora/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchSessionStats } from "../lib/server-api";
 

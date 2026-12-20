@@ -10,7 +10,7 @@ import {
   type ImageGenerationOptions,
   calculateImageSize,
   resolveImageOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { z } from "zod";
 import { validateImageProviderOptions } from "./providers/image-options.js";
 export const imageGenerationFields = {

@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
 import { createViewerService } from "../../../../apps/server/src/features/bootstrap/ensure-user-foundation.js";
@@ -35,7 +35,7 @@ afterEach(async () => {
   }
 });
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "loomic-skill-service-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-skill-service-"));
   roots.push(root);
   const client = createLocalClient({
     dataRoot: root,

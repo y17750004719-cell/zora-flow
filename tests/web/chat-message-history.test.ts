@@ -1,4 +1,4 @@
-import type { ChatMessage, ContentBlock } from "@loomic/shared";
+import type { ChatMessage, ContentBlock } from "@zora/shared";
 import { expect, it } from "vitest";
 
 import { mapServerMessages } from "@/hooks/use-chat-sessions";

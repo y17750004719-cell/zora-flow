@@ -2,10 +2,15 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROJECT_ROOT } from "../config/data-root.js";
+import { readEnvWithFallback } from "../config/env-fallback.js";
 
 /** Share the existing daily pipeline log with server/worker diagnostics. */
 export function writeLogFile(line: string) {
-  const path = process.env.LOOMIC_LOG_FILE?.trim();
+  const path = readEnvWithFallback(
+    process.env,
+    "ZORA_LOG_FILE",
+    "LOOMIC_LOG_FILE",
+  )?.trim();
   const target = path
     ? resolve(PROJECT_ROOT, path)
     : fileURLToPath(

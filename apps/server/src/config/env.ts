@@ -1,14 +1,18 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type ModelRules, classifyConnectionModel } from "@loomic/shared";
-import type { ModelContext } from "@loomic/shared";
+import { type ModelRules, classifyConnectionModel } from "@zora/shared";
+import type { ModelContext } from "@zora/shared";
 import { classifyProviderModel } from "../addons/registry.js";
 import {
   DEFAULT_DATA_ROOT,
   PROJECT_ROOT,
   resolveDataRoot,
 } from "./data-root.js";
+import { readEnvWithFallback } from "./env-fallback.js";
+
+const envValue = (source: NodeJS.ProcessEnv, key: string) =>
+  readEnvWithFallback(source, key.replace(/^LOOMIC_/, "ZORA_"), key);
 
 export const DEFAULT_AGENT_BACKEND_MODE = "state";
 export const DEFAULT_AGENT_MODEL = "change2pro/responses:gpt-6-sol";
@@ -104,9 +108,9 @@ export type ProviderCapability = "chat" | "image" | "video" | "workflow";
 
 export type ProviderConnection = {
   midjourneyConfig?:
-    | import("@loomic/shared").MidjourneyConnectionConfig
+    | import("@zora/shared").MidjourneyConnectionConfig
     | undefined;
-  proxy?: import("@loomic/shared").ProviderProxyConfig | undefined;
+  proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   displayName?: string | undefined;
   modelRules?: ModelRules | undefined;
   modelContexts?: Record<string, ModelContext> | undefined;
@@ -152,21 +156,22 @@ export function loadServerEnv(
   source: NodeJS.ProcessEnv = process.env,
 ): ServerEnv {
   const dataRoot = resolveDataRoot(
-    overrides.dataRoot ?? source.LOOMIC_DATA_ROOT,
+    overrides.dataRoot ?? envValue(source, "LOOMIC_DATA_ROOT"),
   );
   const adminCleanupToken =
     overrides.adminCleanupToken ??
-    normalizeOptionalString(source.LOOMIC_ADMIN_CLEANUP_TOKEN);
+    normalizeOptionalString(envValue(source, "LOOMIC_ADMIN_CLEANUP_TOKEN"));
   const localStorageRoot =
     overrides.localStorageRoot ??
     resolveDataRoot(
-      expandHome(normalizeOptionalString(source.LOOMIC_STORAGE_ROOT)) ??
-        join(dataRoot, "storage"),
+      expandHome(
+        normalizeOptionalString(envValue(source, "LOOMIC_STORAGE_ROOT")),
+      ) ?? join(dataRoot, "storage"),
     );
   const agentFilesRoot =
     overrides.agentFilesRoot ??
     resolveDataRoot(
-      parseAgentFilesRoot(source.LOOMIC_AGENT_FILES_ROOT) ??
+      parseAgentFilesRoot(envValue(source, "LOOMIC_AGENT_FILES_ROOT")) ??
         join(dataRoot, "workspace"),
     );
   const providerConnections =
@@ -174,7 +179,7 @@ export function loadServerEnv(
   const skillsRoot =
     overrides.skillsRoot ??
     resolveDataRoot(
-      normalizeOptionalString(source.LOOMIC_SKILLS_ROOT) ??
+      normalizeOptionalString(envValue(source, "LOOMIC_SKILLS_ROOT")) ??
         join(PROJECT_ROOT, "skills"),
     );
   const workerImageConcurrency = positiveWorkerInteger(
@@ -189,10 +194,11 @@ export function loadServerEnv(
     overrides.workerPollIntervalMs ?? source.WORKER_POLL_INTERVAL_MS,
   );
 
-  // Explicit LOOMIC_AGENT_MODEL always takes precedence. Otherwise use an
+  // Explicit ZORA_AGENT_MODEL (or its legacy fallback) takes precedence. Otherwise use an
   // enabled chat connection or the configured Responses default.
   const explicitModel =
-    overrides.agentModel ?? parseAgentModel(source.LOOMIC_AGENT_MODEL);
+    overrides.agentModel ??
+    parseAgentModel(envValue(source, "LOOMIC_AGENT_MODEL"));
   const resolvedAgentModel =
     explicitModel ??
     resolveDefaultAgentModel({
@@ -205,13 +211,17 @@ export function loadServerEnv(
     authMode: "local",
     agentBackendMode:
       overrides.agentBackendMode ??
-      parseAgentBackendMode(source.LOOMIC_AGENT_BACKEND_MODE),
+      parseAgentBackendMode(envValue(source, "LOOMIC_AGENT_BACKEND_MODE")),
     agentModel: resolvedAgentModel,
     providerConnections,
-    port: overrides.port ?? parsePort(source.LOOMIC_SERVER_PORT ?? source.PORT),
+    port:
+      overrides.port ??
+      parsePort(envValue(source, "LOOMIC_SERVER_PORT") ?? source.PORT),
     version: overrides.version ?? readServerVersion(),
     webOrigin:
-      overrides.webOrigin ?? source.LOOMIC_WEB_ORIGIN ?? DEFAULT_WEB_ORIGIN,
+      overrides.webOrigin ??
+      envValue(source, "LOOMIC_WEB_ORIGIN") ??
+      DEFAULT_WEB_ORIGIN,
     ...(agentFilesRoot ? { agentFilesRoot } : {}),
     localStorageRoot,
     ...(skillsRoot ? { skillsRoot } : {}),
@@ -279,8 +289,11 @@ const CHANGE2PRO_CONNECTIONS = [
 function parseProviderConnections(
   source: NodeJS.ProcessEnv,
 ): ProviderConnection[] {
-  if (source.LOOMIC_PROVIDER_CHANGE2PRO_ENABLED !== "true") return [];
-  const providerIds = normalizeOptionalString(source.LOOMIC_PROVIDER_IDS);
+  if (envValue(source, "LOOMIC_PROVIDER_CHANGE2PRO_ENABLED") !== "true")
+    return [];
+  const providerIds = normalizeOptionalString(
+    envValue(source, "LOOMIC_PROVIDER_IDS"),
+  );
   if (
     providerIds &&
     !providerIds
@@ -292,24 +305,25 @@ function parseProviderConnections(
   }
   const providerId = "change2pro";
   const defaultBaseUrl = normalizeOptionalString(
-    source.LOOMIC_PROVIDER_CHANGE2PRO_BASE_URL,
+    envValue(source, "LOOMIC_PROVIDER_CHANGE2PRO_BASE_URL"),
   );
   if (!defaultBaseUrl) return [];
 
   return CHANGE2PRO_CONNECTIONS.flatMap((definition) => {
     const configuredProtocol = normalizeOptionalString(
-      source[definition.protocolKey],
+      envValue(source, definition.protocolKey),
     );
     if (configuredProtocol && configuredProtocol !== definition.protocol)
       return [];
-    const enabled = source[definition.enabled] !== "false";
+    const enabled = envValue(source, definition.enabled) !== "false";
     const baseUrl =
-      normalizeOptionalString(source[definition.base]) ?? defaultBaseUrl;
-    const models = (source[definition.models] ?? "")
+      normalizeOptionalString(envValue(source, definition.base)) ??
+      defaultBaseUrl;
+    const models = (envValue(source, definition.models) ?? "")
       .split(",")
       .map((model) => model.trim())
       .filter(Boolean);
-    const apiKey = normalizeOptionalString(source[definition.key]);
+    const apiKey = normalizeOptionalString(envValue(source, definition.key));
     // A connection is active only when it has a model list and its own key.
     // Keeping incomplete entries out of the parsed config prevents a route
     // with an empty key from being selected as the default model.
@@ -338,7 +352,7 @@ function parseAgentBackendMode(rawMode: string | undefined): AgentBackendMode {
     return rawMode;
   }
 
-  throw new Error(`Invalid LOOMIC_AGENT_BACKEND_MODE value: ${rawMode}`);
+  throw new Error(`Invalid ZORA_AGENT_BACKEND_MODE value: ${rawMode}`);
 }
 
 function parseAgentFilesRoot(rawRoot: string | undefined) {
@@ -365,7 +379,7 @@ function parsePort(rawPort: string | undefined) {
 
   const port = Number.parseInt(rawPort, 10);
   if (!Number.isInteger(port) || port <= 0) {
-    throw new Error(`Invalid LOOMIC_SERVER_PORT value: ${rawPort}`);
+    throw new Error(`Invalid ZORA_SERVER_PORT value: ${rawPort}`);
   }
 
   return port;

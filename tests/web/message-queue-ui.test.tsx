@@ -2,7 +2,6 @@ import "@testing-library/jest-dom/vitest";
 import { MessageQueueIndicator } from "@/components/message-queue-indicator";
 import { MessageQueuePanel } from "@/components/message-queue-panel";
 import { MessageQueueRecovery } from "@/components/message-queue-recovery";
-import type { QueuedMessage } from "@loomic/shared";
 import {
   cleanup,
   fireEvent,
@@ -10,6 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import type { QueuedMessage } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

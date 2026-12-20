@@ -5,7 +5,7 @@ import type {
   ImageGenerationPreference,
   ProjectSummary,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,7 @@ import { DeleteProjectDialog } from "@/components/delete-project-dialog";
 import { HomeDiscoveryGallery } from "@/components/home-discovery-gallery";
 import { HomeExampleBrowser } from "@/components/home-example-browser";
 import { HomePrompt, type HomePromptHandle } from "@/components/home-prompt";
-import { LoomicLogo } from "@/components/icons/loomic-logo";
+import { ZoraLogo } from "@/components/icons/zora-logo";
 import { LoadingScreen } from "@/components/loading-screen";
 import { HomeProjectsSkeleton } from "@/components/skeletons/home-skeleton";
 import { useCreateProject } from "@/hooks/use-create-project";
@@ -245,9 +245,9 @@ export default function HomePage() {
           custom={0}
           className="mb-3 flex items-center gap-2 md:mb-4"
         >
-          <LoomicLogo className="size-7 text-foreground md:size-8" />
+          <ZoraLogo className="size-7 text-foreground md:size-8" />
           <span className="text-lg font-semibold text-foreground md:text-xl">
-            Loomic
+            Zora
           </span>
         </motion.div>
 

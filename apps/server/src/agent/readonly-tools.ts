@@ -1,5 +1,5 @@
 import { ToolMessage } from "@langchain/core/messages";
-import { filterProhibitedTools, isToolProhibited } from "@loomic/shared";
+import { filterProhibitedTools, isToolProhibited } from "@zora/shared";
 import { createMiddleware } from "langchain";
 import { structuredLogger } from "../utils/structured-logger.js";
 

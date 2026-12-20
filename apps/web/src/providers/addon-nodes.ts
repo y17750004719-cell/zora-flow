@@ -1,4 +1,4 @@
-import type { NodeDescriptor } from "@loomic/addon-sdk";
+import type { NodeDescriptor } from "@zora/addon-sdk";
 import {
   discoveredNodes,
   discoveredProviderAddons,

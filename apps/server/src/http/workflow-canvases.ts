@@ -5,7 +5,7 @@ import {
   canvasSaveResponseSchema,
   workflowCanvasGetResponseSchema,
   workflowCanvasSaveRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import type { RequestAuthenticator } from "../database/user.js";
 import { CanvasServiceError } from "../features/canvas/canvas-service-error.js";

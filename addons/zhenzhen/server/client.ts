@@ -1,4 +1,4 @@
-import type { AsyncImagePrediction } from "@loomic/addon-sdk";
+import type { AsyncImagePrediction } from "@zora/addon-sdk";
 import { ZHENZHEN_CONFIG } from "../config.js";
 import { ZhenzhenVideoError } from "./errors.js";
 const VIDEO_API_BASE_URL = ZHENZHEN_CONFIG.baseUrl;

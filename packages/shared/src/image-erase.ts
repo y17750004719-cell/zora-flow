@@ -1,7 +1,7 @@
 import {
   MAX_IMAGE_EXPAND_DIMENSION,
   MAX_IMAGE_EXPAND_PADDING,
-} from "@loomic/addon-sdk/image-size";
+} from "@zora/addon-sdk/image-size";
 import { z } from "zod";
 
 import {

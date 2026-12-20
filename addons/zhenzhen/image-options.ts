@@ -1,4 +1,4 @@
-import type { ImageCustomSizeBounds } from "@loomic/addon-sdk/image-size";
+import type { ImageCustomSizeBounds } from "@zora/addon-sdk/image-size";
 import type {
   ImageGenerationOptions,
   ImageModelCapabilities,

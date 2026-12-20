@@ -1,7 +1,7 @@
 import type {
   ImageGenerateParams as SdkImageGenerateParams,
   LayerDecompositionProviderParams as SdkLayerDecompositionProviderParams,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 
 export type {
   ImageOutputFormat,
@@ -13,7 +13,7 @@ export type {
   ImageSvgOptions,
   LayerDecompositionCapabilities,
   ImageModelCapabilities,
-} from "@loomic/addon-sdk/image-capabilities";
+} from "@zora/addon-sdk/image-capabilities";
 
 export type {
   AsyncImagePrediction,
@@ -23,7 +23,7 @@ export type {
   ImageOutputOptions,
   ModelInfo,
   RawDecomposedLayer,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 
 export type LayerDecompositionProviderParams =
   SdkLayerDecompositionProviderParams<AbortSignal>;

@@ -15,7 +15,7 @@ import type {
   ModelInfo,
   SessionStats,
   ThinkingEffort,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   type ImageAttachmentState,
   type ReadyAttachment,
@@ -74,7 +74,7 @@ export type ChatInputHandle = {
   getReadyAttachments: () => ReadyAttachment[];
   /** Get all mentions from the rich text input */
   getMentions: () => MessageMention[];
-  getInlineBlocks: () => import("@loomic/shared").ContentBlock[];
+  getInlineBlocks: () => import("@zora/shared").ContentBlock[];
   /** Clear the entire input (text and mentions) */
   clearInput: () => void;
 };

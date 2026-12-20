@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal enabledelayedexpansion
 
 :: ============================================================
-:: Loomic Windows 启动脚本
+:: Zora Windows 启动脚本
 :: ============================================================
 :: 功能：检查环境、准备本地数据、启动开发服务器
 :: 要求：Node.js >= 22, pnpm >= 10
@@ -11,7 +11,7 @@ setlocal enabledelayedexpansion
 
 echo.
 echo ========================================
-echo   Loomic 开发环境启动器
+echo   Zora 开发环境启动器
 echo ========================================
 echo.
 
@@ -42,7 +42,7 @@ for /f "tokens=1" %%v in ('pnpm --version') do set PNPM_VERSION=%%v
 echo     已安装: %PNPM_VERSION%
 
 cd /d "%~dp0"
-if not defined LOOMIC_NO_WATCH set "LOOMIC_NO_WATCH=1"
+if not defined ZORA_NO_WATCH set "ZORA_NO_WATCH=1"
 if not exist "data\storage\project-assets" mkdir "data\storage\project-assets"
 echo     数据保存在项目 data/ 目录
 
@@ -100,7 +100,7 @@ if not errorlevel 1 (
 if !PORT_ERROR! equ 1 (
     echo.
     echo [错误] 端口被占用，请先停止占用进程
-    echo 可以使用 stop.bat 尝试停止之前的 Loomic 进程
+    echo 可以使用 stop.bat 尝试停止之前的 Zora 进程
     echo 或手动运行: taskkill /PID ^<PID^> /F
     pause
     exit /b 1
@@ -123,7 +123,7 @@ echo 或直接关闭新打开的窗口
 echo.
 
 :: 在新窗口中启动
-start "Loomic Dev Server" cmd /k "pnpm dev"
+start "Zora Dev Server" cmd /k "pnpm dev"
 
 :: 等待服务启动
 echo 等待服务启动...

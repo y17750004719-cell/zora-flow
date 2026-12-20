@@ -45,7 +45,7 @@ describe("adaptDeepAgentStream", () => {
           for (let i = 0; i < 2; i++)
             yield {
               event: "on_custom_event",
-              name: "loomic.usage.recorded",
+              name: "zora.usage.recorded",
               data: {
                 id: "summary1",
                 usage: { inputTokens: 20, outputTokens: 5, totalTokens: 25 },
@@ -112,24 +112,24 @@ describe("adaptDeepAgentStream", () => {
         stream: (async function* () {
           yield {
             event: "on_chat_model_stream",
-            tags: ["loomic:compaction"],
+            tags: ["zora:compaction"],
             data: { chunk: new AIMessageChunk("private summary") },
           };
           yield {
             event: "on_custom_event",
-            name: "loomic.context.compacted",
+            name: "zora.context.compacted",
             run_id: "one",
             data: metadata,
           };
           yield {
             event: "on_custom_event",
-            name: "loomic.context.compacted",
+            name: "zora.context.compacted",
             run_id: "one",
             data: metadata,
           };
           yield {
             event: "on_custom_event",
-            name: "loomic.context.compacted",
+            name: "zora.context.compacted",
             data: { beforeTokens: -1 },
           };
         })(),
@@ -157,13 +157,13 @@ describe("adaptDeepAgentStream", () => {
           for (const event of ["on_chat_model_stream", "on_chat_model_end"])
             yield {
               event,
-              tags: ["loomic:visual-critic"],
+              tags: ["zora:visual-critic"],
               run_id: "critic",
               data: { chunk, output: chunk },
             };
           yield {
             event: "on_custom_event",
-            name: "loomic.usage.recorded",
+            name: "zora.usage.recorded",
             data: { id: "critic-usage", kind: "critic", durationMs: 20, usage },
           };
         })(),

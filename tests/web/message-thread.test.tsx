@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import type { ToolBlock } from "@loomic/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ToolBlock } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { MessageThread } from "@/components/chat/message-thread";

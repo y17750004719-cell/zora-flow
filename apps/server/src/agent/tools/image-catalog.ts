@@ -1,4 +1,4 @@
-import type { ContentBlock } from "@loomic/shared";
+import type { ContentBlock } from "@zora/shared";
 import type { LocalClient } from "../../database/user.js";
 import { reconcileImageJobBlocks } from "../../features/jobs/image-job-results.js";
 import { readLocalAsset } from "../../features/uploads/upload-service.js";

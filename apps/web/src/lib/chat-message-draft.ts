@@ -1,4 +1,4 @@
-import type { ContentBlock, DraftMessage } from "@loomic/shared";
+import type { ContentBlock, DraftMessage } from "@zora/shared";
 
 export function buildChatDraft(
   text: string,

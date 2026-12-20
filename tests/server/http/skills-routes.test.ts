@@ -79,7 +79,7 @@ describe("skill HTTP routes", () => {
 
   async function setup() {
     const app = fastify.open();
-    const root = await mkdtemp(join(tmpdir(), "loomic-skill-http-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-skill-http-"));
     roots.push(root);
     const client = createLocalClient({
       dataRoot: root,

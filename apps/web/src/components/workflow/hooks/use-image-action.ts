@@ -4,7 +4,7 @@ import {
   createLayerDecompositionJob,
 } from "@/lib/server-api";
 import { imageActionAdapters } from "@/providers/addons";
-import { imageEraseBindingSchema } from "@loomic/shared";
+import { imageEraseBindingSchema } from "@zora/shared";
 import { useCallback, useRef } from "react";
 import type {
   WorkflowCanvasContextValue,

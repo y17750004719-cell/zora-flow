@@ -1,4 +1,4 @@
-import { calculateImageSize, resolveImageOptions } from "@loomic/shared";
+import { calculateImageSize, resolveImageOptions } from "@zora/shared";
 import { structuredLogger } from "../utils/structured-logger.js";
 import type { AsyncImagePrediction, ImageGenerateParams } from "./types.js";
 const KNOWN_RATIOS: Record<string, { width: number; height: number }> = {

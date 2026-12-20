@@ -27,7 +27,7 @@ describe("outbound proxy routing", () => {
     ).toMatchObject({ source: "global_setting" });
   });
 
-  it("gives explicit connection policy precedence and exempts only Loomic origins", () => {
+  it("gives explicit connection policy precedence and exempts only Zora origins", () => {
     setRuntimeGlobalOutboundProxy(
       { managed: true, enabled: true, url: "http://global.example:8080" },
       43321,

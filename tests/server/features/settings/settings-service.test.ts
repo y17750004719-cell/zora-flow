@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import type { AuthenticatedUser } from "../../../../apps/server/src/database/user.js";
 import { createSettingsService } from "../../../../apps/server/src/features/settings/settings-service.js";
 

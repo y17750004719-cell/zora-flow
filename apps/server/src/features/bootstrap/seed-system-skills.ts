@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { tableRows } from "../../database/file-store.js";
 import type { FileDatabase } from "../../database/file-store.js";
 import { insertRecord } from "../../database/records.js";
@@ -62,7 +62,7 @@ export async function seedSystemSkills(db: FileDatabase, root: string) {
           slug,
           name: manifest.name,
           description: manifest.description,
-          author: manifest.author ?? "Loomic",
+          author: manifest.author ?? "Zora",
           version: manifest.version ?? "1.0.0",
           license: manifest.license ?? null,
           metadata: manifest.metadata ?? null,

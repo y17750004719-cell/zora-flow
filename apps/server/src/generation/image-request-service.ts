@@ -3,7 +3,7 @@ import {
   getDefaultImageQuality,
   imageGenerationPayloadSchema,
   imageModelSupportsAspectRatio,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { z } from "zod";
 import { assertCapabilities } from "./image-capabilities.js";
 import { assertImageOutputFormatSupported } from "./image-generation.js";

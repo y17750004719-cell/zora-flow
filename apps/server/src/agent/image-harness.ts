@@ -7,7 +7,7 @@ import {
   mediaGenerationDetailsSchema,
   nearestImageAspectRatio,
   parseImageRatio,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { createMiddleware } from "langchain";
 import { z } from "zod";
 import type { ResolvedContext } from "../config/model-profiles.js";
@@ -118,7 +118,7 @@ type Turn = {
 function requestOnly(content: string) {
   return new HumanMessage({
     content,
-    additional_kwargs: { loomic_request_only: true },
+    additional_kwargs: { zora_request_only: true },
   });
 }
 
@@ -218,7 +218,7 @@ export function createImageHarness(deps: {
     return dimensions;
   }
   const middleware = createMiddleware({
-    name: "loomicImageHarness",
+    name: "zoraImageHarness",
     beforeAgent: async (state, runtime) => {
       const key = executionKey(runtime);
       turns.get(key)?.cleanup();
@@ -324,7 +324,10 @@ export function createImageHarness(deps: {
                 type !== "input_image",
             );
             if (content.length === message.content.length) continue;
-            if (message.additional_kwargs.loomic_request_only === true)
+            if (
+              (message.additional_kwargs.zora_request_only ||
+                message.additional_kwargs.loomic_request_only) === true
+            )
               messages.splice(i, 1);
             else
               messages[i] = withContent(

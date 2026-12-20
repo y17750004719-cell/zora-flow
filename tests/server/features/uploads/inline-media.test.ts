@@ -7,7 +7,7 @@ import type { RecordData } from "../../../../apps/server/src/database/file-store
 import { externalizeMedia } from "../../../../apps/server/src/features/uploads/inline-media.js";
 
 it("preserves matching image bytes and rejects mismatched MIME declarations", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-inline-mime-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-inline-mime-"));
   try {
     const jpeg = await sharp({
       create: { width: 2, height: 2, channels: 3, background: "red" },
@@ -47,7 +47,7 @@ it("restores persisted nested provider media without changing private task IDs",
   const { restoreJobMedia } = await import(
     "../../../../apps/server/src/features/uploads/inline-media.js"
   );
-  const root = await mkdtemp(join(tmpdir(), "loomic-addon-media-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-addon-media-"));
   try {
     const png = await sharp({
       create: { width: 2, height: 2, channels: 3, background: "red" },

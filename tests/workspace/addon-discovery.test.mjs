@@ -10,9 +10,9 @@ import {
 } from "../../scripts/generate-addons.mjs";
 
 test("discovers added workspace add-ons and rejects missing surface exports", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "loomic-addons-"));
+  const root = await mkdtemp(path.join(tmpdir(), "zora-addons-"));
   const manifest = {
-    name: "@loomic/addon-example",
+    name: "@zora/addon-example",
     loomicAddon: true,
     exports: {
       "./server": "./server/index.ts",
@@ -43,8 +43,8 @@ test("discovers added workspace add-ons and rejects missing surface exports", as
 });
 
 test("only registers add-ons installed in both host apps", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "loomic-addon-registries-"));
-  const name = "@loomic/addon-example";
+  const root = await mkdtemp(path.join(tmpdir(), "zora-addon-registries-"));
+  const name = "@zora/addon-example";
   const appFiles = addonSurfaces.map(([surface]) =>
     path.join(root, "apps", surface, "package.json"),
   );
@@ -67,7 +67,7 @@ test("only registers add-ons installed in both host apps", async () => {
       path.join(addonDir, "package.json"),
       JSON.stringify({
         name,
-        loomicAddon: true,
+        zoraAddon: true,
         exports: {
           "./server": "./server.ts",
           "./web": "./web.ts",

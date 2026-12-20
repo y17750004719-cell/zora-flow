@@ -1,4 +1,4 @@
-import { type MjParams, mjParamsSchema, mjVersion } from "@loomic/shared";
+import { type MjParams, mjParamsSchema, mjVersion } from "@zora/shared";
 
 export function midjourneyImageRefs(
   params: MjParams,

@@ -11,7 +11,7 @@ import {
   type ImageToolRequest,
   imageToolModelBindingFor,
   isJobTerminal,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   Eraser,
   Minus,

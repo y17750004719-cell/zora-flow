@@ -1,5 +1,5 @@
-import type { CanvasVisibleBounds } from "@loomic/shared";
 import type { Viewport } from "@xyflow/react";
+import type { CanvasVisibleBounds } from "@zora/shared";
 
 export function computeCanvasVisibleBounds(
   { x, y, zoom }: Viewport,

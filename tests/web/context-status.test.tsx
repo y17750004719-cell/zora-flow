@@ -6,7 +6,6 @@ import {
   latestContextStatus,
   useContextStatus,
 } from "@/hooks/use-context-status";
-import type { ContextStatus } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -17,6 +16,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ContextStatus } from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/server-api", () => ({

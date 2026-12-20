@@ -7,7 +7,7 @@ export const addonSurfaces = [
   ["server", "apps/server/src/addons/generated.ts"],
   ["web", "apps/web/src/providers/generated-addons.ts"],
 ];
-export const addonPackagePattern = /^@loomic\/addon-[a-z][a-z0-9-]*$/;
+export const addonPackagePattern = /^@zora\/addon-[a-z][a-z0-9-]*$/;
 
 export async function readAddonManifests(projectRoot) {
   return Promise.all(
@@ -30,7 +30,10 @@ async function discoverPackages(directory, installed) {
     const manifest = JSON.parse(
       await readFile(path.join(folder, "package.json"), "utf8"),
     );
-    if (!manifest.loomicAddon || (installed && !installed.has(manifest.name)))
+    if (
+      !(manifest.zoraAddon || manifest.loomicAddon) ||
+      (installed && !installed.has(manifest.name))
+    )
       continue;
     if (!addonPackagePattern.test(manifest.name))
       throw new Error(`Invalid add-on package: ${entry.name}`);
@@ -57,8 +60,7 @@ export async function generateAddons(projectRoot = root) {
   const dependencies = [server, web].map(({ manifest }) =>
     Object.keys(manifest.dependencies)
       .filter(
-        (name) =>
-          name !== "@loomic/addon-sdk" && addonPackagePattern.test(name),
+        (name) => name !== "@zora/addon-sdk" && addonPackagePattern.test(name),
       )
       .sort(),
   );
@@ -87,7 +89,7 @@ export async function generateAddons(projectRoot = root) {
         )
         .join(
           "\n",
-        )}\nimport type { NodePlugin } from "@loomic/addon-sdk";\nexport const discoveredNodes: readonly NodePlugin<unknown>[] = [${nodes.map((_, i) => `node${i}`).join(", ")}];\n`;
+        )}\nimport type { NodePlugin } from "@zora/addon-sdk";\nexport const discoveredNodes: readonly NodePlugin<unknown>[] = [${nodes.map((_, i) => `node${i}`).join(", ")}];\n`;
       source += `export function useDiscoveredCanvasContexts(\n  host: unknown,\n): Record<string, unknown> {\n${nodes
         .map(
           (_, i) =>

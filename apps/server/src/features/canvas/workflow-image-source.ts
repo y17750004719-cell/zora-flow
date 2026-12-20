@@ -1,7 +1,7 @@
 import {
   type WorkflowCanvasContent,
   isLayerFrameCompositeFresh,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 export function ownsWorkflowImage(
   node: WorkflowCanvasContent["nodes"][number] | undefined,

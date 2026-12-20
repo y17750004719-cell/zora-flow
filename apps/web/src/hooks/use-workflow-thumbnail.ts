@@ -3,7 +3,7 @@ import { uploadThumbnail } from "@/lib/server-api";
 import {
   type WorkflowCanvasContent,
   isLayerFrameCompositeFresh,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useEffect, useRef } from "react";
 
 export function thumbnailAssetId(nodes: WorkflowCanvasContent["nodes"]) {

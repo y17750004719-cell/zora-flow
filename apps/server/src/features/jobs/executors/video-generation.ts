@@ -1,4 +1,4 @@
-import type { MediaPlacementContext } from "@loomic/shared";
+import type { MediaPlacementContext } from "@zora/shared";
 import { GenerationError, invokeProvider } from "../../../generation/utils.js";
 import { generateVideo } from "../../../generation/video-generation.js";
 import {
@@ -113,7 +113,7 @@ registerExecutor(
     if (ctx.signal) params.signal = ctx.signal;
     const { model } = params;
     const stagePath = `${workspaceId}/generated/${jobId}.mp4`;
-    const stagedOutput = "loomic:staged-video";
+    const stagedOutput = "zora:staged-video";
     const persist = async (fields: Record<string, unknown>) => {
       if (fields.generation_started_at && ctx.beginSubmission) {
         await ctx.beginSubmission(

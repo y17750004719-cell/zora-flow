@@ -6,8 +6,8 @@ import {
   normalizeCanonicalAspectRatio,
   supportsImageOutputCompression,
   supportsTransparentImageFormat,
-} from "@loomic/shared";
-import type { ImageModelCapabilities, ImageSvgOptions } from "@loomic/shared";
+} from "@zora/shared";
+import type { ImageModelCapabilities, ImageSvgOptions } from "@zora/shared";
 import type { ImageGenerateParams } from "./types.js";
 import { GenerationError } from "./utils.js";
 

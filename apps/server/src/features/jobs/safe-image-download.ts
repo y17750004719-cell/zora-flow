@@ -4,12 +4,12 @@ import { type IncomingMessage, get as httpGet } from "node:http";
 import { get as httpsGet } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
-import type { ProviderProxyConfig } from "@loomic/shared";
+import type { ProviderProxyConfig } from "@zora/shared";
 import { Agent, request } from "undici";
 import {
   createProxyAgent,
   currentConnectionProxy,
-  isLocalLoomicTarget,
+  isLocalZoraTarget,
   resolveOutboundProxy,
 } from "../../net/outbound-proxy.js";
 import { structuredLogger } from "../../utils/structured-logger.js";
@@ -124,7 +124,7 @@ async function validatedTarget(url: URL, localOrigin?: string) {
   const address = addresses[0];
   const loopback =
     localOrigin === url.origin &&
-    !isLocalLoomicTarget(url) &&
+    !isLocalZoraTarget(url) &&
     ["127.0.0.1", "localhost", "::1"].includes(host);
   const allAllowed =
     addresses.length > 0 &&

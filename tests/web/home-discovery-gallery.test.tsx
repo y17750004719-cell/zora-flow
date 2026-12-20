@@ -52,7 +52,7 @@ describe("HomeDiscoveryGallery", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("emits the internal Loomic seed payload when a card is clicked", async () => {
+  it("emits the internal Zora seed payload when a card is clicked", async () => {
     const onCaseSelect = vi.fn();
 
     render(

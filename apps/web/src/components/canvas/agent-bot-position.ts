@@ -1,9 +1,18 @@
-import { AGENT_AVATAR_DEFAULT_SIZE } from "@loomic/shared";
+import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  removeMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "@/lib/legacy-storage";
+import { AGENT_AVATAR_DEFAULT_SIZE } from "@zora/shared";
 import { BOT_AVATAR_OVERSCAN, BOT_AVATAR_RISE } from "bot-avatars";
 
 const overscan = (BOT_AVATAR_OVERSCAN - 1) / 2;
 export const AGENT_BOT_DRAG_THRESHOLD_PX = 5;
-export const AGENT_BOT_POSITION_STORAGE_KEY = "loomic:agent-bot-position:v1";
+export const AGENT_BOT_POSITION_STORAGE_KEY = "zora:agent-bot-position:v1";
+const LEGACY_AGENT_BOT_POSITION_STORAGE_KEY = legacyStorageKey(
+  AGENT_BOT_POSITION_STORAGE_KEY,
+);
 
 export type BotPoint = { x: number; y: number };
 export type BotBounds = {
@@ -56,7 +65,10 @@ function limits(bounds: BotBounds) {
 export function readStoredBotPosition(): StoredBotPosition | null {
   try {
     const value: unknown = JSON.parse(
-      localStorage.getItem(AGENT_BOT_POSITION_STORAGE_KEY) ?? "null",
+      readMigratedStorageItem(
+        AGENT_BOT_POSITION_STORAGE_KEY,
+        LEGACY_AGENT_BOT_POSITION_STORAGE_KEY,
+      ) ?? "null",
     );
     if (!value || typeof value !== "object") return null;
     const position = value as Partial<StoredBotPosition>;
@@ -80,8 +92,9 @@ export function readStoredBotPosition(): StoredBotPosition | null {
 
 export function writeStoredBotPosition(position: StoredBotPosition) {
   try {
-    localStorage.setItem(
+    writeMigratedStorageItem(
       AGENT_BOT_POSITION_STORAGE_KEY,
+      LEGACY_AGENT_BOT_POSITION_STORAGE_KEY,
       JSON.stringify(position),
     );
   } catch {
@@ -91,7 +104,10 @@ export function writeStoredBotPosition(position: StoredBotPosition) {
 
 export function clearStoredBotPosition() {
   try {
-    localStorage.removeItem(AGENT_BOT_POSITION_STORAGE_KEY);
+    removeMigratedStorageItem(
+      AGENT_BOT_POSITION_STORAGE_KEY,
+      LEGACY_AGENT_BOT_POSITION_STORAGE_KEY,
+    );
   } catch {
     /* optional preference */
   }

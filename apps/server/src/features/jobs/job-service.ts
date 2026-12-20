@@ -3,7 +3,7 @@ import type {
   BackgroundJobStatus,
   BackgroundJobType,
   Json,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { tableRows } from "../../database/file-store.js";
 import { enqueue } from "../../database/operations.js";
 import { type QueueClaim, withQueueClaim } from "../../queue/file-queue.js";

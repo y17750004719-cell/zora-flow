@@ -35,7 +35,7 @@ export function createDevelopmentBackend(
 ): AgentBackendResult {
   if (!env.agentFilesRoot) {
     throw new Error(
-      "LOOMIC_AGENT_FILES_ROOT must be set when filesystem backend mode is enabled.",
+      "ZORA_AGENT_FILES_ROOT must be set when filesystem backend mode is enabled.",
     );
   }
 

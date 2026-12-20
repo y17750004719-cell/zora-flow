@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "dependsOn": ["^build", "@loomic/shared#build"],
+      "dependsOn": ["^build", "@zora/shared#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/tests/addons/runninghub/**",

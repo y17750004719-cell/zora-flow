@@ -12,8 +12,8 @@
 
 ```bash
 # .env.local additions
-LOOMIC_SANDBOX_ROOT=/tmp/loomic-sandbox-dev
-LOOMIC_SKILLS_ROOT=./skills
+ZORA_SANDBOX_ROOT=/tmp/zora-sandbox-dev
+ZORA_SKILLS_ROOT=./skills
 ```
 
 ### Verification Steps
@@ -31,8 +31,8 @@ LOOMIC_SKILLS_ROOT=./skills
 
 | Issue | Cause | Fix |
 |-------|-------|-----|
-| `execute` tool not available | Backend not sandbox | Check `LOOMIC_AGENT_BACKEND_MODE=state` and backend factory returns LocalShellBackend |
-| Fonts not found | Wrong FONT_DIR | Check `LOOMIC_SKILLS_ROOT` env var |
+| `execute` tool not available | Backend not sandbox | Check `ZORA_AGENT_BACKEND_MODE=state` and backend factory returns LocalShellBackend |
+| Fonts not found | Wrong FONT_DIR | Check `ZORA_SKILLS_ROOT` env var |
 | Sandbox dir fills up | Cleanup failed | Check runtime.ts finally block; add cron cleanup as safety net |
 | Python not found | Python is missing from the local PATH | Install Python 3 and the packages above |
 | Skill not discovered | Skills path misconfigured | Check `/skills/` route in CompositeBackend |

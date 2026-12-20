@@ -1,7 +1,7 @@
 import {
   IMAGE_ASPECT_RATIO_AUTO,
   UNSUPPORTED_PROVIDER_IMAGE_ASPECT_RATIO,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { Link2 } from "lucide-react";
 import { Input } from "../ui/input";
 import { RatioPicker } from "../ui/motif/ratio-picker";

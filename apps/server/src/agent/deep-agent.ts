@@ -9,7 +9,7 @@ import {
   type ThinkingEffort,
   classifyConnectionModel,
   getGeminiThinkingConfig,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   createFilesystemMiddleware,
   createPatchToolCallsMiddleware,
@@ -50,7 +50,7 @@ import {
   openAIReasoningEffort,
   resolveAgentThinking,
 } from "./model-thinking.js";
-import { LOOMIC_SYSTEM_PROMPT } from "./prompts/loomic-main.js";
+import { ZORA_SYSTEM_PROMPT } from "./prompts/zora-main.js";
 import { readonlyToolsMiddleware } from "./readonly-tools.js";
 import { createResponsesFetch } from "./responses-fetch.js";
 import { createVideoSubAgent } from "./sub-agents.js";
@@ -62,12 +62,12 @@ import { createMainAgentTools } from "./tools/index.js";
 import type { SubmitVideoJobFn } from "./tools/video-generate.js";
 import type { WorkspaceSkillEntry } from "./workspace-skills.js";
 
-export type LoomicAgent = Pick<
+export type ZoraAgent = Pick<
   ReturnType<typeof createAgent>,
   "stream" | "streamEvents"
 > & { dispose?: () => void };
 
-export type LoomicAgentFactory = (options: {
+export type ZoraAgentFactory = (options: {
   backendResult?: AgentBackendResult;
   canvasId?: string;
   checkpointer?: BaseCheckpointSaver;
@@ -82,9 +82,9 @@ export type LoomicAgentFactory = (options: {
   submitVideoJob?: SubmitVideoJobFn;
   store?: BaseStore;
   workspaceSkills?: WorkspaceSkillEntry[];
-}) => LoomicAgent;
+}) => ZoraAgent;
 
-export function createLoomicDeepAgent(options: {
+export function createZoraDeepAgent(options: {
   backendResult?: AgentBackendResult;
   canvasId?: string;
   checkpointer?: BaseCheckpointSaver;
@@ -99,7 +99,7 @@ export function createLoomicDeepAgent(options: {
   submitVideoJob?: SubmitVideoJobFn;
   store?: BaseStore;
   workspaceSkills?: WorkspaceSkillEntry[];
-}): LoomicAgent {
+}): ZoraAgent {
   const backendResult =
     options.backendResult ?? createAgentBackend(options.env, options.canvasId);
   const backend = createReadOnlyBackendFactory(backendResult.factory);
@@ -126,7 +126,7 @@ export function createLoomicDeepAgent(options: {
       throw new Error("A user client is unavailable for this agent run.");
     });
 
-  let systemPrompt = LOOMIC_SYSTEM_PROMPT;
+  let systemPrompt = ZORA_SYSTEM_PROMPT;
 
   // Inject enabled skills (both system and user-created) into the system prompt.
   // All skills are loaded from the database via loadWorkspaceSkills() in runtime.ts.
@@ -254,7 +254,7 @@ export function createLoomicDeepAgent(options: {
             name: "general-purpose",
             description:
               "Analyze project files and canvas content under the same read-only restrictions as the main assistant.",
-            systemPrompt: LOOMIC_SYSTEM_PROMPT,
+            systemPrompt: ZORA_SYSTEM_PROMPT,
             tools: delegatedTools,
           },
         ],
@@ -263,7 +263,7 @@ export function createLoomicDeepAgent(options: {
     ] as unknown as AgentMiddleware[],
     ...(options.checkpointer ? { checkpointer: options.checkpointer } : {}),
     ...(options.store ? { store: options.store } : {}),
-    name: "loomic",
+    name: "zora",
   }).withConfig({
     recursionLimit: 1000,
     metadata: { ls_integration: "deepagents" },
@@ -276,6 +276,11 @@ export function createLoomicDeepAgent(options: {
     },
   });
 }
+
+/** @deprecated Compatibility for historical checkpoint/test imports. */
+export type LoomicAgent = ZoraAgent;
+export type LoomicAgentFactory = ZoraAgentFactory;
+export const createLoomicDeepAgent = createZoraDeepAgent;
 
 /**
  * Create a streaming chat model from a `<provider>:<model-id>` specifier.

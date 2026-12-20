@@ -1,5 +1,5 @@
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
-import { calculateImageModelSize } from "@loomic/shared";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
+import { calculateImageModelSize } from "@zora/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   fromImageJobPayload,

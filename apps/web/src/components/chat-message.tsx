@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import React, { useMemo } from "react";
 
-import type { ActivityMeta, ContentBlock } from "@loomic/shared";
+import type { ActivityMeta, ContentBlock } from "@zora/shared";
 import {
   type ActivityStep,
   AssistantActivity,

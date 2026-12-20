@@ -1032,7 +1032,7 @@ describe("image model catalog", () => {
       expect(source, file).not.toMatch(
         /["'](?:\.\.\/)+(?:providers\/|index\.js)/,
       );
-      expect(source, file).not.toMatch(/["']@loomic\/shared["']/);
+      expect(source, file).not.toMatch(/["']@(?:zora|loomic)\/shared["']/);
     }
   });
 });

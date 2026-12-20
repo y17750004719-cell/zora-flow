@@ -5,7 +5,7 @@ import {
   compileMidjourneyPrompt,
   mjParamsSchema,
   mjVersion,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useEffect, useState } from "react";
 
 import type { ImageReference } from "../types";

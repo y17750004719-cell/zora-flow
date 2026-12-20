@@ -1,4 +1,4 @@
-import type { AddonConnection } from "@loomic/addon-sdk";
+import type { AddonConnection } from "@zora/addon-sdk";
 import {
   ZHENZHEN_CONFIG,
   ZHENZHEN_CONNECTIONS,

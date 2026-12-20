@@ -34,7 +34,7 @@ it("refuses an active API port before inspecting or touching data", async () => 
     if (!address || typeof address === "string")
       throw new Error("No listening port");
     await expect(assertServicesStopped("unused", address.port)).rejects.toThrow(
-      /Stop Loomic.*port/,
+      /Stop Zora.*port/,
     );
     expect(readFile).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();

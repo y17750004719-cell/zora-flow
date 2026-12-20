@@ -10,14 +10,20 @@ export const errorCodeValues = [
 
 export const errorCodeSchema = z.enum(errorCodeValues);
 
-export const loomicErrorSchema = z.object({
+export const zoraErrorSchema = z.object({
   code: errorCodeSchema,
   message: z.string().min(1),
   details: z.record(z.string(), z.unknown()).optional(),
 });
 
-export type LoomicErrorCode = z.infer<typeof errorCodeSchema>;
-export type LoomicError = z.infer<typeof loomicErrorSchema>;
+export type ZoraErrorCode = z.infer<typeof errorCodeSchema>;
+export type ZoraError = z.infer<typeof zoraErrorSchema>;
+/** @deprecated Use zoraErrorSchema and ZoraError. */
+export const loomicErrorSchema = zoraErrorSchema;
+/** @deprecated Use ZoraErrorCode. */
+export type LoomicErrorCode = ZoraErrorCode;
+/** @deprecated Use ZoraError. */
+export type LoomicError = ZoraError;
 
 export const DEFAULT_RUN_FAILED_MESSAGE = "处理过程中遇到问题，请重试。";
 
@@ -25,10 +31,10 @@ export const DEFAULT_RUN_FAILED_MESSAGE = "处理过程中遇到问题，请重�
  * Convert untrusted error payloads at the client/server event boundary into a
  * serializable error that always satisfies the shared contract.
  */
-export function normalizeLoomicError(
+export function normalizeZoraError(
   value: unknown,
   fallback = DEFAULT_RUN_FAILED_MESSAGE,
-): LoomicError {
+): ZoraError {
   const normalizedFallback = fallback.trim() || DEFAULT_RUN_FAILED_MESSAGE;
   if (value instanceof Error) {
     const message = value.message.trim();
@@ -51,7 +57,7 @@ export function normalizeLoomicError(
     return { code: "run_failed", message: normalizedFallback };
   }
 
-  const normalized: LoomicError = {
+  const normalized: ZoraError = {
     code: codeResult.data,
     message,
   };
@@ -63,3 +69,6 @@ export function normalizeLoomicError(
   }
   return normalized;
 }
+
+/** @deprecated Use normalizeZoraError. */
+export const normalizeLoomicError = normalizeZoraError;

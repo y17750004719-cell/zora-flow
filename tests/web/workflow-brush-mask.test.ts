@@ -1,4 +1,4 @@
-import { paintMask } from "@loomic/addon-runninghub/brush-mask";
+import { paintMask } from "@zora/addon-runninghub/brush-mask";
 import { expect, it, vi } from "vitest";
 
 it.each(["transparent-brush", "white-brush"] as const)(

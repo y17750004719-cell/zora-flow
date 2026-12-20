@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 it("backs up project bytes, clears the project graph, and preserves settings, global memory and unrelated jobs", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-clear-projects-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-clear-projects-"));
   roots.push(root);
   const storage = join(root, "storage");
   const db = new FileDatabase(root, storage);
@@ -105,7 +105,7 @@ it("backs up project bytes, clears the project graph, and preserves settings, gl
 });
 
 it("refuses media symlinks before deleting records or files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-clear-projects-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-clear-projects-"));
   roots.push(root);
   const storage = join(root, "storage");
   await mkdir(storage);

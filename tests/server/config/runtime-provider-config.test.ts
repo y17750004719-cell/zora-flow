@@ -22,8 +22,114 @@ describe("runtime provider config store", () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
+  it("reads legacy provider keys and removes them on clear", async () => {
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-compat-"));
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    const { connection } = await store.createConnection({
+      providerId: "compat",
+      protocol: "chat-completions",
+      baseUrl: "https://provider.example/v1",
+      capabilities: ["chat"],
+      models: ["model"],
+      enabled: true,
+      apiKey: "legacy-secret",
+    });
+    const envPath = join(directory, ".env");
+    const zoraEnv = await readFile(envPath, "utf8");
+    await writeFile(envPath, zoraEnv.replaceAll("ZORA_", "LOOMIC_"));
+    await store.reload();
+    expect(
+      store
+        .getConnections()
+        .find((item) => item.connectionId === connection.connectionId)?.apiKey,
+    ).toBe("legacy-secret");
+    await store.update([
+      {
+        connectionId: connection.connectionId,
+        baseUrl: connection.baseUrl,
+        clearApiKey: true,
+      },
+    ]);
+    expect(await readFile(envPath, "utf8")).not.toContain(
+      "LOOMIC_PROVIDER_COMPAT",
+    );
+  });
+
+  it("inherits a legacy-only ZHENZHEN image key and clears it on rotation and removal", async () => {
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-key-source-"));
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([
+      {
+        providerId: "ZHENZHEN",
+        connectionId: "z-image",
+        protocol: "openai-image",
+        baseUrl: "https://api.seedance.nz/v1",
+        capabilities: ["image"],
+        models: ["zhenzhen-image-g-v2.6-flare"],
+        apiKey: "fixture-key",
+        enabled: true,
+      },
+    ]);
+    const envFile = join(directory, ".env");
+    await writeFile(
+      envFile,
+      "LOOMIC_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY=fixture-key\n",
+    );
+    const reloaded = await store.reload();
+    expect(
+      reloaded
+        .filter((item) => item.providerId === "ZHENZHEN")
+        .map((item) => item.apiKey),
+    ).toEqual(["fixture-key", "fixture-key", "fixture-key"]);
+    await writeFile(
+      envFile,
+      "LOOMIC_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY=fixture-key\nZORA_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY=preferred-key\n",
+    );
+    expect(
+      (await store.reload())
+        .filter((item) => item.providerId === "ZHENZHEN")
+        .every((item) => item.apiKey === "preferred-key"),
+    ).toBe(true);
+    await writeFile(
+      envFile,
+      "LOOMIC_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY=fixture-key\n",
+    );
+    await store.reload();
+    await store.update([
+      {
+        connectionId: "z-chat",
+        baseUrl: "https://api.seedance.nz/v1",
+        apiKey: "rotated-fixture",
+      },
+    ]);
+    expect(
+      (await store.reload())
+        .filter((item) => item.providerId === "ZHENZHEN")
+        .every((item) => item.apiKey === "rotated-fixture"),
+    ).toBe(true);
+    expect(await readFile(envFile, "utf8")).not.toContain(
+      "LOOMIC_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY",
+    );
+    await store.update([
+      {
+        connectionId: "z-image",
+        baseUrl: "https://api.seedance.nz/v1",
+        clearApiKey: true,
+      },
+    ]);
+    expect(
+      (await store.reload())
+        .filter((item) => item.providerId === "ZHENZHEN")
+        .every((item) => !item.apiKey),
+    ).toBe(true);
+    expect(await readFile(envFile, "utf8")).not.toMatch(
+      /(?:LOOMIC|ZORA)_PROVIDER_ZHENZHEN_.*_API_KEY/,
+    );
+  });
+
   it("stores proxy credentials in the protected env file and reloads managed global settings", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-provider-proxy-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-proxy-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([]);
     const initial = store.getGlobalOutboundProxy();
@@ -69,7 +175,7 @@ describe("runtime provider config store", () => {
   });
 
   it("keeps proxy credentials bound to the committed public target during reload", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-proxy-snapshot-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-proxy-snapshot-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([]);
     const { connection } = await store.createConnection({
@@ -111,7 +217,7 @@ describe("runtime provider config store", () => {
   });
 
   it("keeps settings for unavailable protocols without activating them", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-unknown-protocol-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-unknown-protocol-"));
     const initial = createRuntimeProviderConfigStore(directory);
     const connection = {
       providerId: "example",
@@ -173,7 +279,7 @@ describe("runtime provider config store", () => {
   });
 
   it("defaults plugins on and persists the master switch without rewriting connections or keys", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-addon-settings-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-addon-settings-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([
       {
@@ -222,7 +328,7 @@ describe("runtime provider config store", () => {
   });
 
   it("migrates ZHENZHEN idempotently, preserves images and shares key rotation and clearing", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-zhenzhen-migration-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-zhenzhen-migration-"));
     const store = createRuntimeProviderConfigStore(directory);
     const image = {
       providerId: "ZHENZHEN",
@@ -300,7 +406,7 @@ describe("runtime provider config store", () => {
   });
 
   it("round-trips mixed models and API capabilities including video", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-mixed-provider-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-mixed-provider-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([]);
     const { connection: created } = await store.createConnection({
@@ -367,7 +473,7 @@ describe("runtime provider config store", () => {
   });
 
   it("keeps API keys out of JSON and reloads them from a private env file", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-provider-settings-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-settings-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([
       {
@@ -411,7 +517,7 @@ describe("runtime provider config store", () => {
   });
 
   it("keeps a web-tools-only connection available when chat is disabled", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-web-tools-only-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-web-tools-only-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([
       {
@@ -438,9 +544,7 @@ describe("runtime provider config store", () => {
   });
 
   it("restores keys after a config write fails and allows retry", async () => {
-    directory = await mkdtemp(
-      join(tmpdir(), "loomic-provider-settings-retry-"),
-    );
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-settings-retry-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([]);
     const before = store.getConnections();
@@ -474,7 +578,7 @@ describe("runtime provider config store", () => {
   });
 
   it("checks persisted IDs, retries allocation and preserves concurrent writes across restart", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-provider-settings-crud-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-settings-crud-"));
     const collidingId = "11111111-1111-4111-8111-111111111111";
     const reservedEnvId = "22222222-2222-4222-8222-222222222222";
     const reservedEnvKey = `LOOMIC_PROVIDER_OPENAI_CONN_${reservedEnvId.toUpperCase().replaceAll("-", "_")}_API_KEY`;
@@ -542,7 +646,7 @@ ${reservedEnvKey}=reserved
 
   it("treats an identical new-provider replay as idempotent", async () => {
     directory = await mkdtemp(
-      join(tmpdir(), "loomic-provider-settings-idempotent-"),
+      join(tmpdir(), "zora-provider-settings-idempotent-"),
     );
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([]);

@@ -1,37 +1,39 @@
 # 上下文限制配置迁移
 
+> 历史配置中的 LOOMIC_* 前缀仍可兼容读取；下文使用当前 ZORA_* 名称。
+
 上下文整理采用默认 256K 本地用户窗口，并在默认 80%（204,800 tokens）触发。模型容量继续约束安全边界：128K 模型仍在约 102K 整理，小窗口还需留出输出和安全余量。256K 是 256,000 tokens，不是 262,144。
 
 ## 新配置
 
 ```bash
-LOOMIC_USER_CONTEXT_LIMIT=256000
-LOOMIC_COMPACT_THRESHOLD=0.8
-LOOMIC_FALLBACK_BUFFER=20000
-LOOMIC_RETAINED_MESSAGE_BUDGET=64000
-LOOMIC_MAX_RETAINED_AGENT_TOKENS=10000
-LOOMIC_SUMMARY_TIMEOUT_MS=60000
+ZORA_USER_CONTEXT_LIMIT=256000
+ZORA_COMPACT_THRESHOLD=0.8
+ZORA_FALLBACK_BUFFER=20000
+ZORA_RETAINED_MESSAGE_BUDGET=64000
+ZORA_MAX_RETAINED_AGENT_TOKENS=10000
+ZORA_SUMMARY_TIMEOUT_MS=60000
 
 # 留空，不额外限制新策略。
-LOOMIC_AUTO_COMPACT_LIMIT=
-LOOMIC_UNKNOWN_CONTEXT_LIMIT=
+ZORA_AUTO_COMPACT_LIMIT=
+ZORA_UNKNOWN_CONTEXT_LIMIT=
 ```
 
 比例必须大于 0 且不超过 1；窗口、buffer 和其他数量必须是正安全整数。buffer 必须小于用户窗口。改变配置后需重启服务端及独立 Worker，使后续请求使用新预算。历史消息和图片引用无需迁移。
 
 ## 旧配置兼容
 
-`LOOMIC_AUTO_COMPACT_LIMIT` 已废弃但继续生效，并记录 `context.deprecated_config`。为避免改变已有部署的限制，它保留原来的“上限减 buffer”输入上限语义，**不会**被当成用户窗口再乘一次比例。例如旧上限 180000、buffer 20000 仍将实际触发点限制到不高于 160000。
+`ZORA_AUTO_COMPACT_LIMIT` 已废弃但继续生效，并记录 `context.deprecated_config`。为避免改变已有部署的限制，它保留原来的“上限减 buffer”输入上限语义，**不会**被当成用户窗口再乘一次比例。例如旧上限 180000、buffer 20000 仍将实际触发点限制到不高于 160000。
 
 新旧变量同时存在时，各自的约束都生效，取更小值：用户窗口 128000、比例 0.8、旧上限 180000 时触发点为 102400。只填旧上限时，用户窗口采用新的默认 256000，旧的显式输入限制继续约束它。不会自动继承旧的未知容量 120K 默认限制。
 
-`LOOMIC_UNKNOWN_CONTEXT_LIMIT` 是可选的未知路由额外输入上限，不是供应商模型容量。显式填 120000 时，未知路由的触发点不超过 120000；留空时走本地窗口 × 比例。已知容量的路由不受此变量影响。
+`ZORA_UNKNOWN_CONTEXT_LIMIT` 是可选的未知路由额外输入上限，不是供应商模型容量。显式填 120000 时，未知路由的触发点不超过 120000；留空时走本地窗口 × 比例。已知容量的路由不受此变量影响。
 
 ## 迁移步骤
 
-1. 从 `.env.local` 或部署环境中移除旧 `LOOMIC_AUTO_COMPACT_LIMIT`，或设为空值。
-2. 加入 `LOOMIC_USER_CONTEXT_LIMIT=256000` 和 `LOOMIC_COMPACT_THRESHOLD=0.8`。需要更小请求时可改成 128000 / 0.8，即约 102400 触发。
-3. 检查 `LOOMIC_UNKNOWN_CONTEXT_LIMIT`：需要保守的未知路由阈值时保留显式值，采用统一本地窗口时留空。网关实际容量请填写连接的 `modelContexts`，不要通过此变量伪装模型容量。
+1. 从 `.env.local` 或部署环境中移除旧 `ZORA_AUTO_COMPACT_LIMIT`，或设为空值。
+2. 加入 `ZORA_USER_CONTEXT_LIMIT=256000` 和 `ZORA_COMPACT_THRESHOLD=0.8`。需要更小请求时可改成 128000 / 0.8，即约 102400 触发。
+3. 检查 `ZORA_UNKNOWN_CONTEXT_LIMIT`：需要保守的未知路由阈值时保留显式值，采用统一本地窗口时留空。网关实际容量请填写连接的 `modelContexts`，不要通过此变量伪装模型容量。
 4. 检查环境文件中没有重复的上下文变量；新版 `.env.example` 仅保留一组配置。
 5. 重启服务端和 Worker，检查 `context.capacity.resolved` 中的 `userLimit`、`capacity`、`modelCapacity`、`limit`、`threshold`。
 6. 发送下一条消息后，圆环使用新的快照。没有新快照的旧会话继续显示原统计，不会在客户端伪造新预算。

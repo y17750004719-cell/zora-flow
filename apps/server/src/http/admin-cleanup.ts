@@ -28,7 +28,9 @@ export function registerAdminCleanupRoutes(
     });
     if (!user) return reply;
     // Local authentication alone grants no administrative access.
-    const token = request.headers["x-loomic-admin-token"];
+    const token =
+      request.headers["x-zora-admin-token"] ??
+      request.headers["x-loomic-admin-token"];
     const expected = Buffer.from(options.adminToken);
     const supplied = Buffer.from(typeof token === "string" ? token : "");
     if (

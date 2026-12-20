@@ -1,7 +1,7 @@
 import {
   type ImageExpandPadding,
   MAX_IMAGE_EXPAND_PADDING,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { type PointerEvent, useRef } from "react";
 import type { ExpandFrame, ExpandSide } from "../utils/expand-geometry";
 

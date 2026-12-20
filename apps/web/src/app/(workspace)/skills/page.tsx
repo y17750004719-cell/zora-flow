@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ListFilter, Plus, Search, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { SkillCategory, SkillDetail, SkillListItem } from "@loomic/shared";
+import type { SkillCategory, SkillDetail, SkillListItem } from "@zora/shared";
 
 import { SkillsSkeleton } from "@/components/skeletons/skills-skeleton";
 import { CreateSkillDialog } from "@/components/skills/create-skill-dialog";

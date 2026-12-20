@@ -4,7 +4,7 @@ import { dependencies } from "./package.json";
 const nextConfig: NextConfig = {
   output: "export",
   transpilePackages: Object.keys(dependencies).filter((name) =>
-    name.startsWith("@loomic/addon-"),
+    name.startsWith("@zora/addon-"),
   ),
   webpack(config) {
     // Add-ons expose TypeScript sources with NodeNext .js import specifiers.

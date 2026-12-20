@@ -1,9 +1,9 @@
-import type { ZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
+import type { ZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
 import {
   imageCatalogProtocol,
   isLayerDecompositionOnlyModel,
   resolveImageModelProfile,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { z } from "zod";
 import { getImageAddon, getVideoAddon } from "../addons/registry.js";
 import type {

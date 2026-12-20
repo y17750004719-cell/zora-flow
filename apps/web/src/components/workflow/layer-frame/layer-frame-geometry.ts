@@ -1,4 +1,4 @@
-import type { LayerFrameItem } from "@loomic/shared";
+import type { LayerFrameItem } from "@zora/shared";
 import type { WorkflowNode } from "../types";
 
 export function nodeRect(node: WorkflowNode) {

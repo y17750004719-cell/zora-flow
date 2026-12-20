@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 it("appends server and pipeline diagnostics to the same configured file", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-logs-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-logs-"));
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
   vi.spyOn(process.stdout, "write").mockReturnValue(true);
   try {

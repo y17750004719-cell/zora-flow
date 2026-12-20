@@ -2,6 +2,10 @@
 
 import { subscribeModelDirectoryChanges } from "@/lib/model-directory-sync";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  readMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "../lib/legacy-storage";
 
 type Preference<P> = {
   mode: "auto" | "manual";
@@ -12,6 +16,7 @@ type Preference<P> = {
 export function createMediaPreferenceStore<P>(
   key: string,
   parse: (raw: string | null) => Preference<P> | undefined,
+  legacyKey?: string,
 ) {
   const fallback: Preference<P> = { mode: "auto", models: [] };
   const listeners = new Set<() => void>();
@@ -22,7 +27,8 @@ export function createMediaPreferenceStore<P>(
   };
   const subscribe = (listener: () => void) => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) listener();
+      if (event.key === key || event.key === legacyKey || event.key === null)
+        listener();
     };
     listeners.add(listener);
     window.addEventListener("storage", onStorage);
@@ -35,7 +41,9 @@ export function createMediaPreferenceStore<P>(
     subscribe,
     getSnapshot() {
       try {
-        const raw = localStorage.getItem(key);
+        const raw = legacyKey
+          ? readMigratedStorageItem(key, legacyKey)
+          : localStorage.getItem(key);
         if (raw !== cachedRaw) {
           cachedRaw = raw;
           cached = parse(raw) ?? fallback;
@@ -49,7 +57,8 @@ export function createMediaPreferenceStore<P>(
     save(value: Preference<P>) {
       const raw = JSON.stringify({ ...value, params: value.params ?? {} });
       try {
-        localStorage.setItem(key, raw);
+        if (legacyKey) writeMigratedStorageItem(key, legacyKey, raw);
+        else localStorage.setItem(key, raw);
       } catch {
         /* Keep this page usable in private contexts. */
       }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { AIMessage, type BaseMessage } from "@langchain/core/messages";
-import type { ModelContext } from "@loomic/shared";
+import type { ModelContext } from "@zora/shared";
 import sharp from "sharp";
 import { AGENT_IMAGE_PIXEL_LIMIT } from "./image-limits.js";
 

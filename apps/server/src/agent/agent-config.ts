@@ -3,7 +3,7 @@ import {
   type VideoGenerationPreference,
   imageGenerationPreferenceSchema,
   videoGenerationPreferenceSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { LocalClient } from "../database/user.js";
 
 /** Runtime values passed to agent tools through LangChain's configurable map. */

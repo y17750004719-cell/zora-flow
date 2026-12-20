@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { type LayerFrameItem, MAX_LAYER_FRAME_EDGE } from "@loomic/shared";
-import type { ProviderProxyConfig } from "@loomic/shared";
+import { type LayerFrameItem, MAX_LAYER_FRAME_EDGE } from "@zora/shared";
+import type { ProviderProxyConfig } from "@zora/shared";
 import sharp from "sharp";
 import type { RawDecomposedLayer } from "../../generation/providers/layer-decomposition.js";
 import { detectImageMimeType } from "../../lib/file-validation.js";

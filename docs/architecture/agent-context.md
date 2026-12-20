@@ -28,14 +28,14 @@
 
 以上是 API 更新体；磁盘文件是连接数组，`modelContexts` 放在对应连接对象内。数字是配置示例，应按所用供应商的实际限制填写。`contextWindow` 表示输入与输出共享窗口，`maxInputTokens` 表示独立输入上限，可以同时配置。`maxOutputTokens` 是输出硬上限；实际每次生成最多预留 8192 tokens，且不超过窗口的 1/8。字段必须是正安全整数。空的 `modelContexts: {}` 清除该连接的覆盖。
 
-本地用户窗口默认 `LOOMIC_USER_CONTEXT_LIMIT=256000`，触发比例默认 `LOOMIC_COMPACT_THRESHOLD=0.8`（大于 0 且不超过 1）。有效窗口取用户上限与已知模型容量的较小值；模型容量未知时使用用户上限作为本地窗口。默认大容量及未知容量模型在 **204,800 tokens** 触发整理，不会放任百万窗口累积到 800K。这个本地限制控制每次请求规模，不是会话累计消耗或计费额度。
+本地用户窗口默认 `ZORA_USER_CONTEXT_LIMIT=256000`，触发比例默认 `ZORA_COMPACT_THRESHOLD=0.8`（大于 0 且不超过 1）。有效窗口取用户上限与已知模型容量的较小值；模型容量未知时使用用户上限作为本地窗口。默认大容量及未知容量模型在 **204,800 tokens** 触发整理，不会放任百万窗口累积到 800K。这个本地限制控制每次请求规模，不是会话累计消耗或计费额度。
 
 最终输入触发点取以下限制的最小值，并向下取整：
 
 1. 有效窗口 × 配置比例。
 2. 已知模型的可用输入上限减安全余量。输入上限同时考虑 `maxInputTokens` 和共享窗口扣除输出预留；安全余量为 `min(fallbackBuffer, 有效窗口 × 10%)`。独立输入窗口不扣输出预留。
-3. 显式配置的旧 `LOOMIC_AUTO_COMPACT_LIMIT - LOOMIC_FALLBACK_BUFFER`。
-4. 仅容量未知时，显式配置的 `LOOMIC_UNKNOWN_CONTEXT_LIMIT`。
+3. 显式配置的旧 `ZORA_AUTO_COMPACT_LIMIT - ZORA_FALLBACK_BUFFER`。
+4. 仅容量未知时，显式配置的 `ZORA_UNKNOWN_CONTEXT_LIMIT`。
 
 输出预留最多 8192 tokens，受模型输出上限及有效窗口的 1/8 约束，小窗口不会固定预留 8K。预算不足则拒绝请求；配置比例设为 1 也不会取消已知模型的输入/输出安全检查。`fallbackBuffer` 必须小于用户上限，存在旧全局上限时还必须小于该上限。
 
@@ -47,7 +47,7 @@
 | 容量未知 | 256,000 | 204,800（仅本地策略，不代表模型可接受） |
 | 百万模型，用户上限 128,000 | 128,000 | 102,400 |
 
-128K 模型不会等到 205K 才压缩。容量未知的网关如果实际窗口更小，仍可能先收到供应商溢出错误；应在连接中填写真实容量，已有的一次紧急整理重试继续生效。`LOOMIC_UNKNOWN_CONTEXT_LIMIT` 留空默认无额外限制；需要保守策略时可显式填写 120000。旧环境变量仅在显式非空配置时生效，空值不会激活旧的 180K/120K 默认值。迁移与兼容行为见 [上下文限制配置迁移](../migration/context-limit-migration.md)。
+128K 模型不会等到 205K 才压缩。容量未知的网关如果实际窗口更小，仍可能先收到供应商溢出错误；应在连接中填写真实容量，已有的一次紧急整理重试继续生效。`ZORA_UNKNOWN_CONTEXT_LIMIT` 留空默认无额外限制；需要保守策略时可显式填写 120000。旧环境变量仅在显式非空配置时生效，空值不会激活旧的 180K/120K 默认值。迁移与兼容行为见 [上下文限制配置迁移](../migration/context-limit-migration.md)。
 
 `context.capacity.resolved` 记录路由预算；用户上限大于已知模型容量时记录 `context.user_limit_exceeds_model`。首次成功整理受用户上限限制的大容量模型时记录 `context.user_limit_applied`。使用旧全局变量时记录 `context.deprecated_config`。这些提示随中间件创建或首次整理输出，不在每次 token 估算时重复输出。
 
@@ -62,7 +62,7 @@
 
 ## 整理与恢复
 
-每次模型请求前检查完整请求预算；切换小窗口模型自然走同一检查。DeepAgents 的文件系统、子 Agent 和工具调用修复中间件保留，内置摘要中间件由 Loomic 的单一实现取代，避免双重压缩。
+每次模型请求前检查完整请求预算；切换小窗口模型自然走同一检查。DeepAgents 的文件系统、子 Agent 和工具调用修复中间件保留，内置摘要中间件由 Zora 的单一实现取代，避免双重压缩。
 
 主 Agent 按 `preSubAgent`、子 Agent 中间件、`postSubAgent` 显式装配，子 Agent 复用前后两组，不依赖数组下标插入。图片注入后再检查预算；子 Agent 不发布主窗口事件。DeepAgents 升级时仍需核对其默认中间件变化，显式装配不会自动继承上游新增项；两处类型断言仅用于当前依赖版本间的 LangChain 类型兼容。
 
@@ -125,7 +125,7 @@ TPS 以有 usage 且至少两个有效输出增量的对应样本计算：`sum(o
 
 2026-11-04 对当前三个可用连接各执行 20 次合成中文累积请求；另执行 15 次基线、512/1024 图片、工具和较长输出的场景请求。只保存路由、估算、usage、性能，不保存凭据、接口地址或回复文本。
 
-当时的报告写入 `/tmp/loomic-context-metering-probe.json` 和 `/tmp/loomic-context-metering-scenarios.json`。三连接均使用项目当前的 Responses 适配链路，这不是对所有供应商原生协议的覆盖。
+历史报告使用当时的旧品牌文件名，写入 `/tmp/loomic-context-metering-probe.json` 和 `/tmp/loomic-context-metering-scenarios.json`。三连接均使用项目当前的 Responses 适配链路，这不是对所有供应商原生协议的覆盖。
 
 首次采样（修正流式碎片投影前）：
 

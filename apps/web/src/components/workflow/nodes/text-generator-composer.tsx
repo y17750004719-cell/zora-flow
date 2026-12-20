@@ -7,7 +7,7 @@ import { useToast } from "@/components/toast";
 import { ModelSelect } from "@/components/ui/motif/model-select";
 import { SortableAttachmentStrip } from "@/components/ui/motif/sortable-attachment-strip";
 import { localMediaUrl } from "@/lib/local-media-url";
-import { isWorkflowTextEdge } from "@loomic/shared";
+import { isWorkflowTextEdge } from "@zora/shared";
 import { Square } from "lucide-react";
 import { useState } from "react";
 import type { ImageReference, WorkflowNodeData } from "../types";

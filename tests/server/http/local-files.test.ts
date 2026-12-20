@@ -17,7 +17,7 @@ const user: AuthenticatedUser = {
 
 describe("GET /api/local-files/*", () => {
   it("serves local files to an authenticated user", async () => {
-    const root = await mkdtemp(join(tmpdir(), "loomic-local-files-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-local-files-"));
     const filePath = join(root, "project-assets", "workspace-1", "thumb.webp");
     await mkdir(dirname(filePath), { recursive: true });
     await writeFile(filePath, "thumbnail-bytes");

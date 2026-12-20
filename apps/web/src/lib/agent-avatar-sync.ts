@@ -2,11 +2,17 @@ import {
   type AgentAvatarConfig,
   DEFAULT_AGENT_AVATAR_CONFIG,
   normalizeAgentAvatarConfig,
-} from "@loomic/shared";
+} from "@zora/shared";
+import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "./legacy-storage";
 import { updateWorkspaceSettings } from "./server-api";
 
-export const AGENT_AVATAR_CHANNEL = "loomic:agent-avatar";
-const cacheKey = "loomic:agent-avatar-cache:v1";
+export const AGENT_AVATAR_CHANNEL = "zora:agent-avatar";
+const cacheKey = "zora:agent-avatar-cache:v1";
+const legacyCacheKey = legacyStorageKey(cacheKey);
 let saveQueue: Promise<unknown> = Promise.resolve();
 let receiver: BroadcastChannel | undefined;
 let subscriberCount = 0;
@@ -27,7 +33,7 @@ function getChannel() {
 
 export function readCachedAgentAvatar(): AgentAvatarConfig {
   try {
-    const raw = localStorage.getItem(cacheKey);
+    const raw = readMigratedStorageItem(cacheKey, legacyCacheKey);
     return raw
       ? normalizeAgentAvatarConfig(JSON.parse(raw))
       : DEFAULT_AGENT_AVATAR_CONFIG;
@@ -38,7 +44,7 @@ export function readCachedAgentAvatar(): AgentAvatarConfig {
 
 export function writeCachedAgentAvatar(config: AgentAvatarConfig) {
   try {
-    localStorage.setItem(cacheKey, JSON.stringify(config));
+    writeMigratedStorageItem(cacheKey, legacyCacheKey, JSON.stringify(config));
   } catch {
     // Settings remain available from the server when browser storage is blocked.
   }

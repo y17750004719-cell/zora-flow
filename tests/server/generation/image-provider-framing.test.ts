@@ -1,5 +1,5 @@
-import { ZhenzhenImageProvider } from "@loomic/addon-zhenzhen/server/image-adapter";
-import { createImageJobRequestSchema } from "@loomic/shared";
+import { ZhenzhenImageProvider } from "@zora/addon-zhenzhen/server/image-adapter";
+import { createImageJobRequestSchema } from "@zora/shared";
 import Fastify from "fastify";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadServerEnv } from "../../../apps/server/src/config/env.js";

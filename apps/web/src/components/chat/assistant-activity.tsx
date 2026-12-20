@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityMeta, ThinkingBlock, ToolBlock } from "@loomic/shared";
+import type { ActivityMeta, ThinkingBlock, ToolBlock } from "@zora/shared";
 import {
   AgentActivity,
   AgentActivityContent,

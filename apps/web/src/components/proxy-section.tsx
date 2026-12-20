@@ -170,7 +170,7 @@ export function ProxySection({
           )}
           <div className="border-t border-border/70 bg-muted/20 px-5 py-3">
             <p className="mb-3 text-xs text-muted-foreground">
-              访问 Loomic 本地服务与素材始终强制直连。
+              访问 Zora 本地服务与素材始终强制直连。
             </p>
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -202,7 +202,7 @@ export function ProxySection({
         <SettingsCard title="路由优先级与直连豁免">
           <SettingsRow
             title="本地服务与素材强制直连"
-            description="访问 Loomic 本地服务与本地素材始终强制直连，不受全局代理影响。"
+            description="访问 Zora 本地服务与本地素材始终强制直连，不受全局代理影响。"
           >
             <SettingsBadge>固定规则</SettingsBadge>
           </SettingsRow>

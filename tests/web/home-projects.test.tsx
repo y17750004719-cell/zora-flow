@@ -79,7 +79,7 @@ vi.mock("@/components/home-prompt", async () => {
     },
   };
 });
-vi.mock("@/components/icons/loomic-logo", () => ({ LoomicLogo: () => null }));
+vi.mock("@/components/icons/zora-logo", () => ({ ZoraLogo: () => null }));
 vi.mock("@/components/loading-screen", () => ({ LoadingScreen: () => null }));
 vi.mock("@/components/skeletons/home-skeleton", () => ({
   HomeProjectsSkeleton: () => <div>projects loading</div>,

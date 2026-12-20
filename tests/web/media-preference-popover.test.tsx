@@ -5,9 +5,6 @@ import { ImageModelPreferencePopover } from "@/components/image-model-preference
 import { useImageModelPreference } from "@/hooks/use-image-model-preference";
 import { notifyModelDirectoryChanged } from "@/lib/model-directory-sync";
 import type { ImageModelInfo } from "@/lib/server-api";
-import { getZhenzhenVideoModel } from "@loomic/addon-zhenzhen/server/video-models";
-import { ZhenzhenVideoSettings } from "@loomic/addon-zhenzhen/web/video-settings";
-import { resolveImageCapabilitiesForProtocol } from "@loomic/shared";
 import {
   act,
   cleanup,
@@ -19,6 +16,9 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getZhenzhenVideoModel } from "@zora/addon-zhenzhen/server/video-models";
+import { ZhenzhenVideoSettings } from "@zora/addon-zhenzhen/web/video-settings";
+import { resolveImageCapabilitiesForProtocol } from "@zora/shared";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,8 +28,8 @@ const catalogs = vi.hoisted(() => ({
   fetchModels: vi.fn(async () => ({ models: [] })),
 }));
 vi.mock("@/lib/server-api", () => catalogs);
-const imageKey = "loomic:image-model-preference";
-const videoKey = "loomic:video-model-preference";
+const imageKey = "zora:image-model-preference";
+const videoKey = "zora:video-model-preference";
 const imageA = {
   id: "image/a",
   provider: "image",

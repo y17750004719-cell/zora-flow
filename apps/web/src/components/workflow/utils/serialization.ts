@@ -1,9 +1,9 @@
+import type { Edge, Viewport } from "@xyflow/react";
 import {
   type WorkflowActions,
   type WorkflowCanvasContent,
   normalizeWorkflowActions,
-} from "@loomic/shared";
-import type { Edge, Viewport } from "@xyflow/react";
+} from "@zora/shared";
 import type { WorkflowNode, WorkflowNodeData } from "../types";
 
 function serializeNodeData(data: WorkflowNodeData) {
@@ -38,7 +38,7 @@ export function serializeGraph(
 ): WorkflowCanvasContent {
   const normalizedActions = normalizeWorkflowActions(actions);
   return {
-    format: "loomic-workflow",
+    format: "zora-workflow",
     version: 1,
     nodes: nodes.map((node) => ({
       id: node.id,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
-import type { ImageArtifact, StreamEvent, VideoArtifact } from "@loomic/shared";
+import type { ImageArtifact, StreamEvent, VideoArtifact } from "@zora/shared";
 import type { ChatStreamResume } from "../lib/run-chat-stream";
 import type { Message } from "./use-chat-sessions";
 import type { WebSocketHandle } from "./use-websocket";

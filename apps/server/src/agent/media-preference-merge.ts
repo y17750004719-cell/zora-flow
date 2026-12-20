@@ -1,7 +1,7 @@
 import {
   type ZhenzhenVideoModel,
   sanitizeReusableVideoMetadata,
-} from "@loomic/addon-zhenzhen/server/video-models";
+} from "@zora/addon-zhenzhen/server/video-models";
 import {
   type CanonicalImageRequest,
   type CanonicalVideoRequest,
@@ -14,7 +14,7 @@ import {
   imagePreferenceParamsSchema,
   normalizeImageOutputOptions,
   resolveImageAspectRatioSubmission,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getVideoAddon } from "../addons/registry.js";
 import { assertCapabilities } from "../generation/image-capabilities.js";
 import {

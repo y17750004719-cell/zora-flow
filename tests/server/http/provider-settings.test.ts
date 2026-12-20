@@ -21,7 +21,7 @@ describe("provider settings routes", () => {
   });
 
   it("uses bearer as the historical MJ auth default and blocks saved keys through an unverified draft proxy", async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-mj-settings-route-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-mj-settings-route-"));
     const server = createServer((_request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ code: 1, result: [] }));
@@ -87,9 +87,7 @@ describe("provider settings routes", () => {
   });
 
   it("requires authentication and never returns the saved API key", async () => {
-    directory = await mkdtemp(
-      join(tmpdir(), "loomic-provider-settings-route-"),
-    );
+    directory = await mkdtemp(join(tmpdir(), "zora-provider-settings-route-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([
       {
@@ -192,9 +190,7 @@ describe("provider settings routes", () => {
   });
 
   it("marks DeepSeek official as built in, fixes its endpoint, and prevents deletion", async () => {
-    directory = await mkdtemp(
-      join(tmpdir(), "loomic-deepseek-provider-route-"),
-    );
+    directory = await mkdtemp(join(tmpdir(), "zora-deepseek-provider-route-"));
     const store = createRuntimeProviderConfigStore(directory);
     await store.initialize([
       {
@@ -308,7 +304,7 @@ describe("provider settings routes", () => {
   it.each(["", "tiny", "123456789012"])(
     "fully masks short saved keys and handles an absent key (length %s)",
     async (apiKey) => {
-      directory = await mkdtemp(join(tmpdir(), "loomic-provider-key-mask-"));
+      directory = await mkdtemp(join(tmpdir(), "zora-provider-key-mask-"));
       const store = createRuntimeProviderConfigStore(directory);
       await store.initialize([
         {
@@ -374,7 +370,7 @@ describe("provider model discovery and import", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     authenticated = true;
-    directory = await mkdtemp(join(tmpdir(), "loomic-fetch-models-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-fetch-models-"));
     store = createRuntimeProviderConfigStore(directory);
     await store.initialize([connection]);
     app = Fastify();
@@ -1342,7 +1338,7 @@ describe("ZHENZHEN built-in settings", () => {
     enabled: true,
   };
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "loomic-zhenzhen-settings-"));
+    directory = await mkdtemp(join(tmpdir(), "zora-zhenzhen-settings-"));
     store = createRuntimeProviderConfigStore(directory);
     await store.initialize([connection]);
     app = Fastify();
@@ -1526,7 +1522,7 @@ describe("ZHENZHEN built-in settings", () => {
       store.getConnections().filter((item) => item.connectionId === "z-image"),
     ).toEqual([{ ...connection, enabled: false }]);
     expect(await readFile(join(directory, ".env"), "utf8")).toContain(
-      "LOOMIC_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY",
+      "ZORA_PROVIDER_ZHENZHEN_Z_IMAGE_API_KEY",
     );
     expect(
       (

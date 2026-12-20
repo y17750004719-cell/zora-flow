@@ -26,7 +26,7 @@ import {
   updateProfile,
   updateWorkspaceSettings,
 } from "@/lib/server-api";
-import { normalizeAgentAvatarConfig } from "@loomic/shared";
+import { normalizeAgentAvatarConfig } from "@zora/shared";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 const validTabs = new Set<SettingsTab>(settingsTabs.map((tab) => tab.id));
@@ -161,7 +161,7 @@ function SettingsPageContent() {
     models: "浏览图像与视频模型及其能力。",
     tools: "为当前工作区的所有画布配置图片工具来源。",
     plugins: "管理已安装的供应商与画布插件。",
-    proxy: "配置 Loomic 服务端连接外部供应商时的出站代理。",
+    proxy: "配置 Zora 服务端连接外部供应商时的出站代理。",
   };
   const token = session?.access_token;
   return (

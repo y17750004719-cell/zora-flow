@@ -4,7 +4,7 @@ import { requireAuth, sendDomainError } from "./route-helpers.js";
 import {
   marketplaceInstallRequestSchema,
   skillDetailResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import {
   MarketplaceError,

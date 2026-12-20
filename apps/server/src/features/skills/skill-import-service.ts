@@ -353,7 +353,7 @@ async function githubApiFetch(
 
   const response = await budget.request(url, {
     Accept: "application/vnd.github.v3+json",
-    "User-Agent": "Loomic-Skill-Importer/1.0",
+    "User-Agent": "Zora-Skill-Importer/1.0",
   });
 
   if (!response.ok) {
@@ -445,7 +445,7 @@ async function downloadGitHubFile(
   downloadUrl: string,
 ): Promise<string> {
   const response = await budget.request(downloadUrl, {
-    "User-Agent": "Loomic-Skill-Importer/1.0",
+    "User-Agent": "Zora-Skill-Importer/1.0",
   });
 
   if (!response.ok) {
@@ -762,7 +762,7 @@ async function importTarball(
 ): Promise<ImportedSkill> {
   structuredLogger.info("skill_import_tarball_download", { url });
   const response = await budget.request(url, {
-    "User-Agent": "Loomic-Skill-Importer/1.0",
+    "User-Agent": "Zora-Skill-Importer/1.0",
   });
   if (!response.ok) {
     void response.body?.cancel().catch(() => {});

@@ -7,15 +7,6 @@ import { useToast } from "@/components/toast";
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { assetDownloadUrl } from "@/lib/local-media-url";
 import { imageActionAdapters } from "@/providers/addons";
-import type { CanvasNodeUi, NodeDescriptor } from "@loomic/addon-sdk";
-import type { ImageActionSource } from "@loomic/addon-sdk";
-import {
-  imageEraseBindingSchema,
-  imageToolModelBindingFor,
-  isMidjourneyModelId,
-  upscaleResolutionSupport,
-  workflowMidjourneyOutput,
-} from "@loomic/shared";
 import {
   type InternalNode,
   type NodeTypes,
@@ -24,6 +15,15 @@ import {
   useViewport,
 } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
+import type { CanvasNodeUi, NodeDescriptor } from "@zora/addon-sdk";
+import type { ImageActionSource } from "@zora/addon-sdk";
+import {
+  imageEraseBindingSchema,
+  imageToolModelBindingFor,
+  isMidjourneyModelId,
+  upscaleResolutionSupport,
+  workflowMidjourneyOutput,
+} from "@zora/shared";
 import { Puzzle } from "lucide-react";
 import {
   type ComponentType,

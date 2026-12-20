@@ -1,4 +1,4 @@
-import { ZHENZHEN_VIDEO_METADATA_LABELS } from "@loomic/addon-zhenzhen/web/video-labels";
+import { ZHENZHEN_VIDEO_METADATA_LABELS } from "@zora/addon-zhenzhen/web/video-labels";
 import {
   type MediaGenerationDetails,
   type ToolBlock,
@@ -6,7 +6,7 @@ import {
   readImageGenerationToolInput,
   readMediaGenerationParams,
   redactMediaDetailText,
-} from "@loomic/shared";
+} from "@zora/shared";
 import React from "react";
 
 import { isHumanReadable } from "./utils";

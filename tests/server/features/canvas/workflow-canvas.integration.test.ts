@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 import { expect, it } from "vitest";
 
 import { buildApp } from "../../../../apps/server/src/app.js";
@@ -12,7 +12,7 @@ import { writeLocalAsset } from "../../../../apps/server/src/features/uploads/up
 import { createLocalClient } from "../../../../apps/server/src/local-client.js";
 
 it("serves the saved workflow's first image as its project thumbnail and clears it when removed", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-workflow-thumbnail-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-workflow-thumbnail-"));
   const env = loadServerEnv(
     {
       dataRoot: join(root, "database"),
@@ -96,7 +96,7 @@ it("serves the saved workflow's first image as its project thumbnail and clears 
 });
 
 it("creates workflow projects by default and recovers an enqueued workflow task after reopening", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-workflow-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-workflow-"));
   const env = loadServerEnv(
     {
       dataRoot: join(root, "database"),
@@ -351,7 +351,7 @@ it("creates workflow projects by default and recovers an enqueued workflow task 
 }, 30_000);
 
 it("round-trips canvas overrides, image options and chat content blocks", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-image-actions-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-image-actions-"));
   const env = loadServerEnv({ dataRoot: root }, {});
   const app = buildApp({ env });
   const settingsUrl = "/api/workspace/settings";

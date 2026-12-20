@@ -7,7 +7,6 @@ import { nodeRect } from "@/components/workflow/layer-frame/layer-frame-geometry
 import { LayerFramePanel } from "@/components/workflow/layer-frame/layer-frame-panel";
 import type { WorkflowNode } from "@/components/workflow/types";
 import { duplicateSelection } from "@/components/workflow/utils/history";
-import { computeLayerCompositionSignature } from "@loomic/shared";
 import {
   act,
   fireEvent,
@@ -17,6 +16,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { computeLayerCompositionSignature } from "@zora/shared";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { canvas, getApi, getFlow, show } from "./workflow-canvas.fixtures";
@@ -586,7 +586,7 @@ describe("workflow editing and persistence", () => {
         position: { x: 30, y: 30 },
         data: { label: "外部图片", assetId: "outside", mimeType: "image/png" },
       });
-      const key = "loomic:selection-toolbar-preference";
+      const key = "zora:selection-toolbar-preference";
       localStorage.setItem(
         key,
         JSON.stringify({

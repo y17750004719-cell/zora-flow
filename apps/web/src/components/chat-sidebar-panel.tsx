@@ -4,7 +4,7 @@ import type {
   ChatSessionSummary,
   MessageMention,
   SessionStats,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { AnimatePresence } from "framer-motion";
 import React from "react";
 
@@ -178,7 +178,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
         anchor.y
       : anchor.top + viewport.scrollHeight - anchor.height;
     messageScroll.current.top = viewport.scrollTop;
-  }, [messages, activeSessionId]);
+  }, [activeSessionId]);
   const [showQueuePanel, setShowQueuePanel] = React.useState(false);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const { toast } = useToast();
@@ -280,7 +280,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
       <div className="flex min-h-[48px] items-center justify-between pl-4 pr-2">
         <div className="flex min-w-0 items-center gap-1">
           <h2 className="shrink-0 text-sm font-semibold text-foreground">
-            Loomic Agent
+            Zora Agent
           </h2>
           {!sessionsLoading && (
             <SessionSelector

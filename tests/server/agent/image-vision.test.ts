@@ -45,7 +45,7 @@ async function fixture(useLocalStorage = false) {
     .png()
     .toBuffer();
   const dataUri = `data:image/png;base64,${png.toString("base64")}`;
-  const localStorageRoot = await mkdtemp(join(tmpdir(), "loomic-vision-"));
+  const localStorageRoot = await mkdtemp(join(tmpdir(), "zora-vision-"));
   storageRoots.push(localStorageRoot);
   await mkdir(join(localStorageRoot, "project-assets/workspace-1"), {
     recursive: true,

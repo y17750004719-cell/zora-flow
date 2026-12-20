@@ -4,7 +4,7 @@ import {
   type ImageExpandResolution,
   expandResolutionSupport,
   imageToolModelBindingFor,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useEffect, useRef, useState } from "react";
 import {
   type ExpandFrame,

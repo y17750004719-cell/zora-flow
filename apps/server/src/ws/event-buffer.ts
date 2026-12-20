@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type StreamEvent, normalizeStreamEvent } from "@loomic/shared";
+import { type StreamEvent, normalizeStreamEvent } from "@zora/shared";
 
 import { structuredLogger } from "../utils/structured-logger.js";
 

@@ -6,14 +6,14 @@ import type {
   ModelInfo,
   RawDecomposedLayer,
   ImageGenerateParams as SdkImageGenerateParams,
-} from "@loomic/addon-sdk";
-import type { VideoModelInfo as VideoModelResponse } from "@loomic/shared";
+} from "@zora/addon-sdk";
+import type { VideoModelInfo as VideoModelResponse } from "@zora/shared";
 export type {
   GeneratedImage,
   AsyncImagePrediction,
   AsyncLayerDecompositionPrediction,
   ModelInfo,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 
 export type ImageGenerateParams = SdkImageGenerateParams<Buffer, AbortSignal>;
 

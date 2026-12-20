@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_USER_ID, mjParamsSchema } from "@loomic/shared";
+import { LOCAL_USER_ID, mjParamsSchema } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/server/src/app.js";
 import { loadServerEnv } from "../../../apps/server/src/config/env.js";

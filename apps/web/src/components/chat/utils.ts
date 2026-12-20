@@ -5,7 +5,7 @@
  * and to allow tree-shaking of unused helpers.
  */
 
-import type { ToolBlock } from "@loomic/shared";
+import type { ToolBlock } from "@zora/shared";
 
 /** Regex patterns for detecting image URLs in markdown content */
 const IMAGE_URL_RE = /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i;

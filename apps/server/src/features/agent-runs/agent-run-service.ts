@@ -1,4 +1,4 @@
-import type { SessionStats, StreamEvent } from "@loomic/shared";
+import type { SessionStats, StreamEvent } from "@zora/shared";
 import type { LocalClient } from "../../database/admin.js";
 import { tableRows } from "../../database/file-store.js";
 import { aggregateSessionStats } from "./session-stats.js";

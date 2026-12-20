@@ -70,16 +70,14 @@ describe("job service atomic creation", () => {
     const { mkdtemp, rm } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import(
-      "@loomic/shared"
-    );
+    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
     const { loadServerEnv } = await import(
       "../../../../apps/server/src/config/env.js"
     );
     const { createLocalClient } = await import(
       "../../../../apps/server/src/local-client.js"
     );
-    const root = await mkdtemp(join(tmpdir(), "loomic-job-state-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-job-state-"));
     try {
       const client = createLocalClient(loadServerEnv({ dataRoot: root }, {}));
       await client.operation("bootstrap_local_viewer");
@@ -241,7 +239,7 @@ it("fences a stale worker from publishing files, canvas results and queue acknow
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@loomic/shared");
+  const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
   const { loadServerEnv } = await import(
     "../../../../apps/server/src/config/env.js"
   );
@@ -257,7 +255,7 @@ it("fences a stale worker from publishing files, canvas results and queue acknow
   const { insertGeneratedMedia } = await import(
     "../../../../apps/server/src/features/canvas/generated-media-writer.js"
   );
-  const root = await mkdtemp(join(tmpdir(), "loomic-fenced-job-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-fenced-job-"));
   try {
     const client = createLocalClient(loadServerEnv({ dataRoot: root }, {}));
     await client.operation("bootstrap_local_viewer");
@@ -470,16 +468,14 @@ it.each([
     const { mkdtemp, rm } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import(
-      "@loomic/shared"
-    );
+    const { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } = await import("@zora/shared");
     const { loadServerEnv } = await import(
       "../../../../apps/server/src/config/env.js"
     );
     const { createLocalClient } = await import(
       "../../../../apps/server/src/local-client.js"
     );
-    const root = await mkdtemp(join(tmpdir(), "loomic-cancel-policy-"));
+    const root = await mkdtemp(join(tmpdir(), "zora-cancel-policy-"));
     const registration = executors.getExecutorRegistration("video_generation");
     const policy = vi.spyOn(executors, "getExecutorRegistration");
     if (immediate && registration)

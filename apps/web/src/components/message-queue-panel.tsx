@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueuedMessage } from "@loomic/shared";
+import type { QueuedMessage } from "@zora/shared";
 import { motion, useReducedMotion } from "framer-motion";
 import { Edit2, X } from "lucide-react";
 

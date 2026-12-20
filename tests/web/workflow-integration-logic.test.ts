@@ -15,7 +15,7 @@ import {
   workflowContentKey,
 } from "@/components/workflow/utils/sync";
 import { discoveredNodes } from "@/providers/generated-addons";
-import type { WorkflowCanvasContent } from "@loomic/shared";
+import type { WorkflowCanvasContent } from "@zora/shared";
 import { describe, expect, it } from "vitest";
 
 const hasRunningHub = discoveredNodes.some(
@@ -38,7 +38,7 @@ const output = (jobId: string) => ({
   jobId,
 });
 const content = (nodes: WorkflowNode[]): WorkflowCanvasContent => ({
-  format: "loomic-workflow",
+  format: "zora-workflow",
   version: 1,
   nodes: nodes as WorkflowCanvasContent["nodes"],
   edges: [],

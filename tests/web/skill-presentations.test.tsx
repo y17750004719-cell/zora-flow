@@ -29,7 +29,7 @@ const skill = {
   name: "Poster design",
   slug: "poster-design",
   description: "A useful design skill",
-  author: "Loomic",
+  author: "Zora",
   version: "1.0.0",
   category: "design" as const,
   iconName: null,

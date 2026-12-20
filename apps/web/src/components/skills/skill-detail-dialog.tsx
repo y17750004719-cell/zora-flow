@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import type { SkillDetail, SkillFileEntry, SkillSource } from "@loomic/shared";
+import type { SkillDetail, SkillFileEntry, SkillSource } from "@zora/shared";
 
 import { Button } from "@/components/ui/button";
 import {

@@ -5,7 +5,7 @@
 ## 方法
 
 ```sh
-pnpm --filter @loomic/server benchmark:media
+pnpm --filter @zora/server benchmark:media
 ```
 
 `apps/server/scripts/benchmark-media-write.ts` 为每个场景建立临时 SQLite 数据库，写入合成画布、历史消息和素材元数据。顺序更新消息 20 次，再并发更新 10 条不同消息，并逐条检查结果；结束后关闭数据库并删除临时目录。不读取用户数据库、不下载图片、不调用供应商。

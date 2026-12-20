@@ -8,7 +8,7 @@ import {
 import { getAddonNode } from "@/providers/addon-nodes";
 import { getVideoAddon } from "@/providers/addons";
 import { normalizeWorkflowImageSettings } from "@/providers/image-options";
-import { mjParamsSchema } from "@loomic/shared";
+import { mjParamsSchema } from "@zora/shared";
 import {
   IMAGE_ASPECT_RATIO_AUTO,
   UNSUPPORTED_PROVIDER_IMAGE_ASPECT_RATIO,
@@ -18,7 +18,7 @@ import {
   isWorkflowTextEdge,
   parseMidjourneyModelId,
   resolveImageAspectRatioSubmission,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { useCallback, useRef } from "react";
 import {
   midjourneyImageRefs,

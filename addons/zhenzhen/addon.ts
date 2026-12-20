@@ -1,4 +1,4 @@
-import { defineProviderPlugin } from "@loomic/addon-sdk";
+import { defineProviderPlugin } from "@zora/addon-sdk";
 import { ZHENZHEN_CONNECTIONS, isZhenzhenConnection } from "./config.js";
 import { classifyZhenzhenModel } from "./models.js";
 

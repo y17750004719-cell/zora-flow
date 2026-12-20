@@ -3,7 +3,7 @@
 import { FileText, Plus, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import type { SkillCategory } from "@loomic/shared";
+import type { SkillCategory } from "@zora/shared";
 
 import { Button } from "@/components/ui/button";
 import {

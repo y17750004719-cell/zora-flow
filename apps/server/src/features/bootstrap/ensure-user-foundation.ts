@@ -1,4 +1,4 @@
-import { type ViewerResponse, viewerResponseSchema } from "@loomic/shared";
+import { type ViewerResponse, viewerResponseSchema } from "@zora/shared";
 
 import type { LocalClient } from "../../database/admin.js";
 import type { AuthenticatedUser } from "../../database/user.js";

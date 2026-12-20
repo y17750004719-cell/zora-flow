@@ -1,7 +1,7 @@
 import {
   type ImageExpandPadding,
   MAX_IMAGE_EXPAND_PADDING,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 export const expandPresets = [
   { group: "general", id: "original", label: "原始比例", ratio: 0 },

@@ -4,7 +4,7 @@ import {
   AgentAvatarShapeGlyph,
   AgentBotAvatar,
 } from "@/components/agent-bot-avatar";
-import { AGENT_BOT_POSITION_STORAGE_KEY } from "@/components/canvas/agent-bot-position";
+import { clearStoredBotPosition } from "@/components/canvas/agent-bot-position";
 import { SegmentedPlatePicker } from "@/components/ui/motif/resolution-picker";
 import {
   broadcastAgentBotPositionReset,
@@ -23,7 +23,7 @@ import {
   type AgentAvatarConfig,
   DEFAULT_AGENT_AVATAR_CONFIG,
   isDefaultAgentAvatarConfig,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { botAvatarPalette } from "bot-avatars";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatarColorPicker } from "./agent-avatar-color-picker";
@@ -174,11 +174,7 @@ export function AgentAvatarSettingsSection({
   }
 
   function resetPosition() {
-    try {
-      localStorage.removeItem(AGENT_BOT_POSITION_STORAGE_KEY);
-    } catch {
-      /* storage may be blocked */
-    }
+    clearStoredBotPosition();
     broadcastAgentBotPositionReset();
     setSaveState("已恢复画布默认位置");
   }

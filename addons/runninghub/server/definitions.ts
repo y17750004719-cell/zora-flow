@@ -148,7 +148,7 @@ export function registerDefinitionRoutes(
       };
       if (saved.defaultValue !== undefined) {
         if (isMedia(field))
-          throw new Error("图片请在画布上选择 Loomic 素材或接线。");
+          throw new Error("图片请在画布上选择 Zora 素材或接线。");
         validateFieldValue({ ...saved, required: false }, saved.defaultValue);
       }
       return saved;

@@ -2,11 +2,11 @@ import type {
   Json,
   WorkflowCanvasContent,
   WorkflowCanvasDetail,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   createWorkflowCanvasContentSchema,
   workflowCanvasDetailSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 
 import { getNodeDescriptors } from "../../addons/registry.js";
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
@@ -18,7 +18,7 @@ const workflowCanvasContentSchema = createWorkflowCanvasContentSchema(
 );
 
 const emptyWorkflowContent = {
-  format: "loomic-workflow",
+  format: "zora-workflow",
   version: 1,
   nodes: [],
   edges: [],

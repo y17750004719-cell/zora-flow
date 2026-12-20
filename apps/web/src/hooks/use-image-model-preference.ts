@@ -1,6 +1,7 @@
 "use client";
 
-import { parseStoredImagePreference } from "@loomic/shared";
+import { parseStoredImagePreference } from "@zora/shared";
+import { legacyStorageKey } from "../lib/legacy-storage";
 import { sanitizeImagePreferenceForModel } from "../lib/media-preference-sanitize";
 import { fetchImageModels } from "../lib/server-api";
 import {
@@ -9,8 +10,9 @@ import {
 } from "./use-media-preference";
 
 const store = createMediaPreferenceStore(
-  "loomic:image-model-preference",
+  "zora:image-model-preference",
   parseStoredImagePreference,
+  legacyStorageKey("zora:image-model-preference"),
 );
 export function useImageModelPreference(open = false, loadCatalog = true) {
   const state = useMediaPreference(

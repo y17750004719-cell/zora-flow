@@ -26,7 +26,7 @@ import {
   isMidjourneyModelId,
   mjParamsSchema,
   parseMidjourneyModelId,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MidjourneyGeneratorControls } from "../midjourney/midjourney-generator-controls";

@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@loomic/shared";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import { afterEach, expect, it } from "vitest";
 import { tableRows } from "../../../../apps/server/src/database/file-store.js";
 import { insertRecord } from "../../../../apps/server/src/database/records.js";
@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "loomic-trash-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-trash-"));
   roots.push(root);
   const client = createLocalClient({
     dataRoot: join(root, "database"),

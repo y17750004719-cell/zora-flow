@@ -1,7 +1,7 @@
 import {
   computeLayerCompositionSignature,
   layerCompositeRequestSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import { structuredLogger } from "../../utils/structured-logger.js";
 import { JobServiceError } from "./job-service.js";

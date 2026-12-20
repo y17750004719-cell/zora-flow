@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 it("persists messages and gives each worker an exclusive visibility lease", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-queue-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-queue-"));
   roots.push(root);
   const first = createFileQueue(root);
   const second = createFileQueue(root);
@@ -37,7 +37,7 @@ it("persists messages and gives each worker an exclusive visibility lease", asyn
 });
 
 it("honors delayed delivery and stops polling on shutdown", async () => {
-  const root = await mkdtemp(join(tmpdir(), "loomic-queue-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-queue-"));
   roots.push(root);
   const queue = createFileQueue(root);
   const id = await queue.send("images", {}, 60);
@@ -52,7 +52,7 @@ it("honors delayed delivery and stops polling on shutdown", async () => {
 it("claims each message once across separate worker processes", async () => {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
-  const root = await mkdtemp(join(tmpdir(), "loomic-queue-process-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-queue-process-"));
   roots.push(root);
   const queue = createFileQueue(root);
   for (let i = 0; i < 12; i++) await queue.send("parallel", { index: i });

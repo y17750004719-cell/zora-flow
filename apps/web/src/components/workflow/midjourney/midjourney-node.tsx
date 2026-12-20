@@ -1,5 +1,5 @@
-import { workflowMidjourneyOutput } from "@loomic/shared";
 import type { NodeProps } from "@xyflow/react";
+import { workflowMidjourneyOutput } from "@zora/shared";
 import { Sparkles } from "lucide-react";
 import { GenerationFrame } from "../nodes/generation-node";
 import { WorkflowPort } from "../nodes/workflow-node-frame";

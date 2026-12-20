@@ -17,7 +17,7 @@ import {
 } from "@/lib/agent-avatar-sync";
 import { notifyModelDirectoryChanged } from "@/lib/model-directory-sync";
 import { imageActionsChannel } from "@/lib/server-api";
-import { DEFAULT_AGENT_AVATAR_CONFIG } from "@loomic/shared";
+import { DEFAULT_AGENT_AVATAR_CONFIG } from "@zora/shared";
 
 const api = vi.hoisted(() => ({
   fetchImageModels: vi.fn(),

@@ -8,7 +8,7 @@ export function resolveFromPackageDir(
   const packageAnchor = path.join(packageDir, "package.json");
   const normalizedTestsDir = path.resolve(testsDir) + path.sep;
   return {
-    name: "loomic-resolve-tests-from-package",
+    name: "zora-resolve-tests-from-package",
     enforce: "pre",
     async resolveId(source, importer, options) {
       if (

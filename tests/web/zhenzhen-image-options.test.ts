@@ -4,11 +4,11 @@ import {
   normalizeImageOutputOptionsForModel,
   resolveImageOptionsForModel,
 } from "@/providers/image-options";
-import { getZhenzhenImageCapabilities } from "@loomic/addon-zhenzhen/image-options";
+import { getZhenzhenImageCapabilities } from "@zora/addon-zhenzhen/image-options";
 import {
   isSupportedImageRequestSize,
   resolveImageCapabilitiesForProtocol,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { describe, expect, it } from "vitest";
 
 describe("provider-owned image settings", () => {

@@ -2,14 +2,14 @@ import type {
   ChatModelThinkingCapability,
   ThinkingControlMode,
   ThinkingEffort,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 import { z } from "zod";
 
 export type {
   ChatModelThinkingCapability,
   ThinkingControlMode,
   ThinkingEffort,
-} from "@loomic/addon-sdk";
+} from "@zora/addon-sdk";
 
 export const thinkingEffortSchema = z.enum([
   "default",

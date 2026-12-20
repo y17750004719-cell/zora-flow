@@ -263,7 +263,7 @@ export async function runVisualCritic(options: {
           ),
           input,
         ],
-        { signal, tags: ["loomic:visual-critic", "nostream"], callbacks: [] },
+        { signal, tags: ["zora:visual-critic", "nostream"], callbacks: [] },
       ),
       stopped,
     ]);
@@ -271,7 +271,7 @@ export async function runVisualCritic(options: {
     const durationMs = performance.now() - startedAt;
     const usage = extractUsage(response);
     await Promise.race([
-      dispatchCustomEvent("loomic.usage.recorded", {
+      dispatchCustomEvent("zora.usage.recorded", {
         id: randomUUID(),
         kind: "critic",
         durationMs,

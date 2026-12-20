@@ -1,7 +1,7 @@
 import {
   buildExpandAssets,
   validateExpandAssets as checkExpandAssets,
-} from "@loomic/addon-sdk/image-expand";
+} from "@zora/addon-sdk/image-expand";
 import {
   type ImageExpandPadding,
   type ImageExpandResolution,
@@ -9,7 +9,7 @@ import {
   MAX_IMAGE_EXPAND_DIMENSION,
   type RegionEditOperation,
   imageToolModelBindingFor,
-} from "@loomic/shared";
+} from "@zora/shared";
 import sharp from "sharp";
 import type { ServerEnv } from "../../config/env.js";
 import type { LocalClient } from "../../database/user.js";

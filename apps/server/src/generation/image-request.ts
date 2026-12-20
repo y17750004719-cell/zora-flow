@@ -5,11 +5,8 @@ import {
   resolveImageModelOptions,
   resolveImageModelProfile,
   resolveOpenAIWireSpec,
-} from "@loomic/shared";
-import type {
-  ImageGenerationOptions,
-  ImageOutputOptions,
-} from "@loomic/shared";
+} from "@zora/shared";
+import type { ImageGenerationOptions, ImageOutputOptions } from "@zora/shared";
 import { z } from "zod";
 import { getImageAddon } from "../addons/registry.js";
 import { assertCapabilities } from "./image-capabilities.js";

@@ -2,8 +2,8 @@ import {
   runPerformanceSchema,
   sessionStatsSchema,
   tokenUsageSchema,
-} from "@loomic/shared";
-import type { SessionStats } from "@loomic/shared";
+} from "@zora/shared";
+import type { SessionStats } from "@zora/shared";
 
 import { sumReportedUsage } from "../../agent/token-usage.js";
 

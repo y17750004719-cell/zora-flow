@@ -1,7 +1,7 @@
 import type { CanvasImageItem } from "@/lib/canvas-transform";
 import { assetPreviewUrl, localMediaUrl } from "@/lib/local-media-url";
-import { computeLayerCompositionSignature } from "@loomic/shared";
 import type { Edge } from "@xyflow/react";
+import { computeLayerCompositionSignature } from "@zora/shared";
 import type { WorkflowNode, WorkflowNodeData } from "../types";
 
 const mimeTypeByExtension: Record<string, string> = {

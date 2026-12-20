@@ -1,4 +1,4 @@
-import { sanitizeReusableVideoMetadata } from "@loomic/addon-zhenzhen/server/video-models";
+import { sanitizeReusableVideoMetadata } from "@zora/addon-zhenzhen/server/video-models";
 import {
   IMAGE_ASPECT_RATIO_AUTO,
   IMAGE_RATIOS,
@@ -10,7 +10,7 @@ import {
   publicMediaModel,
   readMediaGenerationParams,
   readMediaVideoPluginParams,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getVideoAddon } from "../addons/registry.js";
 import type { PreparedImageRequest } from "../generation/image-request-service.js";
 import type { AvailableVideoModel } from "../generation/providers/registry.js";

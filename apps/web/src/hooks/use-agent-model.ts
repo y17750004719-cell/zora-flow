@@ -2,11 +2,18 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-import type { ModelListResponse } from "@loomic/shared";
+import type { ModelListResponse } from "@zora/shared";
 import { useAuth } from "../lib/auth-context";
+import {
+  legacyStorageKey,
+  readMigratedStorageItem,
+  removeMigratedStorageItem,
+  writeMigratedStorageItem,
+} from "../lib/legacy-storage";
 import { fetchModels } from "../lib/server-api";
 
-const STORAGE_KEY = "loomic:agent-model";
+const STORAGE_KEY = "zora:agent-model";
+const LEGACY_STORAGE_KEY = legacyStorageKey(STORAGE_KEY);
 
 export type AgentModelSelection = {
   providerId?: string;
@@ -43,7 +50,7 @@ let cachedModel: AgentModel = null;
 
 function getSnapshot(): AgentModel {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readMigratedStorageItem(STORAGE_KEY, LEGACY_STORAGE_KEY);
     if (raw !== cachedRaw) {
       cachedRaw = raw;
       if (!raw) {
@@ -75,9 +82,13 @@ export function useAgentModel() {
     if (next) {
       const selection =
         typeof next === "string" ? selectionFromModelId(next) : next;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(selection));
+      writeMigratedStorageItem(
+        STORAGE_KEY,
+        LEGACY_STORAGE_KEY,
+        JSON.stringify(selection),
+      );
     } else {
-      localStorage.removeItem(STORAGE_KEY);
+      removeMigratedStorageItem(STORAGE_KEY, LEGACY_STORAGE_KEY);
     }
     emitChange();
   }, []);

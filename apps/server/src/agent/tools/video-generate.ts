@@ -5,7 +5,7 @@ import type {
   CanonicalVideoRequest,
   MediaGenerationDetails,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   type AvailableVideoModel,
   getAvailableVideoModels,

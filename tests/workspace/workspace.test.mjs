@@ -71,7 +71,7 @@ for (const appName of ["web", "server"]) {
 test("shared package exposes its workspace manifest", async () => {
   const manifest = await readJson("packages/shared/package.json");
 
-  assert.equal(manifest.name, "@loomic/shared");
+  assert.equal(manifest.name, "@zora/shared");
   assert.equal(manifest.type, "module");
 });
 

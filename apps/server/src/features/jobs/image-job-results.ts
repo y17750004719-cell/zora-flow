@@ -3,7 +3,7 @@ import {
   imageArtifactSchema,
   isJobTerminal,
   videoArtifactSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { getJobPolicy } from "./job-executor.js";
 
 export function reconcileImageJobBlocks(

@@ -1,5 +1,5 @@
 import { ChatOpenAICompletions } from "@langchain/openai";
-import type { AddonChatModelCreateOptions } from "@loomic/addon-sdk";
+import type { AddonChatModelCreateOptions } from "@zora/addon-sdk";
 import { ZHENZHEN_CHAT_CONFIG } from "../config.js";
 
 export function createZhenzhenChatModel(

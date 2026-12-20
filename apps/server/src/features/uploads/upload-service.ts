@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { type FileHandle, open } from "node:fs/promises";
-import type { AssetBucket, AssetObject, Database } from "@loomic/shared";
+import type { AssetBucket, AssetObject, Database } from "@zora/shared";
 
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
 import {

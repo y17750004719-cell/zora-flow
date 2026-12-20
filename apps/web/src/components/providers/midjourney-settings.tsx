@@ -3,7 +3,7 @@ import {
   SettingsRow,
 } from "@/components/settings/settings-primitives";
 import { SegmentedPlatePicker } from "@/components/ui/motif/resolution-picker";
-import type { MidjourneyConnectionConfig } from "@loomic/shared";
+import type { MidjourneyConnectionConfig } from "@zora/shared";
 
 export function MidjourneySettings({
   value = { authMode: "bearer", defaultSpeedMode: "default" },

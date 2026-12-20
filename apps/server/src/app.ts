@@ -13,7 +13,7 @@ import {
   registerProviderAddonExecutors,
   registerProviderAddonRoutes,
 } from "./addons/registry.js";
-import type { LoomicAgentFactory } from "./agent/deep-agent.js";
+import type { ZoraAgentFactory } from "./agent/deep-agent.js";
 import {
   type AgentPersistenceService,
   createAgentPersistenceService,
@@ -92,7 +92,7 @@ import { CanvasEventBuffer } from "./ws/event-buffer.js";
 import { registerWsRoute } from "./ws/handler.js";
 
 export type BuildAppOptions = {
-  agentFactory?: LoomicAgentFactory;
+  agentFactory?: ZoraAgentFactory;
   agentModel?: BaseLanguageModel | string;
   agentPersistenceService?: AgentPersistenceService;
   agentRunMetadataService?: AgentRunMetadataService;
@@ -184,7 +184,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options.settingsService ??
     createSettingsService({
       createUserClient,
-      // loadServerEnv has already applied LOOMIC_AGENT_MODEL, provider
+      // loadServerEnv has already applied ZORA_AGENT_MODEL, provider
       // availability, and the configured fallback in one deterministic
       // order. Re-resolving from provider list here could select its first
       // model instead of the explicit default.

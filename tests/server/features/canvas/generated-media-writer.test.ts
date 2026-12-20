@@ -7,7 +7,7 @@ import {
   type MediaPlacementContext,
   type WorkflowCanvasContent,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { expect, it } from "vitest";
 import {
   collectImages,
@@ -136,7 +136,7 @@ it("prefers a fully visible free spot and then looks outside when the viewport i
 });
 
 async function fixture(content: WorkflowCanvasContent = emptyWorkflowContent) {
-  const root = await mkdtemp(join(tmpdir(), "loomic-agent-workflow-"));
+  const root = await mkdtemp(join(tmpdir(), "zora-agent-workflow-"));
   const env = loadServerEnv(
     { dataRoot: root, localStorageRoot: join(root, "storage") },
     {},
@@ -486,7 +486,7 @@ it("atomically appends concurrent image/video results once and exposes real imag
     const saved = await f.load();
     expect(saved.version).toBe(initial.version + 2);
     expect(saved.content).toMatchObject({
-      format: "loomic-workflow",
+      format: "zora-workflow",
       edges: [],
       nodes: [
         {

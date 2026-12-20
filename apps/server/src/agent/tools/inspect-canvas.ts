@@ -2,7 +2,7 @@ import type { ToolRuntime } from "@langchain/core/tools";
 import {
   isLayerFrameCompositeFresh,
   workflowCanvasContentSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { tool } from "langchain";
 import { z } from "zod";
 import type { LocalClient } from "../../database/user.js";

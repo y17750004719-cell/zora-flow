@@ -15,15 +15,15 @@
         "./node_modules/@types/*",
         "../../node_modules/*"
       ],
-      "@loomic/addon-sdk": ["./node_modules/@loomic/addon-sdk/src/index.ts"],
-      "@loomic/addon-sdk/*": ["./node_modules/@loomic/addon-sdk/src/*"],
-      "@loomic/addon-runninghub/brush-mask": [
+      "@zora/addon-sdk": ["./node_modules/@zora/addon-sdk/src/index.ts"],
+      "@zora/addon-sdk/*": ["./node_modules/@zora/addon-sdk/src/*"],
+      "@zora/addon-runninghub/brush-mask": [
         "../../addons/runninghub/web/brush-mask.ts"
       ],
-      "@loomic/addon-runninghub/image-action-binding": [
+      "@zora/addon-runninghub/image-action-binding": [
         "../../addons/runninghub/web/image-action-binding.ts"
       ],
-      "@loomic/addon-runninghub/*": ["../../addons/runninghub/*"]
+      "@zora/addon-runninghub/*": ["../../addons/runninghub/*"]
     }
   },
   "include": [

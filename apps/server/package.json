@@ -1,5 +1,5 @@
 {
-  "name": "@loomic/server",
+  "name": "@zora/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,9 +12,9 @@
     "@langchain/langgraph": "^1.2.5",
     "@langchain/langgraph-checkpoint": "^1.0.1",
     "@langchain/openai": "^1.3.0",
-    "@loomic/addon-runninghub": "workspace:*",
-    "@loomic/addon-zhenzhen": "workspace:*",
-    "@loomic/shared": "workspace:*",
+    "@zora/addon-runninghub": "workspace:*",
+    "@zora/addon-zhenzhen": "workspace:*",
+    "@zora/shared": "workspace:*",
     "@xmldom/xmldom": "^0.9.12",
     "better-sqlite3": "^13.0.3",
     "deepagents": "^1.8.4",
@@ -28,7 +28,7 @@
     "tar": "^7.5.13",
     "undici": "^7.24.5",
     "zod": "^4.3.6",
-    "@loomic/addon-sdk": "workspace:*"
+    "@zora/addon-sdk": "workspace:*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
@@ -44,7 +44,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/generate-addons.mjs && node ../../scripts/validate-foundation-app.mjs build",
-    "predev": "pnpm --filter @loomic/shared build",
+    "predev": "pnpm --filter @zora/shared build",
     "dev": "node ../../scripts/generate-addons.mjs && node ../../scripts/dev-server.mjs",
     "dev:server": "node ../../scripts/generate-addons.mjs && node --watch --env-file=../../.env.local --import tsx ./src/server.ts",
     "dev:worker": "node ../../scripts/generate-addons.mjs && node --watch --env-file=../../.env.local --import tsx ./src/worker.ts",

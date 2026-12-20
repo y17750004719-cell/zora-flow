@@ -15,7 +15,7 @@ import type {
   RunCreateResponse,
   StreamEvent,
   VideoGenerationPreference,
-} from "@loomic/shared";
+} from "@zora/shared";
 import type { ServerEnv } from "../config/env.js";
 import type { LocalClient } from "../database/user.js";
 import type { AgentRunMetadataService } from "../features/agent-runs/agent-run-service.js";
@@ -29,10 +29,10 @@ import { structuredLogger } from "../utils/structured-logger.js";
 import { createPipelineLogger } from "../ws/logger.js";
 import { createAgentBackend } from "./backends/index.js";
 import {
-  type LoomicAgent,
-  type LoomicAgentFactory,
+  type ZoraAgent,
+  type ZoraAgentFactory,
   createDefaultModelSpecifier,
-  createLoomicDeepAgent,
+  createZoraDeepAgent,
 } from "./deep-agent.js";
 import type { AgentPersistenceService } from "./persistence/index.js";
 import { adaptDeepAgentStream } from "./stream-adapter.js";
@@ -180,7 +180,7 @@ type RuntimeRunRecord = RunCreateRequest & {
 
 type CreateAgentRuntimeOptions = {
   agentPersistenceService?: AgentPersistenceService;
-  agentFactory?: LoomicAgentFactory;
+  agentFactory?: ZoraAgentFactory;
   agentRunMetadataService?: AgentRunMetadataService;
   createMediaTasks?: MediaTaskAdapterFactory;
   createUserClient?: (accessToken: string) => LocalClient;
@@ -227,10 +227,10 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
   };
   const runIdFactory = options.runIdFactory ?? (() => randomUUID());
 
-  const resolvedAgentFactory: LoomicAgentFactory =
+  const resolvedAgentFactory: ZoraAgentFactory =
     options.agentFactory ??
     ((agentOptions) =>
-      createLoomicDeepAgent({
+      createZoraDeepAgent({
         ...agentOptions,
         ...(options.createUserClient
           ? { createUserClient: options.createUserClient }
@@ -435,7 +435,7 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
         hasWorkspaceSkills: workspaceSkills.length > 0,
       });
 
-      let agent: LoomicAgent | undefined;
+      let agent: ZoraAgent | undefined;
       try {
         if (signal.aborted) {
           yield await cancelEvent();

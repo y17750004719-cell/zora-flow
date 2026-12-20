@@ -6,7 +6,7 @@ import {
   MAX_LAYERS_PER_FRAME,
   layerDecompositionOptionsSchema,
   validateLayerDecompositionRequestForCapabilities,
-} from "@loomic/shared";
+} from "@zora/shared";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 

@@ -1,5 +1,5 @@
-import type { ImageActionKind } from "@loomic/addon-sdk";
-import { MAX_IMAGE_EXPAND_PADDING } from "@loomic/addon-sdk/image-size";
+import type { ImageActionKind } from "@zora/addon-sdk";
+import { MAX_IMAGE_EXPAND_PADDING } from "@zora/addon-sdk/image-size";
 import { z } from "zod";
 export const scalar = z.union([
   z.string().max(100000),
@@ -145,7 +145,7 @@ export function validateFieldValue(f: Field, value: Field["defaultValue"]) {
   )
     throw new Error(`${f.label}超过最大长度。`);
   if (isMedia(f) && !z.string().uuid().safeParse(value).success)
-    throw new Error(`${f.label}需要 Loomic 图片素材。`);
+    throw new Error(`${f.label}需要 Zora 图片素材。`);
 }
 export function validateValues(
   fields: Field[],

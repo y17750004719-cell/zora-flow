@@ -24,7 +24,7 @@ describe("agent run recovery", () => {
   });
 
   it("marks accepted and running records as interrupted, including hidden project runs", async () => {
-    root = await mkdtemp(join(tmpdir(), "loomic-agent-run-recovery-"));
+    root = await mkdtemp(join(tmpdir(), "zora-agent-run-recovery-"));
     const database = new FileDatabase(root);
     const client = { database } as never;
     const service = createAgentRunMetadataService({
@@ -73,7 +73,7 @@ describe("agent run recovery", () => {
   });
 
   it("persists concurrent runs idempotently and restores lifetime usage after reopening storage", async () => {
-    root = await mkdtemp(join(tmpdir(), "loomic-agent-stats-"));
+    root = await mkdtemp(join(tmpdir(), "zora-agent-stats-"));
     const settings = {
       dataRoot: root,
       localStorageRoot: join(root, "storage"),

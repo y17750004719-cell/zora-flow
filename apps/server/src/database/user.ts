@@ -1,8 +1,4 @@
-import {
-  LOCAL_USER_EMAIL,
-  LOCAL_USER_ID,
-  LOCAL_USER_NAME,
-} from "@loomic/shared";
+import { LOCAL_USER_EMAIL, LOCAL_USER_ID, LOCAL_USER_NAME } from "@zora/shared";
 import type { FastifyRequest } from "fastify";
 export type { LocalClient } from "./repositories.js";
 

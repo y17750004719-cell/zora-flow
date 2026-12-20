@@ -8,7 +8,7 @@ import {
   type ModelInfo,
   classifyConnectionModel,
   modelListResponseSchema,
-} from "@loomic/shared";
+} from "@zora/shared";
 import {
   type ServerEnv,
   providerConnectionRoute,

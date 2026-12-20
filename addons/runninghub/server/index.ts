@@ -1,5 +1,5 @@
-import type { AddonConnection } from "@loomic/addon-sdk";
-import type { JobPolicy } from "@loomic/addon-sdk";
+import type { AddonConnection } from "@zora/addon-sdk";
+import type { JobPolicy } from "@zora/addon-sdk";
 import type { FastifyInstance } from "fastify";
 import { connection, plugin } from "../addon.js";
 import { runningHubClient } from "./client.js";

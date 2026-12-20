@@ -41,7 +41,7 @@ Skills 原有文件是 `skill_files` 数据行；使用 SQLite 事务保证原�
 pnpm test
 pnpm typecheck
 pnpm build
-pnpm --filter @loomic/server benchmark:media
+pnpm --filter @zora/server benchmark:media
 ```
 
 验收结果：`pnpm test` 共 1223 项通过（workspace 35、shared 164、server 654、web 370）；类型检查和生产构建通过。521 个版本管理内及新增的源码/配置文件通过 Biome 检查，差异通过 `git diff --check`。全仓 `pnpm lint` 仍会扫描 `data-backups/` 和 `output/` 中既有的超大或未格式化 JSON，因此未通过；未格式化或改写这些用户数据。基准记录和适用范围见 [性能基线](../performance-baseline.md)，依赖方向见 [调用链](../call-graph.md)。
