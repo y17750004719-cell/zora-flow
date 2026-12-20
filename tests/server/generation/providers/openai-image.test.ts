@@ -326,9 +326,9 @@ describe("OpenAIImageProvider", () => {
   it.each([
     ["nano-banana-2.1", "4:1", "4K"],
     ["nano-banana-pro", "21:9", "4K"],
-    ["nano-banana", "21:9", null],
-    ["nano-banana-2", "21:9", null],
-    ["gemini-3.1-flash-image-preview", "4:1", null],
+    ["nano-banana", "21:9", "4K"],
+    ["nano-banana-2", "21:9", "4K"],
+    ["gemini-3.1-flash-image-preview", "4:1", "4K"],
   ])(
     "uses two references and native sizing fields for %s",
     async (model, ratio, resolution) => {
@@ -904,7 +904,7 @@ describe("OpenAIImageProvider", () => {
     expect(provider.models[0]).toMatchObject({
       protocol: "openai-image",
       imageCapabilities: {
-        requestFields: ["aspect_ratio", "quality", "image_size"],
+        requestFields: ["aspect_ratio", "image_size"],
         maxOutputs: 1,
       },
     });
@@ -921,9 +921,9 @@ describe("OpenAIImageProvider", () => {
       model: "nano-banana-pro",
       prompt: "A cat",
       aspect_ratio: "16:9",
-      quality: "high",
       n: 1,
     });
+    expect(body).not.toHaveProperty("quality");
     expect(body).not.toHaveProperty("size");
     expect(body).not.toHaveProperty("image_size");
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
@@ -963,7 +963,6 @@ describe("OpenAIImageProvider", () => {
       model: "relay/image:nano-banana",
       prompt: "Make the sky blue",
       aspectRatio: "2:3",
-      quality: "low",
       inputImages: [
         `data:image/png;base64,${png.toString("base64")}`,
         `data:image/png;base64,${png.toString("base64")}`,
@@ -974,7 +973,7 @@ describe("OpenAIImageProvider", () => {
       "https://relay.test/v1/images/edits",
     );
     expect(fields?.get("aspect_ratio")).toBe("2:3");
-    expect(fields?.get("quality")).toBe("low");
+    expect(fields?.get("quality")).toBeNull();
     expect(fields?.get("model")).toBe("nano-banana");
     expect(fields?.get("size")).toBeNull();
     expect(fields?.get("image_size")).toBeNull();
@@ -1033,7 +1032,6 @@ describe("OpenAIImageProvider", () => {
       const options = {
         prompt: "A cat",
         aspectRatio: "16:9",
-        quality: "low",
         ...(resolution ? { resolution } : {}),
       };
       await provider.generate({ ...options, model: native });
@@ -1053,8 +1051,8 @@ describe("OpenAIImageProvider", () => {
       expect(body).toMatchObject({
         model: native,
         aspect_ratio: "16:9",
-        quality: "low",
       });
+      expect(body).not.toHaveProperty("quality");
       expect(body).not.toHaveProperty("size");
       if (imageSize) expect(body).toHaveProperty("image_size", imageSize);
       else expect(body).not.toHaveProperty("image_size");
@@ -1064,12 +1062,92 @@ describe("OpenAIImageProvider", () => {
       const form = await multipart.formData();
       expect(form.get("model")).toBe("vendor-nano");
       expect(form.get("aspect_ratio")).toBe("16:9");
-      expect(form.get("quality")).toBe("low");
+      expect(form.get("quality")).toBeNull();
       expect(form.get("size")).toBeNull();
       expect(form.get("image_size")).toBe(imageSize ?? null);
       expect(form.getAll("image[]")).toHaveLength(1);
     },
   );
+
+  it.each([
+    ["gemini-nano-banana-2.1", "minimal", "1k", "1K"],
+    ["gemini-nano-banana-2.1", "medium", "2k", "2K"],
+    ["gemini-nano-banana-2.1", "high", "4k", "4K"],
+    ["gemini-3.1-flash-image", "minimal", "0.5k", "512"],
+    ["gemini-3.1-flash-image", "high", "2k", "2K"],
+    ["gemini-3.1-flash-image", "high", "auto", undefined],
+  ] as const)(
+    "serializes Nano controls for %s",
+    async (model, thinkingLevel, resolution, expectedSize) => {
+      const png = await sharp({
+        create: { width: 1, height: 1, channels: 3, background: "red" },
+      })
+        .png()
+        .toBuffer();
+      fetchMock.mockImplementation(async () =>
+        Response.json({ data: [{ b64_json: png.toString("base64") }] }),
+      );
+      const provider = openAIImageProviderFixture(
+        fetchMock,
+        undefined,
+        "https://relay.test/v1",
+      );
+      for (const inputImages of [
+        undefined,
+        [`data:image/png;base64,${png.toString("base64")}`],
+      ]) {
+        await provider.generate({
+          model,
+          prompt: "test",
+          resolution,
+          thinkingLevel,
+          outputFormat: "png",
+          ...(inputImages ? { inputImages } : {}),
+        });
+        const call = fetchMock.mock.calls.at(-1);
+        if (!call) throw new Error("Missing request");
+        const request = new Request(...call);
+        const fields: Record<string, unknown> = inputImages
+          ? Object.fromEntries(await request.formData())
+          : ((await request.json()) as Record<string, unknown>);
+        expect(fields.thinking_level).toBe(thinkingLevel.toUpperCase());
+        expect(fields.image_size).toBe(expectedSize);
+        expect(fields).not.toHaveProperty("quality");
+        expect(fields).not.toHaveProperty("output_format");
+      }
+    },
+  );
+
+  it("omits image size and format for Gemini 2.5 and rejects invalid Nano controls", async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ data: [{ b64_json: "aW1hZ2U=" }] }),
+    );
+    const provider = openAIImageProviderFixture(
+      fetchMock,
+      undefined,
+      "https://relay.test/v1",
+    );
+    await provider.generate({
+      model: "gemini-2.5-flash-image",
+      prompt: "test",
+      resolution: "1k",
+      outputFormat: "png",
+    });
+    const call = fetchMock.mock.calls.at(-1);
+    if (!call) throw new Error("Missing request");
+    const body = await new Request(...call).json();
+    for (const key of ["image_size", "quality", "output_format"])
+      expect(body).not.toHaveProperty(key);
+    for (const options of [
+      { model: "gemini-3.1-flash-image", thinkingLevel: "medium" },
+      { model: "nano-banana-pro", outputFormat: "webp" },
+      { model: "gemini-nano-banana-2.1", outputFormat: "svg" },
+    ] as const)
+      await expect(
+        provider.generate({ prompt: "test", ...options }),
+      ).rejects.toMatchObject({ code: expect.stringMatching(/unsupported/) });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it("rejects unsupported Nano size and quality options before transport", async () => {
     const provider = openAIImageProviderFixture(
@@ -1091,14 +1169,14 @@ describe("OpenAIImageProvider", () => {
         prompt: "A cat",
         quality: "max",
       }),
-    ).rejects.toThrow("此模型不支持质量 max");
+    ).rejects.toThrow("does not support quality");
     await expect(
       provider.generate({
         model: "relay/image:nano-banana",
         prompt: "A cat",
-        resolution: "2k",
+        resolution: "8k",
       }),
-    ).rejects.toThrow("only support resolution auto");
+    ).rejects.toThrow("does not support resolution");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

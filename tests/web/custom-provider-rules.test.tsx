@@ -196,38 +196,31 @@ describe("custom provider rules in settings", () => {
       provider: "relay",
       protocol: "openai-image",
       imageCapabilities: {
-        outputFormats: [],
-        qualities: ["auto", "low", "medium", "high"],
-        resolutions: ["auto"],
-        requestFields: ["aspect_ratio", "quality"],
+        outputFormats: ["png"],
+        qualities: [],
+        resolutions: ["1k", "2k", "4k", "auto"],
+        requestFields: ["aspect_ratio", "image_size"],
         inputModes: ["text-to-image", "image-to-image"],
         maxOutputs: 1,
       },
     } as const;
     expect(getImageParameterChoices(model.id, model).ratios.wide).toBe("16:9");
-    expect(getImageParameterChoices(model.id, model).qualities).toEqual([
-      "auto",
-      "low",
-      "medium",
-      "high",
-    ]);
+    expect(getImageParameterChoices(model.id, model).qualities).toEqual([]);
     expect(
       normalizeImageOutputOptionsForModel(model, { quality: "max" }),
-    ).toEqual({ quality: "high" });
+    ).toEqual({});
     expect(
       resolveImageOptionsForModel(
         {
           model: model.id,
           aspectRatio: "16:9",
           resolution: "auto",
-          quality: "high",
         },
         model,
       ),
     ).toMatchObject({
       aspectRatio: "16:9",
       resolution: "auto",
-      quality: "high",
     });
   });
   it("gates ZHENZHEN SVG choices to text-to-image mode", () => {

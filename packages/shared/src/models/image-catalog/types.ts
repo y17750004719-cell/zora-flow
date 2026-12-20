@@ -88,9 +88,12 @@ export interface OpenAIImageWireSpec {
     name: "image_size";
     casing: "upper" | "lower";
     omitOnAuto: boolean;
+    valueMap?: Readonly<Record<string, string>>;
   };
   /** framing="size" 且 size==="auto" 时是否省略 size 字段（Seedream 为 true，GPT 为 false） */
   omitAutoSize?: boolean;
+  /** 声明格式但不向中转发送 output_format。 */
+  omitOutputFormatField?: boolean;
   /** 未显式传 outputFormat 但选了 transparent 背景时，若支持 png 则默认补 output_format="png" */
   sendPngFormatOnTransparentDefault?: boolean;
   /** 仅用于未识别通用模型的历史默认质量透传，已知无 quality 模型严禁开启 */
@@ -112,7 +115,7 @@ export interface GeminiImageWireSpec {
 
 export interface ImageModelProtocolOverride {
   capabilities?: Partial<ImageModelCapabilities>;
-  /** 需要从基础 capabilities 中显式移除的可选字段（例如旧 OpenAI Nano 移除 thinkingLevels） */
+  /** 需要从基础 capabilities 中显式移除的可选字段 */
   omitCapabilities?: readonly (keyof ImageModelCapabilities)[];
   sizeStrategy?: ImageSizeStrategy;
 }

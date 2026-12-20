@@ -423,12 +423,15 @@ describe("image model catalog", () => {
     ).toBe("1k");
   });
   it("uses OpenAI quality values for Nano models without enabling size fields", () => {
-    expect(
+    expect(() =>
       resolveImageModelOptions(
         { model: "nano-banana", quality: "low" },
         "openai",
       ),
-    ).toMatchObject({ quality: "low", resolution: "auto" });
+    ).toThrow();
+    expect(
+      resolveImageModelOptions({ model: "nano-banana" }, "openai").resolution,
+    ).toBe("auto");
     expect(() =>
       resolveImageModelOptions(
         { model: "nano-banana", quality: "max" },
@@ -793,43 +796,86 @@ describe("image model catalog", () => {
   });
 
   it.each([
-    ["nano-banana-2.1", true, "1k", 14],
-    ["nano-banana-2.1-preview", false, "1k", 14],
-    ["nano-banana-pro", true, "2k", 10],
-    ["gemini-3-pro-image-preview", false, "2k", 10],
-    ["gemini-3.1-flash-image", false, "2k", 14],
-    ["gemini-2.5-flash-image", false, "1k", 10],
-    ["nano-banana-2", false, "2k", 10],
-    ["nano-banana", false, "2k", 10],
-  ] as const)(
-    "keeps independent OpenAI wire rules and Gemini capability defaults for %s",
-    (model, imageSize, defaultResolution, ratios) => {
-      const openai = resolveImageCapabilitiesForProtocol(model, "openai");
-      expect(openai).toMatchObject({
-        outputFormats: [],
-        qualities: ["auto", "low", "medium", "high"],
-        resolutions: imageSize ? ["1k", "2k", "4k", "auto"] : ["auto"],
-        requestFields: imageSize
-          ? ["aspect_ratio", "quality", "image_size"]
-          : ["aspect_ratio", "quality"],
-      });
-      expect(openai.defaultResolution).toBe(imageSize ? "auto" : undefined);
-      expect(openai).not.toHaveProperty("thinkingLevels");
-      expect(Boolean(resolveOpenAIWireSpec(model).imageSizeField)).toBe(
-        imageSize,
-      );
-      expect(resolveImageSizeStrategy(model, "openai").kind).toBe(
-        "standard-grid",
-      );
-      expect(resolveImageSizeStrategy(model, "gemini").kind).toBe(
-        "scaled-ratio-table",
-      );
-      const gemini = resolveImageCapabilitiesForProtocol(model, "gemini");
-      expect(gemini.aspectRatios).toHaveLength(ratios);
-      expect(gemini.defaultResolution).toBe(defaultResolution);
-      expect(gemini.outputFormats).toEqual(["png"]);
-    },
-  );
+    "nano-banana-3",
+    "nano-banana-2.1",
+    "gemini-nano-banana-2.1",
+    "nano_banana_2.1",
+    "nano-banana-2.1-preview",
+    "nano-banana-pro",
+    "gemini-3-pro-image",
+    "gemini-3-pro-image-preview",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-2.5-flash-image",
+    "nano-banana",
+    "nano-banana-2",
+  ])("shares core capabilities and sizing across routes for %s", (model) => {
+    const openai = resolveImageCapabilitiesForProtocol(model, "openai");
+    const gemini = resolveImageCapabilitiesForProtocol(model, "gemini");
+    const core = ({
+      requestFields,
+      providerAspectRatio,
+      defaultResolution,
+      ...rest
+    }: typeof openai) => rest;
+    expect(core(openai)).toEqual(core(gemini));
+    expect(openai.qualities).toEqual([]);
+    expect(openai.outputFormats).toContain("png");
+    expect(openai.defaultResolution).toBe("auto");
+    expect(openai.providerAspectRatio).toBe("aspect-ratio-auto");
+    expect(resolveImageSizeStrategy(model, "openai")).toEqual(
+      resolveImageSizeStrategy(model, "gemini"),
+    );
+  });
+
+  it("validates Nano route boundaries and flash size mapping", () => {
+    const input = {
+      model: "gemini-3.1-flash-image",
+      aspectRatio: "1:8",
+      resolution: "0.5k",
+    };
+    expect(calculateImageModelSize(input, "openai")).toEqual({
+      width: 192,
+      height: 1536,
+      size: "0.5K",
+    });
+    expect(calculateImageModelSize(input, "gemini")).toEqual({
+      width: 192,
+      height: 1536,
+    });
+    expect(() =>
+      resolveImageModelOptions({ ...input, thinkingLevel: "medium" }, "openai"),
+    ).toThrow();
+    expect(
+      resolveOpenAIWireSpec("gemini-2.5-flash-image").imageSizeField,
+    ).toBeUndefined();
+    expect(() =>
+      resolveImageModelOptions(
+        { model: "gemini-2.5-flash-image", resolution: "2k" },
+        "openai",
+      ),
+    ).toThrow();
+    for (const protocol of ["openai", "gemini"] as const) {
+      expect(
+        resolveImageCapabilitiesForProtocol("nano_banana_2.1", protocol)
+          .thinkingLevels,
+      ).toBeUndefined();
+      expect(() =>
+        resolveImageModelOptions(
+          { model: "nano_banana_2.1", thinkingLevel: "high" },
+          protocol,
+        ),
+      ).toThrow();
+      expect(
+        resolveImageCapabilitiesForProtocol("nano-banana-2.1-preview", protocol)
+          .aspectRatios,
+      ).toHaveLength(14);
+      expect(
+        resolveImageCapabilitiesForProtocol("nano-banana-2.1-preview", protocol)
+          .thinkingLevels,
+      ).toEqual(["minimal", "medium", "high"]);
+    }
+  });
 
   it("retains per-protocol size estimates and Gemini relay wire metadata", () => {
     const input = {
@@ -838,8 +884,8 @@ describe("image model catalog", () => {
       resolution: "2k",
     };
     expect(calculateImageModelSize(input, "openai")).toEqual({
-      width: 2048,
-      height: 1152,
+      width: 2752,
+      height: 1536,
       size: "2K",
     });
     expect(calculateImageModelSize(input, "gemini")).toEqual({

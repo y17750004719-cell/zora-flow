@@ -118,35 +118,27 @@ const NANO_OPENAI_WIRE: OpenAIImageWireSpec = {
   inputTransport: "edits-multipart",
   inputImageEncoding: "multipart-raster",
   rejectSvgInput: true,
+  omitOutputFormatField: true,
 };
 const NANO_OPENAI_IMAGE_SIZE_WIRE: OpenAIImageWireSpec = {
   ...NANO_OPENAI_WIRE,
   imageSizeField: { name: "image_size", casing: "upper", omitOnAuto: true },
 };
-const LEGACY_QUALITIES = ["auto", "low", "medium", "high"];
-const LEGACY_SIZE_OVERRIDE: ImageModelProtocolOverride = {
-  capabilities: {
-    outputFormats: [],
-    qualities: LEGACY_QUALITIES,
-    defaultResolution: "auto",
-    requestFields: ["aspect_ratio", "quality", "image_size"],
-  },
-  omitCapabilities: ["thinkingLevels", "defaultThinkingLevel"],
-  sizeStrategy: { kind: "standard-grid" },
+const NANO_OPENAI_THINKING_WIRE: OpenAIImageWireSpec = {
+  ...NANO_OPENAI_IMAGE_SIZE_WIRE,
+  thinkingLevelField: { name: "thinking_level", casing: "upper" },
 };
-const LEGACY_AUTO_OVERRIDE: ImageModelProtocolOverride = {
+const NANO_OPENAI_DEFAULT_OVERRIDE: ImageModelProtocolOverride = {
   capabilities: {
-    outputFormats: [],
-    qualities: LEGACY_QUALITIES,
-    resolutions: ["auto"],
-    requestFields: ["aspect_ratio", "quality"],
+    defaultResolution: "auto",
+    requestFields: ["aspect_ratio", "image_size"],
   },
-  omitCapabilities: [
-    "defaultResolution",
-    "thinkingLevels",
-    "defaultThinkingLevel",
-  ],
-  sizeStrategy: { kind: "standard-grid" },
+};
+const NANO_OPENAI_THINKING_OVERRIDE: ImageModelProtocolOverride = {
+  capabilities: {
+    defaultResolution: "auto",
+    requestFields: ["aspect_ratio", "image_size", "thinking_level"],
+  },
 };
 
 export function isNanoBanana3Model({ leaf }: NormalizedModelRef): boolean {
@@ -180,8 +172,8 @@ const NANO_PROFILE_DEFAULTS = {
   defaultProtocol: "gemini",
   sizeStrategy: GEMINI_SCALED_SIZE,
   geminiWire: GEMINI_WIRE,
-  openaiWire: NANO_OPENAI_WIRE,
-  protocolOverrides: { openai: LEGACY_AUTO_OVERRIDE },
+  openaiWire: NANO_OPENAI_IMAGE_SIZE_WIRE,
+  protocolOverrides: { openai: NANO_OPENAI_DEFAULT_OVERRIDE },
 } as const;
 
 export const GENERIC_GEMINI_IMAGE_FALLBACK = {
@@ -232,11 +224,11 @@ export const NANO_BANANA_IMAGE_PROFILES: readonly ImageModelProfile[] = [
       upscaleMode: "task-upscale",
     },
     openaiWire: {
-      ...NANO_OPENAI_IMAGE_SIZE_WIRE,
+      ...NANO_OPENAI_THINKING_WIRE,
+      omitOutputFormatField: false,
       supportsPromptMultiImageDecomposition: true,
       svgMode: "task-svg-layering",
       upscaleMode: "task-upscale",
-      thinkingLevelField: { name: "thinking_level", casing: "upper" },
       sendPngFormatOnTransparentDefault: true,
     },
     protocolOverrides: {
@@ -259,27 +251,29 @@ export const NANO_BANANA_IMAGE_PROFILES: readonly ImageModelProfile[] = [
     id: "nano-banana-2.1",
     match: ({ leaf }) => /^(?:gemini-)?nano[-_ ]banana[-_ ]2\.1$/.test(leaf),
     capabilities: { ...NANO_BASE, ...NANO_21_GEMINI_CAPABILITIES },
-    // Underscored IDs used the generic Gemini view and OpenAI image_size.
+    // Underscored aliases retain the base capabilities on both protocols.
     dynamicCapabilities: (ref, protocol) =>
       isNanoBanana21Model(ref)
         ? undefined
-        : protocol === "gemini"
-          ? {
-              ...NANO_BASE,
-              thinkingLevels: undefined,
-              defaultThinkingLevel: undefined,
-            }
-          : { aspectRatios: NANO_BASE_RATIOS },
-    openaiWire: NANO_OPENAI_IMAGE_SIZE_WIRE,
-    protocolOverrides: { openai: LEGACY_SIZE_OVERRIDE },
+        : {
+            aspectRatios: NANO_BASE_RATIOS,
+            thinkingLevels: undefined,
+            defaultThinkingLevel: undefined,
+            ...(protocol === "gemini"
+              ? {
+                  defaultResolution: "2k",
+                  requestFields: ["aspectRatio", "imageSize"],
+                }
+              : { requestFields: ["aspect_ratio", "image_size"] }),
+          },
+    openaiWire: NANO_OPENAI_THINKING_WIRE,
+    protocolOverrides: { openai: NANO_OPENAI_THINKING_OVERRIDE },
   },
   {
     ...NANO_PROFILE_DEFAULTS,
     id: "nano-banana-pro",
     match: ({ leaf }) => leaf === "nano-banana-pro",
     capabilities: NANO_BASE,
-    openaiWire: NANO_OPENAI_IMAGE_SIZE_WIRE,
-    protocolOverrides: { openai: LEGACY_SIZE_OVERRIDE },
   },
   {
     ...NANO_PROFILE_DEFAULTS,
@@ -300,6 +294,16 @@ export const NANO_BANANA_IMAGE_PROFILES: readonly ImageModelProfile[] = [
       requestFields: ["aspectRatio", "imageSize", "thinkingLevel"],
     },
     geminiWire: { ...GEMINI_WIRE, imageSizeMap: { "0.5k": "512" } },
+    openaiWire: {
+      ...NANO_OPENAI_THINKING_WIRE,
+      imageSizeField: {
+        name: "image_size",
+        casing: "upper",
+        omitOnAuto: true,
+        valueMap: { "0.5k": "512" },
+      },
+    },
+    protocolOverrides: { openai: NANO_OPENAI_THINKING_OVERRIDE },
   },
   {
     ...NANO_PROFILE_DEFAULTS,
@@ -313,19 +317,40 @@ export const NANO_BANANA_IMAGE_PROFILES: readonly ImageModelProfile[] = [
     },
     sizeStrategy: GEMINI_25_SIZE,
     geminiWire: { ...GEMINI_WIRE, supportsImageSize: false },
+    openaiWire: NANO_OPENAI_WIRE,
+    protocolOverrides: {
+      openai: {
+        capabilities: {
+          defaultResolution: "auto",
+          requestFields: ["aspect_ratio"],
+        },
+      },
+    },
   },
   {
     ...NANO_PROFILE_DEFAULTS,
     id: "nano-banana-legacy",
     match: (ref) => isNanoBananaModel(ref) || isNanoBanana21Model(ref),
     capabilities: NANO_BASE,
-    // Gemini recognizes dated/suffixed 2.1 names while OpenAI only sends
-    // image_size for the exact 2.1 aliases.
+    openaiWire: NANO_OPENAI_THINKING_WIRE,
     dynamicCapabilities: (ref, protocol) =>
       isNanoBanana21Model(ref)
-        ? protocol === "gemini"
-          ? NANO_21_GEMINI_CAPABILITIES
-          : { aspectRatios: NANO_EXTENDED_RATIOS }
+        ? {
+            ...NANO_THINKING,
+            aspectRatios: NANO_EXTENDED_RATIOS,
+            ...(protocol === "gemini"
+              ? {
+                  defaultResolution: "1k",
+                  requestFields: ["aspectRatio", "imageSize", "thinkingLevel"],
+                }
+              : {
+                  requestFields: [
+                    "aspect_ratio",
+                    "image_size",
+                    "thinking_level",
+                  ],
+                }),
+          }
         : undefined,
   },
 ];

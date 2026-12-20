@@ -99,9 +99,10 @@ export function buildOpenAIRequestFields(
           (!imageSize.omitOnAuto || options.resolution !== "auto")
             ? {
                 [imageSize.name]:
-                  imageSize.casing === "upper"
+                  imageSize.valueMap?.[options.resolution] ??
+                  (imageSize.casing === "upper"
                     ? options.resolution.toUpperCase()
-                    : options.resolution.toLowerCase(),
+                    : options.resolution.toLowerCase()),
               }
             : {}),
         }
@@ -130,7 +131,7 @@ export function buildOpenAIRequestFields(
     caps.outputFormats.length
       ? { n: params.n }
       : {}),
-    ...(outputFormat && caps.outputFormats.length
+    ...(outputFormat && caps.outputFormats.length && !wire.omitOutputFormatField
       ? { output_format: outputFormat }
       : {}),
     ...(params.background && caps.backgrounds?.includes(params.background)

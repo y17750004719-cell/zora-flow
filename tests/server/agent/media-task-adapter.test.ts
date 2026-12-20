@@ -1007,8 +1007,9 @@ it.each([
         model: native,
         prompt: input.prompt,
         aspect_ratio: wireRatio,
-        quality: "high",
+        thinking_level: "MEDIUM",
       });
+      expect(fields).not.toHaveProperty("quality");
       expect(fields).not.toHaveProperty("image_size");
       expect(fields).not.toHaveProperty("size");
       if (form) {
@@ -1100,7 +1101,7 @@ it.each([
         preferenceMode: "manual",
         modelSource: "manual_preference",
         selected,
-        effective: { ...selected, aspectRatio: wireRatio },
+        effective: { resolution: selected.resolution, aspectRatio: wireRatio },
         task: { inputImageCount: edit ? 1 : 0 },
       });
       expect(JSON.stringify(result.generationDetails)).not.toMatch(

@@ -56,12 +56,12 @@ const nano21 = catalogModels("gemini-nano-banana-2.1", "Nano 2.1");
 const pro = catalogModels("nano-banana-pro", "Nano Pro");
 const older = {
   ...nano21.openai,
-  id: "relay/images:nano-banana-2",
-  model: "nano-banana-2",
-  capabilityModel: "nano-banana-2",
+  id: "relay/images:gemini-2.5-flash-image",
+  model: "gemini-2.5-flash-image",
+  capabilityModel: "gemini-2.5-flash-image",
   displayName: "OpenAI Nano 2",
   imageCapabilities: resolveImageCapabilitiesForProtocol(
-    "nano-banana-2",
+    "gemini-2.5-flash-image",
     "openai",
   ),
 };
@@ -163,9 +163,9 @@ it("generates with the legacy model while the node still stores 8K", async () =>
 });
 
 it.each([
-  [nano21.openai, "自动", "2048", "1152"],
+  [nano21.openai, "自动", "2752", "1536"],
   [nano21.gemini, "1K", "2752", "1536"],
-  [pro.openai, "自动", "2048", "1152"],
+  [pro.openai, "自动", "2752", "1536"],
   [pro.gemini, "2K", "2752", "1536"],
 ] as const)(
   "shows the catalog tiers and preview dimensions for $displayName",

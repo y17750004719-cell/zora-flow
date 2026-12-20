@@ -3,8 +3,13 @@ import {
   matchesModelGroup,
   preferredModelSpec,
 } from "@/components/settings/generation-model-groups";
-import type { ImageModelInfo, VideoModelInfo } from "@zora/shared";
+import {
+  type ImageModelInfo,
+  type VideoModelInfo,
+  resolveImageCapabilitiesForProtocol,
+} from "@zora/shared";
 import { expect, it } from "vitest";
+import { getZhenzhenImageCapabilities } from "../../addons/zhenzhen/image-options";
 
 const common = {
   outputFormats: ["png", "svg"],
@@ -113,4 +118,40 @@ it("maps plugin aliases and keeps unknown and video names recognizable", () => {
   expect(videos).toHaveLength(1);
   expect(videos[0]?.name).toBe("Vendor/Video Example");
   expect(videos[0]?.highlights).toEqual(["音频"]);
+});
+
+it.each([
+  ["nano-banana-2.1", "gemini-nano-banana-2.1", true],
+  ["nano-banana-pro", "nano-banana-pro", false],
+  ["gemini-3-pro-image", "gemini-3-pro-image", false],
+  ["gemini-3.1-flash-image", "gemini-3.1-flash-image", false],
+  ["gemini-2.5-flash-image", "gemini-2.5-flash-image", false],
+])("groups actual route capabilities for %s", (gemini, openai, zhenzhen) => {
+  const routes = [
+    image(
+      gemini,
+      "change2pro",
+      resolveImageCapabilitiesForProtocol(gemini, "gemini"),
+    ),
+    image(
+      openai,
+      "comfyui",
+      resolveImageCapabilitiesForProtocol(openai, "openai"),
+    ),
+    ...(zhenzhen
+      ? ["zhenzhen-image-nb-2.1", "zhenzhen-image-nb-2.1-lowprice"].map(
+          (name) =>
+            image(
+              name,
+              "ZHENZHEN",
+              getZhenzhenImageCapabilities(name).imageCapabilities,
+            ),
+        )
+      : []),
+  ];
+  const [group] = groupGenerationModels("image", routes);
+  expect(group?.specs.map((spec) => spec.label)).toEqual(
+    zhenzhen ? ["通用能力", "ZHENZHEN"] : ["通用能力"],
+  );
+  expect(group?.specs[0]?.providers).toEqual(["change2pro", "comfyui"]);
 });

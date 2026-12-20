@@ -1174,7 +1174,7 @@ describe("registerAllProviders OpenAI connections", () => {
         expect(
           models.find(({ id }) => id === "relay/images:nano-banana-2")
             ?.imageCapabilities?.resolutions,
-        ).toEqual(["auto"]);
+        ).toEqual(["1k", "2k", "4k", "auto"]);
         const catalog = formatImageModelCatalogForAgent(
           getAvailableImageModels(),
         ).split("\n");
@@ -1182,7 +1182,7 @@ describe("registerAllProviders OpenAI connections", () => {
           catalog.filter((line) =>
             line.includes(`resolutions=${resolutions.join("/")}`),
           ),
-        ).toHaveLength(3);
+        ).toHaveLength(nano3 ? 3 : 4);
         if (nano3) {
           for (const [model, expected] of [
             ["relay/images:vendor-nano", "8k"],
@@ -1327,7 +1327,6 @@ describe("registerAllProviders OpenAI connections", () => {
         if (model.model === "gemini-2.5-flash-image" && protocol !== "gemini")
           expect(model.imageCapabilities?.requestFields).toEqual([
             "aspect_ratio",
-            "quality",
             ...(protocol === "openai-image" ? ["image[]"] : []),
           ]);
       }
