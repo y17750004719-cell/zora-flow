@@ -8,6 +8,8 @@ import {
   type ModelContext,
   type ModelRules,
   hasProxyUrlCredentials,
+  imageSearchConnectionConfigSchema,
+  imageSearchEngineSchema,
   midjourneyConnectionConfigSchema,
   modelContextSchema,
   modelRulesSchema,
@@ -16,7 +18,6 @@ import {
   validateCustomProviderId,
   validateProxyUrl,
 } from "@zora/shared";
-import { imageSearchConnectionConfigSchema } from "@zora/shared";
 import { parse as parseDotenv } from "dotenv";
 import { z } from "zod";
 
@@ -84,6 +85,10 @@ const providerConnectionSchema = z.object({
 });
 
 const storedConnectionsSchema = z.array(providerConnectionSchema);
+const storedImageSearchEngineSchema = z.object({
+  protocol: z.literal("image-search"),
+  imageSearchConfig: z.object({ engine: z.string().min(1) }),
+});
 
 export type ProviderSettingsPatch = {
   midjourneyConfig?: ProviderConnection["midjourneyConfig"];
@@ -136,6 +141,7 @@ export function createRuntimeProviderConfigStore(
   const addonsFile = join(directory, "addons.json");
   const envFile = join(directory, ".env");
   let connections: ProviderConnection[] = [];
+  let retiredSearchConnections: unknown[] = [];
   let addonStates: Record<string, boolean> = {};
   const writeAddonSettings = createSerialQueue();
   // The API server owns writes. Keep each read/modify/write together for concurrent requests.
@@ -190,7 +196,22 @@ export function createRuntimeProviderConfigStore(
     readOnly = false,
   ): Promise<ProviderConnection[]> {
     const content = await fs.readFile(configFile, "utf8");
-    const stored = storedConnectionsSchema.parse(JSON.parse(content));
+    const activeRows: unknown[] = [];
+    const retiredRows: unknown[] = [];
+    // Keep unsupported search rows on disk without exposing them to the runtime.
+    for (const row of z.array(z.unknown()).parse(JSON.parse(content))) {
+      const search = storedImageSearchEngineSchema.safeParse(row);
+      if (
+        search.success &&
+        !imageSearchEngineSchema.safeParse(search.data.imageSearchConfig.engine)
+          .success
+      ) {
+        retiredRows.push(row);
+      } else {
+        activeRows.push(row);
+      }
+    }
+    const stored = storedConnectionsSchema.parse(activeRows);
     for (const connection of stored) {
       if (readOnly || isKnownProviderProtocol(connection.protocol)) continue;
       structuredLogger.warn("provider_connection_unknown_protocol_disabled", {
@@ -202,6 +223,7 @@ export function createRuntimeProviderConfigStore(
     const envText = await readEnv();
     const envKeys = parseDotenv(envText);
     if (!readOnly) await fs.chmod(envFile, 0o600);
+    retiredSearchConnections = retiredRows;
     return stored.map((connection) => {
       const apiKey =
         envKeys[apiKeyEnvName(connection)] ??
@@ -303,7 +325,10 @@ export function createRuntimeProviderConfigStore(
     const previousEnv = await readEnv();
     await writeEnv(keyUpdates, previousEnv);
     try {
-      await atomicWrite(configFile, `${JSON.stringify(stored, null, 2)}\n`);
+      await atomicWrite(
+        configFile,
+        `${JSON.stringify([...stored, ...retiredSearchConnections], null, 2)}\n`,
+      );
     } catch (error) {
       await atomicWrite(envFile, previousEnv, 0o600);
       throw error;
@@ -642,8 +667,15 @@ export function createRuntimeProviderConfigStore(
         if (invalidId)
           throw new Error(`Invalid provider settings: ${invalidId}`);
         const requestedId = input.connectionId;
+        const isOfficialImageSearchId =
+          providerId === "image-search" &&
+          input.protocol === "image-search" &&
+          requestedId !== undefined &&
+          requestedId === input.imageSearchConfig?.engine &&
+          imageSearchEngineSchema.safeParse(requestedId).success;
         if (
           requestedId !== undefined &&
+          !isOfficialImageSearchId &&
           !/^conn-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
             requestedId,
           )

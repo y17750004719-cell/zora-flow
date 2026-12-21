@@ -1,6 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { searchBrave } from "../../../../apps/server/src/providers/image-search/drivers/brave.js";
-import { searchSerpApi } from "../../../../apps/server/src/providers/image-search/drivers/serpapi.js";
 import { searchSerper } from "../../../../apps/server/src/providers/image-search/drivers/serper.js";
 import { searchTavily } from "../../../../apps/server/src/providers/image-search/drivers/tavily.js";
 import type { SearchConnection } from "../../../../apps/server/src/providers/image-search/types.js";
@@ -49,28 +47,6 @@ it.each([
     },
     "/search",
   ],
-  [
-    "brave",
-    searchBrave,
-    {
-      results: [
-        { properties: { url }, title: "chair" },
-        { properties: { url: "https://images.test/invalid.svg" } },
-      ],
-    },
-    "/res/v1/images/search",
-  ],
-  [
-    "serpapi",
-    searchSerpApi,
-    {
-      images_results: [
-        { original: url, title: "chair" },
-        { original: "ftp://images.test/invalid.png" },
-      ],
-    },
-    "/search.json",
-  ],
 ] as const)(
   "normalizes %s results and formats site restrictions",
   async (engine, search, payload, path) => {
@@ -89,15 +65,11 @@ it.each([
       });
       expect(result[0]?.sourceUrl).toBe("https://reference.example.test/page");
     } else {
-      const terms =
-        engine === "serper"
-          ? JSON.parse(init.body).q
-          : endpoint.searchParams.get("q");
-      expect(terms).toBe("chair site:reference.example.test");
+      expect(JSON.parse(init.body).q).toBe("chair site:reference.example.test");
     }
     request.mockResolvedValueOnce(Response.json({}));
     await expect(search(connection(engine), input)).resolves.toEqual([]);
-    for (const status of [401, 429, 500]) {
+    for (const status of [401, 402, 429, 500]) {
       request.mockResolvedValueOnce(new Response(null, { status }));
       await expect(search(connection(engine), input)).rejects.toMatchObject({
         category: "http",

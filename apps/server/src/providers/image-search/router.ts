@@ -2,8 +2,6 @@ import { createHash } from "node:crypto";
 import { IMAGE_SEARCH_ENGINES, type ImageSearchEngine } from "@zora/shared";
 import type { ProviderConnection } from "../../config/env.js";
 import { structuredLogger } from "../../utils/structured-logger.js";
-import { searchBrave } from "./drivers/brave.js";
-import { searchSerpApi } from "./drivers/serpapi.js";
 import { searchSerper } from "./drivers/serper.js";
 import { searchTavily } from "./drivers/tavily.js";
 import {
@@ -20,8 +18,6 @@ const CACHE_SIZE = 128;
 const drivers: Record<ImageSearchEngine, ImageSearchDriver> = {
   serper: searchSerper,
   tavily: searchTavily,
-  brave: searchBrave,
-  serpapi: searchSerpApi,
 };
 
 type Result = {

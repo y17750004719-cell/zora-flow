@@ -676,10 +676,10 @@ it("persists image-search settings without requiring models and stores keys in d
     const { connection } = await store.createConnection({
       providerId: "pictures",
       protocol: "image-search",
-      baseUrl: "https://serpapi.test",
+      baseUrl: "https://tavily.test",
       apiKey: "synthetic-search-fixture-key",
       imageSearchConfig: {
-        engine: "serpapi",
+        engine: "tavily",
         priority: 10,
         safeSearch: "strict",
       },
@@ -706,6 +706,102 @@ it("persists image-search settings without requiring models and stores keys in d
         },
       ]),
     ).rejects.toThrow("API key");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("loads both supported search connections alongside retired rows without migrating them", async () => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "zora-retired-search-config-"),
+  );
+  try {
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    for (const engine of ["serper", "tavily"] as const) {
+      await store.createConnection({
+        providerId: "image-search",
+        connectionId: engine,
+        protocol: "image-search",
+        baseUrl: `https://${engine}.test`,
+        apiKey: `fixture-${engine}-key`,
+        imageSearchConfig: { engine, priority: 100, safeSearch: "moderate" },
+      });
+    }
+
+    const configPath = join(directory, "provider_connections.json");
+    const envPath = join(directory, ".env");
+    const rows = JSON.parse(await readFile(configPath, "utf8"));
+    const otherRows = rows.slice(0, -2);
+    const [serper, tavily] = rows.slice(-2);
+    const retired = ["retired-search-a", "retired-search-b"].map((engine) => ({
+      ...serper,
+      connectionId: engine,
+      baseUrl: `https://${engine}.test`,
+      imageSearchConfig: { ...serper.imageSearchConfig, engine },
+    }));
+    const config = JSON.stringify([
+      ...otherRows,
+      retired[0],
+      serper,
+      retired[1],
+      tavily,
+    ]);
+    const retiredKey =
+      'ZORA_PROVIDER_IMAGE_SEARCH_RETIRED_SEARCH_A_API_KEY="fixture-retired-key"';
+    const env = `${await readFile(envPath, "utf8")}\n${retiredKey}\n`;
+    await writeFile(configPath, config);
+    await writeFile(envPath, env);
+
+    const restarted = createRuntimeProviderConfigStore(directory);
+    const supported = ["serper", "tavily"].map((engine) =>
+      expect.objectContaining({
+        connectionId: engine,
+        apiKey: `fixture-${engine}-key`,
+        imageSearchConfig: expect.objectContaining({ engine }),
+      }),
+    );
+    expect(await restarted.inspectActiveConnections([])).toEqual(supported);
+    const expectedIds = [...otherRows, serper, tavily].map(
+      ({ connectionId }) => connectionId,
+    );
+    expect(
+      (await restarted.initialize([])).map((row) => row.connectionId),
+    ).toEqual(expectedIds);
+    expect((await restarted.reload()).map((row) => row.connectionId)).toEqual(
+      expectedIds,
+    );
+    expect(restarted.getActiveConnections()).toEqual(supported);
+    expect(await readFile(configPath, "utf8")).toBe(config);
+    expect(await readFile(envPath, "utf8")).toBe(env);
+
+    await restarted.update([
+      {
+        connectionId: "serper",
+        baseUrl: serper.baseUrl,
+        imageSearchConfig: {
+          engine: "serper",
+          priority: 20,
+          safeSearch: "strict",
+        },
+      },
+    ]);
+    expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual([
+      ...otherRows,
+      {
+        ...serper,
+        imageSearchConfig: {
+          engine: "serper",
+          priority: 20,
+          safeSearch: "strict",
+        },
+      },
+      tavily,
+      ...retired,
+    ]);
+    await restarted.reload();
+    expect(restarted.getActiveConnections()).toEqual(supported);
+    expect(await readFile(envPath, "utf8")).toContain(retiredKey);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -77,8 +77,6 @@ const protocolMarks = new Map<string, ProviderLogoId>([
 const imageSearchInitials = new Map([
   ["serper", "S"],
   ["tavily", "T"],
-  ["brave", "B"],
-  ["serpapi", "SA"],
 ]);
 
 function normalize(value: string | undefined) {

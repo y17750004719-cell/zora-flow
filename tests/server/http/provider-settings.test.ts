@@ -86,6 +86,105 @@ describe("provider settings routes", () => {
     }
   });
 
+  it("creates official fixed search IDs, updates fields in place, and rejects other fixed IDs", async () => {
+    directory = await mkdtemp(join(tmpdir(), "zora-official-image-search-"));
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    app = Fastify();
+    await registerProviderSettingsRoutes(app, {
+      auth: {
+        authenticate: async () => ({
+          id: "local-user",
+          email: "local@example.test",
+          accessToken: "local",
+          userMetadata: {},
+        }),
+      },
+      store,
+      onChange: vi.fn(),
+    });
+    const fixture = {
+      providerId: "image-search",
+      protocol: "image-search",
+      connectionId: "serper",
+      baseUrl: "https://google.serper.dev",
+      capabilities: ["search"],
+      models: [],
+      enabled: true,
+      apiKey: "first-fixture-key",
+      imageSearchConfig: {
+        engine: "serper",
+        priority: 100,
+        safeSearch: "moderate",
+      },
+    };
+    const create = (payload: object) =>
+      app?.inject({
+        method: "POST",
+        url: "/api/provider-settings/connections",
+        payload,
+      });
+    for (const invalid of [
+      { connectionId: "fixed" },
+      {
+        connectionId: "unsupported",
+        imageSearchConfig: { engine: "unsupported" },
+      },
+      { connectionId: "tavily" },
+      { providerId: "custom-search" },
+      { protocol: "responses", imageSearchConfig: undefined },
+    ]) {
+      expect((await create({ ...fixture, ...invalid }))?.statusCode).toBe(400);
+    }
+    const created = await create(fixture);
+    expect(created?.statusCode, created?.body).toBe(201);
+    expect(created?.json().connection).toMatchObject({
+      connectionId: "serper",
+      hasKey: true,
+    });
+    expect(created?.body).not.toContain(fixture.apiKey);
+    const { connectionId, protocol, baseUrl } = fixture;
+    const patch = {
+      connectionId,
+      protocol,
+      baseUrl,
+      enabled: false,
+      proxy: { mode: "direct" },
+      imageSearchConfig: {
+        engine: "serper",
+        priority: 45,
+        safeSearch: "strict",
+      },
+    };
+    const updated = await app.inject({
+      method: "PUT",
+      url: "/api/provider-settings",
+      payload: { providers: [patch] },
+    });
+    expect(updated.statusCode, updated.body).toBe(200);
+    expect(updated.json().providers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ...patch,
+          proxy: expect.objectContaining(patch.proxy),
+          hasKey: true,
+        }),
+      ]),
+    );
+    expect(
+      store
+        .getConnections()
+        .find((connection) => connection.connectionId === "serper")?.apiKey,
+    ).toBe(fixture.apiKey);
+    const second = await create({
+      ...fixture,
+      connectionId: "tavily",
+      baseUrl: "https://api.tavily.com",
+      imageSearchConfig: { ...fixture.imageSearchConfig, engine: "tavily" },
+    });
+    expect(second?.statusCode, second?.body).toBe(201);
+  });
+
   it("requires authentication and never returns the saved API key", async () => {
     directory = await mkdtemp(join(tmpdir(), "zora-provider-settings-route-"));
     const store = createRuntimeProviderConfigStore(directory);
@@ -1668,7 +1767,7 @@ it("creates, updates and redacts image-search connections and skips model discov
     const changed = await app.inject({
       method: "POST",
       url: "/api/provider-settings/test-connection",
-      payload: { connectionId, imageSearchConfig: { engine: "serpapi" } },
+      payload: { connectionId, imageSearchConfig: { engine: "tavily" } },
     });
     expect(changed.statusCode).toBe(400);
     expect(changed.json().message).toContain("重新输入 API Key");

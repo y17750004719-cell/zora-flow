@@ -9,6 +9,7 @@ import {
   type ChatService,
   ChatServiceError,
 } from "../features/chat/chat-service.js";
+import { UploadServiceError } from "../features/uploads/upload-service.js";
 import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
 import type { WebImageProxyService } from "../features/web-images/web-image-proxy-service.js";
 import {
@@ -119,6 +120,10 @@ export function registerWebImageRoutes(
         }),
       );
     } catch (error) {
+      if (error instanceof UploadServiceError)
+        return reply
+          .code(error.statusCode)
+          .send({ error: { code: error.code, message: error.message } });
       return sendImageError(reply, error, "图片落盘失败。");
     }
   });

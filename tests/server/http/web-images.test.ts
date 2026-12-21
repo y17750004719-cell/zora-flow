@@ -150,6 +150,23 @@ describe("web image routes", () => {
     ).toBe(status);
   });
 
+  it("returns the upload validation error for a mismatched canvas and project", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/web-images/persist",
+      payload: {
+        proxyToken: registry.register({ imageUrl }),
+        projectId: "fixture-project",
+        canvasId: "fixture-unrelated-canvas",
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toMatchObject({
+      code: "upload_failed",
+      message: "Canvas does not belong to the selected project.",
+    });
+  });
+
   it("persists an actual raster in isolated storage and deduplicates by SHA-256", async () => {
     const persist = (token: string) =>
       app.inject({

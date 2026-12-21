@@ -33,8 +33,6 @@ function fixture() {
     router: new ImageSearchRouter({
       serper: search,
       tavily: search,
-      brave: search,
-      serpapi: search,
     }),
   };
 }
@@ -43,10 +41,10 @@ afterEach(() => vi.useRealTimers());
 it("orders by priority, engine recommendation and ID; supports an explicit engine", async () => {
   const { search, router } = fixture();
   const connections = [
-    connection("brave", 10, "z"),
-    connection("serper", 20),
-    connection("tavily", 10, "b"),
-    connection("tavily", 10, "a"),
+    connection("tavily", 10, "z"),
+    connection("serper", 20, "lower-priority"),
+    connection("serper", 10, "b"),
+    connection("serper", 10, "a"),
   ];
   expect(
     await router.search(connections, {
@@ -62,12 +60,12 @@ it("orders by priority, engine recommendation and ID; supports an explicit engin
     site: "reference.example",
   });
   expect(
-    await router.search(connections, { ...input, provider: "brave" }),
+    await router.search(connections, { ...input, provider: "tavily" }),
   ).toMatchObject({ connectionId: "z" });
   expect(searchSite("user@reference.example")).toBeUndefined();
 });
 
-it.each([401, 403, 429, 500, undefined])(
+it.each([401, 402, 403, 429, 500, undefined])(
   "fails over for status %s, ends on an empty success and bounds attempts",
   async (status) => {
     const { search, router } = fixture();
@@ -76,10 +74,10 @@ it.each([401, 403, 429, 500, undefined])(
       status,
     );
     const connections = [
-      connection("serper"),
       connection("tavily"),
-      connection("brave"),
-      connection("serpapi"),
+      connection("serper"),
+      connection("serper", 101, "serper-backup"),
+      connection("tavily", 102, "tavily-backup"),
     ];
     search.mockRejectedValueOnce(error).mockResolvedValueOnce([]);
     expect(await router.search(connections, input)).toMatchObject({
@@ -88,6 +86,9 @@ it.each([401, 403, 429, 500, undefined])(
       degraded: true,
     });
     expect(search).toHaveBeenCalledTimes(2);
+    expect(
+      search.mock.calls.map(([item]) => item.imageSearchConfig.engine),
+    ).toEqual(["serper", "tavily"]);
     search.mockClear().mockRejectedValue(error);
     expect(
       await router.search(connections, { ...input, query: "table" }),
@@ -95,6 +96,18 @@ it.each([401, 403, 429, 500, undefined])(
     expect(search).toHaveBeenCalledTimes(3);
   },
 );
+
+it("falls back to Serper when Tavily has higher priority and returns 429", async () => {
+  const { search, router } = fixture();
+  search.mockRejectedValueOnce(new ImageSearchProviderError("http", 429));
+  expect(
+    await router.search(
+      [connection("serper"), connection("tavily", 10)],
+      input,
+    ),
+  ).toMatchObject({ provider: "serper", images: [image], degraded: true });
+  expect(search.mock.calls[0]?.[0].imageSearchConfig.engine).toBe("tavily");
+});
 
 it("caches results for five minutes and evicts by least recent use at 128 queries", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

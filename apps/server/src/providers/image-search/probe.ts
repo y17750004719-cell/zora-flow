@@ -48,18 +48,6 @@ export async function testImageSearchConnection(
         search_depth: "basic",
       }),
     };
-  } else if (engine === "brave") {
-    url = `${base}/res/v1/images/search?q=chair&count=1`;
-    init = {
-      method: "GET",
-      headers: {
-        "X-Subscription-Token": connection.apiKey,
-        accept: "application/json",
-      },
-    };
-  } else if (engine === "serpapi") {
-    url = `${base}/search.json?engine=google_images&q=chair&num=1&api_key=${encodeURIComponent(connection.apiKey)}`;
-    init = { method: "GET" };
   } else {
     init = {
       ...init,

@@ -40,7 +40,7 @@ export class ImageSearchProviderError extends Error {
       this.category === "network" ||
       this.category === "invalid_response" ||
       (this.status !== undefined &&
-        ([401, 403, 429].includes(this.status) || this.status >= 500))
+        ([401, 402, 403, 429].includes(this.status) || this.status >= 500))
     );
   }
 }

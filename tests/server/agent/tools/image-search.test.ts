@@ -12,8 +12,6 @@ it("signs and remembers result references, validates the count and handles no ac
   const router = new ImageSearchRouter({
     serper: search,
     tavily: search,
-    brave: search,
-    serpapi: search,
   });
   const connection: SearchConnection = {
     connectionId: "pictures",
@@ -45,7 +43,7 @@ it("signs and remembers result references, validates the count and handles no ac
     output.images,
   );
   await expect(tool.invoke({ query: "chair", count: 13 })).rejects.toThrow();
-  const missing = await tool.invoke({ query: "chair", provider: "brave" });
+  const missing = await tool.invoke({ query: "chair", provider: "tavily" });
   expect(missing).toMatchObject({
     degraded: true,
     images: [],

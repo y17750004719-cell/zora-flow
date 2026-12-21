@@ -5,11 +5,6 @@ import {
   ProviderApiKeyField,
   ProviderModelsField,
 } from "@/components/providers/provider-fields";
-import {
-  IMAGE_SEARCH_DEFAULT_BASE_URLS,
-  type ImageSearchConnectionConfig,
-} from "@zora/shared";
-import { ImageSearchSettings } from "./image-search-settings";
 import { MidjourneySettings } from "./midjourney-settings";
 import { ProviderProxyFields } from "./provider-proxy-fields";
 
@@ -43,7 +38,6 @@ type Protocol = ProviderSettingsConnection["protocol"];
 type Capability = ProviderSettingsConnection["capabilities"][number];
 
 export type ProviderFormData = {
-  imageSearchConfig?: ImageSearchConnectionConfig | undefined;
   proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   midjourneyConfig?:
     | import("@zora/shared").MidjourneyConnectionConfig
@@ -272,30 +266,23 @@ export function ConnectionForm({
           value={data.protocol}
           onChange={(event) => {
             const protocol = event.target.value as Protocol;
-            onChange(
-              protocol === "image-search"
-                ? {
-                    ...data,
-                    protocol,
-                    imageSearchConfig: {
-                      engine: "serper",
-                      priority: 100,
-                      safeSearch: "moderate",
-                    },
-                    capabilities: ["search"],
-                    models: "",
-                    modelRules: {},
-                    modelContexts: {},
-                    baseUrl: IMAGE_SEARCH_DEFAULT_BASE_URLS.serper,
-                  }
-                : {
-                    ...data,
-                    protocol,
-                    capabilities: data.capabilities.filter(
-                      (capability) => capability !== "search",
-                    ),
-                  },
+            const capabilities = data.capabilities.filter((capability) =>
+              protocol === "openai-image" || protocol === "midjourney-proxy"
+                ? capability === "image"
+                : capability !== "search",
             );
+            onChange({
+              ...data,
+              protocol,
+              capabilities: capabilities.length
+                ? capabilities
+                : [
+                    protocol === "openai-image" ||
+                    protocol === "midjourney-proxy"
+                      ? "image"
+                      : "chat",
+                  ],
+            });
           }}
           className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
@@ -303,9 +290,6 @@ export function ConnectionForm({
           <option value="chat-completions">OpenAI Chat Completions</option>
           <option value="openai-image">OpenAI 图像</option>
           <option value="midjourney-proxy">Midjourney（Proxy 兼容）</option>
-          <option value="image-search">
-            图片搜索（Serper / Tavily / Brave / SerpAPI）
-          </option>
           <option value="gemini">Gemini</option>
         </Select>
         <p className="text-xs text-muted-foreground">
@@ -550,15 +534,6 @@ export function ConnectionForm({
           </section>
         </>
       )}
-      {data.protocol === "image-search" && (
-        <ImageSearchSettings
-          value={data.imageSearchConfig}
-          baseUrl={data.baseUrl}
-          onChange={(imageSearchConfig, baseUrl) =>
-            onChange({ ...data, imageSearchConfig, baseUrl })
-          }
-        />
-      )}
       {data.protocol === "midjourney-proxy" && (
         <MidjourneySettings
           value={data.midjourneyConfig}
@@ -574,7 +549,6 @@ export function ConnectionForm({
           baseUrl: data.baseUrl,
           proxy: data.proxy,
           midjourneyConfig: data.midjourneyConfig,
-          imageSearchConfig: data.imageSearchConfig,
           apiKey: data.apiKey,
         }}
         onChange={(proxy) => set("proxy", proxy)}

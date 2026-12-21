@@ -1,5 +1,14 @@
 import { cn } from "@/lib/utils";
-import { Bot, Cpu, Globe, Plug, Puzzle, User, Wand2 } from "lucide-react";
+import {
+  Bot,
+  Cpu,
+  Globe,
+  Plug,
+  Puzzle,
+  Search,
+  User,
+  Wand2,
+} from "lucide-react";
 import { type MutableRefObject, useEffect, useRef } from "react";
 export type SettingsTab =
   | "profile"
@@ -8,6 +17,7 @@ export type SettingsTab =
   | "models"
   | "tools"
   | "plugins"
+  | "search"
   | "proxy";
 export const settingsTabs = [
   { id: "profile", label: "个人资料", group: "通用", icon: User },
@@ -16,6 +26,7 @@ export const settingsTabs = [
   { id: "models", label: "模型目录", group: "模型与能力", icon: Cpu },
   { id: "tools", label: "图片工具", group: "模型与能力", icon: Wand2 },
   { id: "plugins", label: "扩展插件", group: "模型与能力", icon: Puzzle },
+  { id: "search", label: "联网搜索", group: "模型与能力", icon: Search },
   { id: "proxy", label: "网络代理", group: "网络", icon: Globe },
 ] as const;
 export function SettingsNav({

@@ -1,5 +1,4 @@
 "use client";
-import { IMAGE_SEARCH_ENGINE_LABELS } from "./providers/image-search-settings";
 
 import { parseModelListText } from "@/components/providers/parse-model-list";
 
@@ -49,8 +48,12 @@ const emptyForm: ProviderFormData = {
 };
 
 export function ProviderSection({
+  initialSelectedProviderId,
   onGlobalProxyChange,
-}: { onGlobalProxyChange?: (enabled: boolean) => void } = {}) {
+}: {
+  initialSelectedProviderId?: string;
+  onGlobalProxyChange?: (enabled: boolean) => void;
+} = {}) {
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const normalizedQuery = query.trim().toLowerCase();
@@ -61,12 +64,20 @@ export function ProviderSection({
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const { session } = useAuth();
   const token = session?.access_token;
-  const [connections, setConnections] = useState<ProviderSettingsConnection[]>(
-    [],
+  const [allConnections, setConnections] = useState<
+    ProviderSettingsConnection[]
+  >([]);
+  const connections = useMemo(
+    () =>
+      allConnections.filter(
+        (connection) => connection.protocol !== "image-search",
+      ),
+    [allConnections],
   );
   const [builtinProviderIds, setBuiltinProviderIds] = useState<string[]>([]);
-  const [selectedProviderId, setSelectedProviderId] =
-    useState<string>(DEEPSEEK_BUILTIN_KEY);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>(
+    initialSelectedProviderId ?? DEEPSEEK_BUILTIN_KEY,
+  );
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [editingConnectionId, setEditingConnectionId] = useState<string | null>(
     null,
@@ -158,15 +169,18 @@ export function ProviderSection({
         setConnections(providers);
         setBuiltinProviderIds(builtinProviderIds);
         onGlobalProxyChange?.(globalProxy?.enabled ?? false);
-        const first = providers[0];
+        const first = providers.find(
+          (connection) => connection.protocol !== "image-search",
+        );
         setSelectedProviderId(
-          first?.isBuiltin
-            ? (BUILTIN_PROVIDERS.find(
-                (provider) => provider.providerId === first.providerId,
-              )?.key ?? DEEPSEEK_BUILTIN_KEY)
-            : first
-              ? customProviderKey(first.providerId)
-              : DEEPSEEK_BUILTIN_KEY,
+          initialSelectedProviderId ??
+            (first?.isBuiltin
+              ? (BUILTIN_PROVIDERS.find(
+                  (provider) => provider.providerId === first.providerId,
+                )?.key ?? DEEPSEEK_BUILTIN_KEY)
+              : first
+                ? customProviderKey(first.providerId)
+                : DEEPSEEK_BUILTIN_KEY),
         );
         setError(null);
       })
@@ -184,7 +198,7 @@ export function ProviderSection({
     return () => {
       current = false;
     };
-  }, [token, onGlobalProxyChange]);
+  }, [token, onGlobalProxyChange, initialSelectedProviderId]);
 
   function selectProvider(providerId: string) {
     setSelectedProviderId(providerId);
@@ -219,7 +233,6 @@ export function ProviderSection({
       newProvider: false,
       protocol: connection.protocol,
       midjourneyConfig: connection.midjourneyConfig,
-      imageSearchConfig: connection.imageSearchConfig,
       proxy: connection.proxy,
       baseUrl: connection.baseUrl,
       apiKey: "",
@@ -244,10 +257,7 @@ export function ProviderSection({
     setSaving(true);
     setError(null);
     setSaved(false);
-    const models =
-      formData.protocol === "image-search"
-        ? []
-        : parseModelListText(formData.models);
+    const models = parseModelListText(formData.models);
     const patch = {
       connectionId: formData.connectionId,
       baseUrl: formData.baseUrl.trim(),
@@ -261,19 +271,7 @@ export function ProviderSection({
             },
           }
         : {}),
-      ...(formData.protocol === "image-search"
-        ? {
-            imageSearchConfig: formData.imageSearchConfig ?? {
-              engine: "serper" as const,
-              priority: 100,
-              safeSearch: "moderate" as const,
-            },
-          }
-        : {}),
-      capabilities:
-        formData.protocol === "image-search"
-          ? ["search" as const]
-          : formData.capabilities,
+      capabilities: formData.capabilities,
       models,
       modelRules: formData.modelRules ?? {},
       ...(formData.modelContexts
@@ -332,13 +330,14 @@ export function ProviderSection({
       setError(null);
       const result = await deleteProviderConnection(token, connectionId);
       setConnections(result.providers);
-      const stillSelected = result.providers.some(
-        (item) =>
-          !item.isBuiltin &&
-          customProviderKey(item.providerId) === selectedProviderId,
+      const remainingCustomProviders = result.providers.filter(
+        (item) => !item.isBuiltin && item.protocol !== "image-search",
+      );
+      const stillSelected = remainingCustomProviders.some(
+        (item) => customProviderKey(item.providerId) === selectedProviderId,
       );
       if (!stillSelected) {
-        const nextProvider = result.providers.find((item) => !item.isBuiltin);
+        const nextProvider = remainingCustomProviders[0];
         setSelectedProviderId(
           nextProvider
             ? customProviderKey(nextProvider.providerId)
@@ -646,25 +645,11 @@ function ConnectionRow({
     >
       <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {connection.protocol === "image-search" && (
-            <ProviderLogo
-              provider={connection.imageSearchConfig?.engine}
-              protocol={connection.protocol}
-              inferFromProtocol
-            />
-          )}
           <h3
             aria-label={connectionId}
             className="min-w-0 truncate text-sm font-semibold"
           >
             {protocolDisplayTitle(connection.protocol)}
-            {connection.protocol === "image-search"
-              ? ` · ${
-                  IMAGE_SEARCH_ENGINE_LABELS[
-                    connection.imageSearchConfig?.engine ?? "serper"
-                  ]
-                }`
-              : ""}
           </h3>
           <SettingsBadge variant="mono">{connection.protocol}</SettingsBadge>
           <Button
@@ -729,27 +714,10 @@ function ConnectionRow({
         </div>
         <div className="flex min-w-0 gap-3">
           <dt className="w-16 shrink-0 whitespace-nowrap py-0.5 text-muted-foreground">
-            {connection.protocol === "image-search" ? "引擎与策略" : "模型"}
+            模型
           </dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {connection.protocol === "image-search" ? (
-              <>
-                <SettingsBadge>
-                  {
-                    IMAGE_SEARCH_ENGINE_LABELS[
-                      connection.imageSearchConfig?.engine ?? "serper"
-                    ]
-                  }
-                </SettingsBadge>
-                <SettingsBadge>
-                  优先级 {connection.imageSearchConfig?.priority ?? 100}
-                </SettingsBadge>
-                <SettingsBadge>
-                  SafeSearch ·{" "}
-                  {connection.imageSearchConfig?.safeSearch ?? "moderate"}
-                </SettingsBadge>
-              </>
-            ) : models.length ? (
+            {models.length ? (
               models.slice(0, expanded ? undefined : 5).map((model) => (
                 <span
                   key={model}

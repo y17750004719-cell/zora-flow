@@ -1,20 +1,13 @@
 import { z } from "zod";
 import { assetObjectSchema } from "./contracts.js";
 
-export const IMAGE_SEARCH_ENGINES = [
-  "serper",
-  "tavily",
-  "brave",
-  "serpapi",
-] as const;
+export const IMAGE_SEARCH_ENGINES = ["serper", "tavily"] as const;
 export const imageSearchEngineSchema = z.enum(IMAGE_SEARCH_ENGINES);
 export type ImageSearchEngine = z.infer<typeof imageSearchEngineSchema>;
 export const IMAGE_SEARCH_DEFAULT_BASE_URLS: Record<ImageSearchEngine, string> =
   {
     serper: "https://google.serper.dev",
     tavily: "https://api.tavily.com",
-    brave: "https://api.search.brave.com",
-    serpapi: "https://serpapi.com",
   };
 export const imageSearchConnectionConfigSchema = z
   .object({

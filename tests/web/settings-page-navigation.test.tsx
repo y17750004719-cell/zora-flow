@@ -29,11 +29,30 @@ vi.mock("@/components/settings/agent-avatar-settings-section", () => ({
 vi.mock("@/components/provider-section", () => ({
   ProviderSection: ({
     onGlobalProxyChange,
-  }: { onGlobalProxyChange: (enabled: boolean) => void }) => (
-    <button type="button" onClick={() => onGlobalProxyChange(true)}>
-      报告已启用
-    </button>
+    initialSelectedProviderId,
+  }: {
+    onGlobalProxyChange: (enabled: boolean) => void;
+    initialSelectedProviderId?: string;
+  }) => (
+    <>
+      {initialSelectedProviderId && <p>{initialSelectedProviderId}</p>}
+      <button type="button" onClick={() => onGlobalProxyChange(true)}>
+        报告已启用
+      </button>
+    </>
   ),
+}));
+vi.mock(import("@/lib/provider-settings-api"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchProviderSettings: async () => ({
+    providers: [],
+    builtinProviderIds: [],
+    globalProxy: { enabled: true, managed: true },
+  }),
+  createProviderConnection: vi.fn(),
+  updateProviderSettings: vi.fn(),
+  deleteProviderConnection: vi.fn(),
+  testProviderConnection: vi.fn(),
 }));
 vi.mock("@/components/generation-models-section", () => ({
   GenerationModelsSection: () => null,
@@ -77,13 +96,14 @@ it.each([
   ["models", "模型目录"],
   ["tools", "图片工具"],
   ["plugins", "扩展插件"],
+  ["search", "联网搜索"],
   ["proxy", "网络代理"],
   ["invalid", "个人资料"],
 ])("opens the section for tab=%s", async (tab, label) => {
   params.current = new URLSearchParams({ tab });
   render(<SettingsPage />);
   const nav = await screen.findByRole("navigation", { name: "设置分区" });
-  expect(within(nav).getAllByRole("button")).toHaveLength(7);
+  expect(within(nav).getAllByRole("button")).toHaveLength(8);
   for (const group of ["通用", "模型与能力", "网络"])
     expect(within(nav).getByText(group)).toBeInTheDocument();
   expect(within(nav).getByRole("button", { name: label })).toHaveAttribute(
@@ -124,4 +144,26 @@ it("navigates to proxy from the header badge and reflects saved status on return
   fireEvent.click(screen.getByRole("button", { name: "保存并返回" }));
   expect(window.location.search).toBe("?tab=providers");
   expect(screen.getByRole("button", { name: "全局代理未启用" })).toBeVisible();
+});
+
+it("reports the global proxy and opens the DeepSeek provider from search", async () => {
+  params.current = new URLSearchParams({ tab: "search" });
+  render(<SettingsPage />);
+  expect(
+    await screen.findByRole("button", { name: "全局代理已启用" }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /前往 DeepSeek 配置/ }));
+  expect(
+    screen.getByRole("heading", { level: 1, name: "供应商连接" }),
+  ).toBeVisible();
+  expect(screen.getByText("builtin:deepseek")).toBeVisible();
+  expect(window.location.search).toBe("?tab=providers");
+  fireEvent.click(screen.getByRole("button", { name: "联网搜索" }));
+  expect(window.location.search).toBe("?tab=search");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "全局代理已启用" }),
+  );
+  expect(
+    screen.getByRole("heading", { level: 1, name: "网络代理" }),
+  ).toBeVisible();
 });

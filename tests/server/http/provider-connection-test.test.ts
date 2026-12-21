@@ -96,8 +96,6 @@ it("admits only an approved loopback supplier before handing credentials to tran
 it.each([
   ["serper", "/images", "x-api-key"],
   ["tavily", "/search", "authorization"],
-  ["brave", "/res/v1/images/search", "x-subscription-token"],
-  ["serpapi", "/search.json", undefined],
 ] as const)(
   "probes %s with guarded mock transport and redacts credentials",
   async (engine, path, header) => {
@@ -124,12 +122,7 @@ it.each([
     }
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(new URL(String(url)).pathname).toBe(path);
-    if (header)
-      expect(new Headers(init?.headers).get(header)).toContain("top-secret");
-    else
-      expect(new URL(String(url)).searchParams.get("api_key")).toBe(
-        "top-secret",
-      );
+    expect(new Headers(init?.headers).get(header)).toContain("top-secret");
     fetch.mockRejectedValueOnce(new DOMException(String(url), "TimeoutError"));
     const timeout = await testProviderConnection(search);
     expect(timeout.category).toBe("timeout");

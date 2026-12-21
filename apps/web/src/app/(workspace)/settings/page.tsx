@@ -13,6 +13,7 @@ import {
   settingsTabs,
 } from "@/components/settings/settings-nav";
 import { SettingsHeader } from "@/components/settings/settings-primitives";
+import { WebSearchSettingsSection } from "@/components/settings/web-search-settings-section";
 import { SettingsSkeleton } from "@/components/skeletons/settings-skeleton";
 import {
   subscribeAgentAvatarChanges,
@@ -26,6 +27,7 @@ import {
   updateProfile,
   updateWorkspaceSettings,
 } from "@/lib/server-api";
+import { DEEPSEEK_BUILTIN_KEY } from "@/providers/builtin-providers";
 import { normalizeAgentAvatarConfig } from "@zora/shared";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -39,6 +41,7 @@ function SettingsPageContent() {
       ? (initialTab as SettingsTab)
       : "profile",
   );
+  const [selectedProviderId, setSelectedProviderId] = useState<string>();
   const [globalProxyEnabled, setGlobalProxyEnabled] = useState(false);
   const [profile, setProfile] = useState<{
     displayName: string;
@@ -79,6 +82,7 @@ function SettingsPageContent() {
     );
   }, [searchParams]);
   const navigateTab = useCallback((tab: SettingsTab) => {
+    setSelectedProviderId(undefined);
     setActiveTab(tab);
     prevTabParamRef.current = tab;
     const url = new URL(window.location.href);
@@ -161,6 +165,7 @@ function SettingsPageContent() {
     models: "浏览图像与视频模型及其能力。",
     tools: "为当前工作区的所有画布配置图片工具来源。",
     plugins: "管理已安装的供应商与画布插件。",
+    search: "管理 Agent 的图片搜索服务、网页检索与链接抓图能力。",
     proxy: "配置 Zora 服务端连接外部供应商时的出站代理。",
   };
   const token = session?.access_token;
@@ -186,7 +191,7 @@ function SettingsPageContent() {
             title={tab?.label ?? "个人资料"}
             description={descriptions[activeTab]}
             action={
-              activeTab === "providers" && (
+              (activeTab === "providers" || activeTab === "search") && (
                 <button
                   type="button"
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-card px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -224,7 +229,20 @@ function SettingsPageContent() {
                   fetchModels={stableFetchModels}
                 />
               ) : activeTab === "providers" ? (
-                <ProviderSection onGlobalProxyChange={setGlobalProxyEnabled} />
+                <ProviderSection
+                  {...(selectedProviderId
+                    ? { initialSelectedProviderId: selectedProviderId }
+                    : {})}
+                  onGlobalProxyChange={setGlobalProxyEnabled}
+                />
+              ) : activeTab === "search" ? (
+                <WebSearchSettingsSection
+                  onGlobalProxyChange={setGlobalProxyEnabled}
+                  onOpenDeepSeek={() => {
+                    navigateTab("providers");
+                    setSelectedProviderId(DEEPSEEK_BUILTIN_KEY);
+                  }}
+                />
               ) : activeTab === "models" ? (
                 <GenerationModelsSection />
               ) : activeTab === "tools" && token ? (

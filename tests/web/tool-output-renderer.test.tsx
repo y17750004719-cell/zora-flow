@@ -124,8 +124,8 @@ describe("DeepSeek web tool output rendering", () => {
 it.each([
   {
     toolName: "image_search",
-    metadata: { query: "coast", provider: "brave", cached: true },
-    expected: "brave 缓存结果",
+    metadata: { query: "coast", provider: "tavily", cached: true },
+    expected: "tavily 缓存结果",
   },
   {
     toolName: "link_preview",
