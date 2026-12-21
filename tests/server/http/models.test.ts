@@ -348,3 +348,29 @@ describe("GET /api/models", () => {
     }
   });
 });
+
+it("excludes image-search connections from the model catalog", async () => {
+  const catalog = await getCatalog(
+    loadServerEnv(
+      {
+        providerConnections: [
+          {
+            providerId: "pictures",
+            connectionId: "search",
+            protocol: "image-search",
+            baseUrl: "https://provider.test",
+            apiKey: "test-key",
+            enabled: true,
+            capabilities: ["search", "chat"],
+            models: ["gpt-4o"],
+          },
+        ],
+      },
+      {},
+    ),
+  );
+  expect(catalog.statusCode).toBe(200);
+  expect(catalog.body.models.some(({ id }) => id.startsWith("pictures/"))).toBe(
+    false,
+  );
+});

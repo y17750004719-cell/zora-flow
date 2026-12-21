@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { HumanMessage } from "@langchain/core/messages";
+import type { WebReferenceImage } from "@zora/shared";
 import { createMiddleware, tool } from "langchain";
 import sharp from "sharp";
 import { z } from "zod";
 import type { LocalClient } from "../database/user.js";
+import type { WebImageProxyRegistry } from "../features/web-images/proxy-token-registry.js";
+import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
 import { getAgentConfigurable } from "./agent-config.js";
 import { AGENT_IMAGE_PIXEL_LIMIT } from "./image-limits.js";
 import { convertImageReferences } from "./image-reference.js";
@@ -14,6 +17,7 @@ import {
   loadImageScope,
   readCatalogImage,
 } from "./tools/image-catalog.js";
+import { createWebImageVision } from "./web-image-vision.js";
 
 const MAX_VIEW_IMAGE_BYTES = 100 * 1024 * 1024;
 
@@ -31,6 +35,8 @@ export function contextKey(runtime: unknown) {
     config.session_id,
     config.canvas_id,
     config.thread_id,
+    config.workspace_id,
+    config.project_id,
   ]);
 }
 
@@ -45,7 +51,10 @@ export function executionKey(runtime: unknown) {
 export function createImageVision(deps: {
   createUserClient: (accessToken: string) => LocalClient;
   localStorageRoot?: string;
+  webImageProxyRegistry?: WebImageProxyRegistry | undefined;
+  webImagePersistService?: WebImagePersistService | undefined;
 }) {
+  const webImages = createWebImageVision(deps);
   const previews = new Map<string, Map<string, Preview>>();
   const generated = new Map<string, Map<string, CatalogImage>>();
   const MAX_EXECUTIONS_PER_CONTEXT = 4;
@@ -61,6 +70,7 @@ export function createImageVision(deps: {
     const images = await collectImages(client, scope);
     const recent = [
       ...(generated.get(contextKey(runtime))?.values() ?? []),
+      ...webImages.assets(contextKey(runtime)),
     ].reverse();
     const seen = new Set<string>();
     return {
@@ -94,7 +104,11 @@ export function createImageVision(deps: {
     }
     const { client, scope, images } = await catalog(runtime);
     signal?.throwIfAborted();
-    const image = images.find((candidate) => candidate.imageRef === imageRef);
+    const image =
+      images.find(
+        (candidate) =>
+          candidate.imageRef === imageRef || candidate.webRef === imageRef,
+      ) ?? webImages.resolve(contextKey(runtime), imageRef);
     if (!image)
       throw new Error(
         "Reference image is unavailable in the current conversation and canvas.",
@@ -179,13 +193,31 @@ export function createImageVision(deps: {
       try {
         const { client, scope, images } = await catalog(runtime);
         const results = [];
-        for (const imageRef of imageRefs) {
+        const config = getAgentConfigurable(runtime);
+        const hasWebReferences = imageRefs.some((ref) =>
+          ref.startsWith("web:"),
+        );
+        for (const [index, imageRef] of imageRefs.entries()) {
           // Drop a failed re-read rather than leaving an old preview visible.
           cache.delete(imageRef);
           try {
-            const image = images.find(
-              (candidate) => candidate.imageRef === imageRef,
-            );
+            const isWeb = imageRef.startsWith("web:");
+            if (hasWebReferences && index >= 3)
+              throw new Error(
+                "View up to three images per call when including web references.",
+              );
+            const image = isWeb
+              ? await webImages.view(
+                  client,
+                  scope,
+                  config,
+                  contextKey(runtime),
+                  imageRef,
+                )
+              : (images.find((candidate) => candidate.imageRef === imageRef) ??
+                webImages
+                  .assets(contextKey(runtime))
+                  .find((candidate) => candidate.imageRef === imageRef));
             if (!image)
               throw new Error(
                 "Image is not in the current conversation or canvas, or was deleted.",
@@ -223,6 +255,9 @@ export function createImageVision(deps: {
             results.push({
               ...imageMetadata(image),
               status: "viewed",
+              ...(isWeb && image.assetId
+                ? { assetRef: `asset:${image.assetId}` }
+                : {}),
               previewWidth: info.width,
               previewHeight: info.height,
             });
@@ -258,7 +293,7 @@ export function createImageVision(deps: {
     {
       name: "view_images",
       description:
-        "Actually SEE 1–4 images returned by list_images or generate_image. Sends visual image inputs on your next model call. Each image can succeed or fail independently. Do not describe visual details of failed images. Pass the same imageRef to generate_image.inputImages to reuse the original as a reference.",
+        "See 1–4 images returned by list_images or generate_image. When including web: references from image_search or link_preview, view at most three total. Each image succeeds or fails independently. Describe only images viewed successfully. For web references, pass the returned assetRef to generate_image.inputImages.",
       schema: z.object({
         imageRefs: z.array(z.string().min(1).max(200)).min(1).max(4),
       }),
@@ -321,6 +356,10 @@ export function createImageVision(deps: {
       previews.clear();
       for (const images of generated.values()) images.clear();
       generated.clear();
+      webImages.dispose();
+    },
+    rememberWebImages(runtime: unknown, images: WebReferenceImage[]) {
+      webImages.remember(contextKey(runtime), images);
     },
     rememberGenerated(
       runtime: unknown,

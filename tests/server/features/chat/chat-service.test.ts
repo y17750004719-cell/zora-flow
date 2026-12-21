@@ -11,6 +11,7 @@ import { createRepositoryClient } from "../../../../apps/server/src/database/rep
 import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
 import type { AuthenticatedUser } from "../../../../apps/server/src/database/user.js";
 import { createChatService } from "../../../../apps/server/src/features/chat/chat-service.js";
+import { WebImageProxyRegistry } from "../../../../apps/server/src/features/web-images/proxy-token-registry.js";
 
 const user: AuthenticatedUser = {
   id: "user-1",
@@ -486,4 +487,60 @@ it("pages a stable SQLite timeline and only reconciles jobs referenced by the pa
     closeSqlite(root);
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("reissues old search and preview tokens in authorized agent replies without mutating the stored blocks", async () => {
+  const registry = new WebImageProxyRegistry();
+  const imageUrl = "https://reference.test/chair.png";
+  const previous = new WebImageProxyRegistry().register({ imageUrl });
+  const blocks = ["image_search", "link_preview"].map((toolName) => ({
+    type: "tool",
+    status: "completed",
+    toolName,
+    toolCallId: toolName,
+    output: {
+      images: [{ id: "image", title: "Chair", imageUrl, proxyToken: previous }],
+    },
+  }));
+  const row = {
+    id: "reply-fixture",
+    role: "assistant",
+    content: "",
+    content_blocks: blocks,
+    created_at: "2026-10-18T00:00:00Z",
+  };
+  const client = createClient([row, { ...row, id: "external-message" }]);
+  const session = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi
+      .fn()
+      .mockResolvedValue({ data: { id: "session", created_by: user.id } }),
+  };
+  const from = client.from.getMockImplementation();
+  client.from.mockImplementation((table) =>
+    table === "chat_sessions" ? (session as never) : (from?.(table) as never),
+  );
+  const service = createChatService({
+    createUserClient: () => client as never,
+    threadService: { createThreadId: () => "thread" },
+    webImageProxyRegistry: registry,
+  });
+  const [reply, arbitrary] = await service.listMessages(user, "session");
+  for (const block of reply?.contentBlocks ?? []) {
+    if (block.type !== "tool") throw new Error("Expected tool block");
+    const [image] = block.output?.images as [{ proxyToken: string }];
+    expect(image.proxyToken).not.toBe(previous);
+    expect(registry.resolve(image.proxyToken)).toMatchObject({
+      status: "ok",
+      value: { imageUrl },
+    });
+  }
+  expect(arbitrary?.contentBlocks).toEqual(blocks);
+  expect(
+    blocks.every((block) => block.output.images[0]?.proxyToken === previous),
+  ).toBe(true);
+  await expect(
+    service.listMessages({ ...user, id: "other-user" }, "session"),
+  ).rejects.toMatchObject({ statusCode: 404 });
 });

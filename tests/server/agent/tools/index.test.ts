@@ -51,3 +51,30 @@ describe("main agent DeepSeek web tool registration", () => {
     },
   );
 });
+
+it("always provides link previews and only enables image search with an eligible connection", () => {
+  const imageSearch = {
+    ...deepseekConnection,
+    protocol: "image-search",
+    imageSearchConfig: {
+      engine: "serper",
+      priority: 100,
+      safeSearch: "strict",
+    },
+  };
+  expect(createTools([])).toContain("link_preview");
+  expect(
+    createTools([
+      { ...imageSearch, enabled: false },
+      { ...imageSearch, apiKey: " " },
+    ]),
+  ).not.toContain("image_search");
+  expect(createTools([imageSearch, deepseekConnection])).toEqual(
+    expect.arrayContaining([
+      "link_preview",
+      "image_search",
+      "web_search",
+      "web_fetch",
+    ]),
+  );
+});

@@ -61,6 +61,9 @@ import {
   type UploadService,
   createUploadService,
 } from "./features/uploads/upload-service.js";
+import { WebImageProxyRegistry } from "./features/web-images/proxy-token-registry.js";
+import { WebImagePersistService } from "./features/web-images/web-image-persist-service.js";
+import { WebImageProxyService } from "./features/web-images/web-image-proxy-service.js";
 import { registerAllProviders } from "./generation/providers/register-all.js";
 import { clearProviders } from "./generation/providers/registry.js";
 import { registerAddonRoutes } from "./http/addons.js";
@@ -84,6 +87,7 @@ import { registerTrashRoutes } from "./http/trash.js";
 import { registerUploadRoutes } from "./http/uploads.js";
 import { registerVideoModelRoutes } from "./http/video-models.js";
 import { registerViewerRoutes } from "./http/viewer.js";
+import { registerWebImageRoutes } from "./http/web-images.js";
 import { registerWorkflowCanvasRoutes } from "./http/workflow-canvases.js";
 import { createLocalClient } from "./local-client.js";
 import { createLocalClientFactory } from "./local-client.js";
@@ -141,6 +145,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
   });
   const auth = options.auth ?? createLocalRequestAuthenticator();
+  const webImageProxyRegistry = new WebImageProxyRegistry();
+  const webImageProxyService = new WebImageProxyService(webImageProxyRegistry);
   const createUserClient = createLocalClientFactory(env);
   let adminClient: ReturnType<typeof createLocalClient> | undefined;
   const getAdminClient = () => {
@@ -174,6 +180,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options.chatService ??
     createChatService({
       createUserClient,
+      webImageProxyRegistry,
       getSessionStats: (sessionId) =>
         agentRunMetadataService.getSessionStats(sessionId),
       threadService,
@@ -214,7 +221,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     agentRuns.dispose();
   });
   registerTrashRoutes(app, { auth, getAdminClient });
+  const webImagePersistService = new WebImagePersistService(
+    webImageProxyService,
+    uploadService,
+    LOCAL_WORKSPACE_ID,
+  );
   const agentRuns = createAgentRunService({
+    webImageProxyRegistry,
+    webImagePersistService,
     agentPersistenceService,
     ...(options.agentFactory ? { agentFactory: options.agentFactory } : {}),
     agentRunMetadataService,
@@ -270,7 +284,6 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(204).send();
     }
   });
-
   void registerHealthRoutes(app, env);
   void registerAdminCleanupRoutes(app, {
     auth,
@@ -354,6 +367,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     uploadService,
     viewerService,
     ...(localMode ? { localStorageRoot: env.localStorageRoot } : {}),
+  });
+  registerWebImageRoutes(app, {
+    auth,
+    service: webImageProxyService,
+    persistService: webImagePersistService,
+    chatService,
   });
   void registerGenerateRoutes(app, {
     auth,

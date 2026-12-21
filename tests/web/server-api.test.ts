@@ -36,6 +36,8 @@ import {
   importSkillFromUrl,
   installMarketplaceSkill,
   installSkill,
+  persistWebImage,
+  refreshWebImageTokens,
   saveMessage,
   saveWorkflowCanvas,
   searchMarketplace,
@@ -590,5 +592,85 @@ describe("server API request contracts", () => {
     await expect(fetchWorkspaceSkills("expired")).rejects.toMatchObject({
       name: "ApiAuthError",
     });
+  });
+});
+
+describe("web reference API", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.stubEnv("NEXT_PUBLIC_SERVER_BASE_URL", "http://localhost:3101");
+  });
+  it("persists a raster asset with the current project and canvas", async () => {
+    const request = {
+      proxyToken: "signed",
+      projectId: "project",
+      canvasId: "canvas",
+      title: "Coast",
+    };
+    const response = {
+      url: "/api/uploads/image/file",
+      mimeType: "image/png",
+      width: 1200,
+      height: 800,
+      asset: {
+        id: "image",
+        bucket: "project-assets",
+        objectPath: "refs/image.png",
+        mimeType: "image/png",
+        byteSize: 200,
+        projectId: "project",
+        workspaceId: "workspace",
+        createdAt: "2026-12-21T00:00:00Z",
+      },
+    };
+    mockFetch.mockResolvedValueOnce(Response.json(response, { status: 201 }));
+    await expect(persistWebImage("login", request)).resolves.toEqual(response);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:3101/api/web-images/persist",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer login",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(request),
+      },
+    );
+    mockFetch.mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "web_image_token_expired", message: "Expired" } },
+        { status: 410 },
+      ),
+    );
+    await expect(persistWebImage("login", request)).rejects.toMatchObject({
+      code: "web_image_token_expired",
+      status: 410,
+    });
+  });
+  it("refreshes a stored tool result with bearer auth and handles unauthorized responses", async () => {
+    const request = {
+      sessionId: "session",
+      messageId: "message",
+      toolCallId: "call",
+    };
+    mockFetch.mockResolvedValueOnce(Response.json({ tokens: { one: "new" } }));
+    await expect(refreshWebImageTokens("login", request)).resolves.toEqual({
+      tokens: { one: "new" },
+    });
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:3101/api/web-images/refresh-tokens",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer login",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(request),
+      },
+    );
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(
+      refreshWebImageTokens("login", request),
+    ).rejects.toBeInstanceOf(ApiAuthError);
   });
 });

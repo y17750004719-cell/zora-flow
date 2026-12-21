@@ -23,11 +23,13 @@ const deleteProviderConnection = vi.hoisted(() => vi.fn());
 const fetchAvailableModels = vi.hoisted(() => vi.fn());
 const fetchModelsFromTemporaryConnection = vi.hoisted(() => vi.fn());
 const updateProviderConnection = vi.hoisted(() => vi.fn());
+const testProviderConnection = vi.hoisted(() => vi.fn());
 const showToast = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/provider-settings-api", () => ({
   fetchProviderSettings,
   createProviderConnection,
+  testProviderConnection,
   updateProviderSettings,
   deleteProviderConnection,
   fetchAvailableModels,
@@ -100,6 +102,83 @@ describe("ProviderSection", () => {
         };
       },
     );
+  });
+
+  it("creates, tests, lists and edits an image search connection with custom proxy", async () => {
+    const user = userEvent.setup();
+    const { providers } = await fetchProviderSettings();
+    const expected = {
+      protocol: "image-search",
+      baseUrl: "https://serpapi.com",
+      capabilities: ["search"],
+      models: [],
+      imageSearchConfig: {
+        engine: "serpapi",
+        priority: 10,
+        safeSearch: "strict",
+      },
+      proxy: { mode: "custom", url: "http://127.0.0.1:7897" },
+    };
+    testProviderConnection.mockResolvedValue({
+      message: "连接成功",
+      latencyMs: 8,
+    });
+    createProviderConnection.mockImplementationOnce(async (_token, value) => ({
+      connection: value,
+      providers: [...providers, value],
+    }));
+    render(<ProviderSection />);
+    await user.click(await screen.findByRole("button", { name: "添加连接" }));
+    await user.selectOptions(screen.getByLabelText("协议"), "image-search");
+    expect(screen.getByLabelText("基础 URL")).toHaveValue(
+      "https://google.serper.dev",
+    );
+    expect(screen.queryByLabelText("能力")).toBeNull();
+    for (const name of ["Tavily", "Brave", "SerpAPI"])
+      await user.click(screen.getByText(name, { exact: true }));
+    await user.click(screen.getByText("优先 · 10"));
+    await user.click(screen.getByText("严格"));
+    await user.click(screen.getByText("单独代理", { exact: true }));
+    await user.type(
+      screen.getByLabelText("单独代理地址"),
+      "http://127.0.0.1:7897",
+    );
+    await user.type(screen.getByLabelText("API 密钥"), "fixture-key");
+    await user.click(screen.getByRole("button", { name: "测试连接" }));
+    expect(await screen.findByText(/连接成功/)).toBeVisible();
+    const connectionId =
+      screen.getByLabelText<HTMLInputElement>("系统连接 ID").value;
+    expect(testProviderConnection).toHaveBeenCalledWith(
+      "local",
+      expect.objectContaining({
+        imageSearchConfig: expected.imageSearchConfig,
+        proxy: expected.proxy,
+        newProvider: true,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(createProviderConnection).toHaveBeenCalledWith(
+      "local",
+      expect.objectContaining(expected),
+    );
+    expect(await screen.findByText("图片搜索 · SerpAPI")).toBeVisible();
+    expect(
+      screen
+        .getByRole("article", { name: `连接 ${connectionId}` })
+        .querySelector('[data-provider-logo="serpapi"]'),
+    ).toHaveTextContent("SA");
+    expect(screen.getByText("引擎与策略")).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: `编辑连接 ${connectionId}` }),
+    );
+    expect(screen.getByLabelText("基础 URL")).toHaveValue(
+      "https://serpapi.com",
+    );
+    await user.click(screen.getByRole("switch", { name: "启用此连接" }));
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(updateProviderSettings).toHaveBeenCalledWith("local", [
+      expect.objectContaining({ ...expected, enabled: false }),
+    ]);
   });
 
   it("lets a connection declare chat, image and video API capabilities", async () => {

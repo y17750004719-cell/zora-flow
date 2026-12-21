@@ -163,3 +163,11 @@ describe("Zora system prompt", () => {
     expect(prompt).toContain("不重复提交");
   });
 });
+
+it("instructs search and link preview separately with bounded visual reads and real links", () => {
+  const section = prompt.split("## 参考图搜索与网页预览")[1];
+  expect(section).toContain("image_search");
+  expect(section).toContain("link_preview");
+  expect(section).toContain("1–3 张");
+  expect(section).toContain("严禁捏造图片链接");
+});

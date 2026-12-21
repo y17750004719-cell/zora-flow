@@ -92,3 +92,47 @@ it("admits only an approved loopback supplier before handing credentials to tran
     new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization"),
   ).toBe("Bearer top-secret");
 });
+
+it.each([
+  ["serper", "/images", "x-api-key"],
+  ["tavily", "/search", "authorization"],
+  ["brave", "/res/v1/images/search", "x-subscription-token"],
+  ["serpapi", "/search.json", undefined],
+] as const)(
+  "probes %s with guarded mock transport and redacts credentials",
+  async (engine, path, header) => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal("fetch", fetch);
+    const search: ProviderConnection = {
+      ...connection,
+      protocol: "image-search",
+      capabilities: ["search"],
+      baseUrl: "https://provider.example",
+      proxy: { mode: "direct" },
+      imageSearchConfig: { engine, priority: 100, safeSearch: "moderate" },
+    };
+    for (const [status, category] of [
+      [200, "ok"],
+      [401, "auth_failed"],
+      [429, "upstream_http_error"],
+      [500, "upstream_http_error"],
+    ] as const) {
+      fetch.mockResolvedValueOnce(new Response(null, { status }));
+      const result = await testProviderConnection(search);
+      expect(result).toMatchObject({ category, httpStatus: status });
+      expect(JSON.stringify(result)).not.toContain("top-secret");
+    }
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe(path);
+    if (header)
+      expect(new Headers(init?.headers).get(header)).toContain("top-secret");
+    else
+      expect(new URL(String(url)).searchParams.get("api_key")).toBe(
+        "top-secret",
+      );
+    fetch.mockRejectedValueOnce(new DOMException(String(url), "TimeoutError"));
+    const timeout = await testProviderConnection(search);
+    expect(timeout.category).toBe("timeout");
+    expect(JSON.stringify(timeout)).not.toContain("top-secret");
+  },
+);

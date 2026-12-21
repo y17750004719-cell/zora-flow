@@ -11,6 +11,7 @@ import {
 } from "../features/midjourney/client.js";
 import { resolveOutboundProxy } from "../net/outbound-proxy.js";
 import { isDeepSeekConnection } from "../providers/deepseek/deepseek-config.js";
+import { testImageSearchConnection } from "../providers/image-search/probe.js";
 
 export async function testProviderConnection(
   connection: ProviderConnection,
@@ -20,6 +21,30 @@ export async function testProviderConnection(
   const base = connection.baseUrl.replace(/\/+$/, "");
   const gemini = connection.protocol === "gemini";
   const mj = connection.protocol === "midjourney-proxy";
+  if (connection.protocol === "image-search") {
+    const start = performance.now();
+    const result = await testImageSearchConnection(
+      connection,
+      approvedLocalOrigin,
+      signal,
+    );
+    const resolved = resolveOutboundProxy(connection.proxy, connection.baseUrl);
+    return {
+      ok: result.ok,
+      proxySource:
+        resolved.source === "local_direct_exempt"
+          ? "connection_direct"
+          : resolved.source,
+      effectiveProxyLabel: resolved.label,
+      latencyMs: Math.round(performance.now() - start),
+      category:
+        result.category === "rate_limited"
+          ? "upstream_http_error"
+          : result.category,
+      httpStatus: result.status,
+      message: result.ok ? "连接成功。" : "图片搜索连接失败。",
+    };
+  }
   const addon = getProviderAddon(connection);
   const target = mj
     ? buildMidjourneyEndpoint(
@@ -48,7 +73,13 @@ export async function testProviderConnection(
       ).testConnection(signal);
     } else if (addon?.testConnection) {
       await addon.testConnection(
-        { ...connection, fetchImpl: transport },
+        {
+          ...connection,
+          capabilities: connection.capabilities.filter(
+            (cap): cap is Exclude<typeof cap, "search"> => cap !== "search",
+          ),
+          fetchImpl: transport,
+        },
         signal,
       );
     } else {

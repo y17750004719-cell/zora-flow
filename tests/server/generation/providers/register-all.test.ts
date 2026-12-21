@@ -1421,3 +1421,35 @@ describe("registerAllProviders OpenAI connections", () => {
     },
   );
 });
+
+it("skips image-search connections during generation registration", () => {
+  clearProviders();
+  try {
+    registerAllProviders(
+      loadServerEnv(
+        {
+          providerConnections: [
+            {
+              providerId: "pictures",
+              connectionId: "search",
+              protocol: "image-search",
+              baseUrl: "https://provider.test",
+              apiKey: "test-key",
+              enabled: true,
+              capabilities: ["search", "image", "video"],
+              models: ["gpt-image-1", "sora-2"],
+            },
+          ],
+        },
+        {},
+      ),
+    );
+    expect(
+      [...getAvailableImageModels(), ...getAvailableVideoModels()].some(
+        ({ id }) => id.startsWith("pictures/"),
+      ),
+    ).toBe(false);
+  } finally {
+    clearProviders();
+  }
+});

@@ -24,7 +24,8 @@ export function registerAllProviders(env: ServerEnv): void {
     if (
       !connection.enabled ||
       !connection.apiKey ||
-      connection.protocol === "midjourney-proxy"
+      connection.protocol === "midjourney-proxy" ||
+      connection.protocol === "image-search"
     )
       continue;
     const providerName = `${connection.providerId}/${connection.connectionId}`;
@@ -36,6 +37,9 @@ export function registerAllProviders(env: ServerEnv): void {
         ...addonBase,
         ...(connection.proxy ? { proxy: connection.proxy } : {}),
         fetchImpl: resolveConnectionFetch(connection.proxy),
+        capabilities: connection.capabilities.filter(
+          (cap): cap is Exclude<typeof cap, "search"> => cap !== "search",
+        ),
       };
       const image = addon.createImageProvider(addonConnection);
       const video = addon.createVideoProvider(addonConnection);

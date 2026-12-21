@@ -6,13 +6,18 @@ import {
   type CanvasTool,
   CanvasToolbar,
 } from "@/components/canvas/canvas-toolbar";
+import type { AddWebImageToCanvas } from "@/components/chat/chat-canvas-actions-context";
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { SIDEBAR_MAX } from "@/hooks/use-sidebar-resize";
 import { sanitizeErrorMessage } from "@/lib/error-message";
+import { imageDownloadFilename } from "@/lib/image-download-filename";
 import { retryMidjourneyDownload } from "@/lib/midjourney-api";
-import { cancelJob as cancelBackgroundJob } from "@/lib/server-api";
+import {
+  cancelJob as cancelBackgroundJob,
+  persistWebImage,
+} from "@/lib/server-api";
 import {
   addonNodes,
   getNodeDescriptor,
@@ -245,17 +250,79 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   );
 
   const { selectOutput } = useWorkflowMedia(graph);
-  const { uploadImage, uploadAsset, appendImage } = useWorkflowUpload(
-    props,
-    graph,
-    history.commit,
-  );
+  const { uploadImage, uploadAsset, appendImage, insertPersistedImageNode } =
+    useWorkflowUpload(props, graph, history.commit, rightInset);
   const runImageActionBase = useImageAction(
     { ...props, syncRemote },
     graph,
     actions,
     appendImage,
     persistNow,
+  );
+  const webImageRequests = useRef(new Map<string, Promise<void>>());
+  const webImageNodes = useRef(new Map<string, string>());
+  const handleAddWebImageToCanvas = useCallback<AddWebImageToCanvas>(
+    (image) => {
+      const existing = webImageRequests.current.get(image.proxyToken);
+      if (existing) return existing;
+      const request = (async () => {
+        try {
+          const existingId = webImageNodes.current.get(image.proxyToken);
+          let node = graph.nodesRef.current.find(
+            (item) => item.id === existingId,
+          );
+          if (!node) {
+            if (graph.nodesRef.current.length >= 500)
+              throw new Error("画布最多容纳 500 个节点。");
+            const saved = await persistWebImage(accessToken, {
+              proxyToken: image.proxyToken,
+              projectId: canvas.projectId,
+              canvasId: canvas.id,
+              title: image.title,
+            });
+            node = insertPersistedImageNode({
+              assetId: saved.asset.id,
+              mimeType: saved.mimeType,
+              width: saved.width,
+              height: saved.height,
+              label: image.title || "参考图",
+              fileName: imageDownloadFilename(
+                image.title || "参考图",
+                saved.mimeType,
+              ),
+            });
+            // Retain the inserted node on a save failure so retrying cannot insert a duplicate.
+            webImageNodes.current.set(image.proxyToken, node.id);
+          }
+          focusNode(node);
+          await persistNow();
+          toast?.("已加入画布", "success");
+        } catch (error) {
+          const message = sanitizeErrorMessage(error, "加入画布失败，请重试。");
+          console.warn("Adding web reference image to canvas failed", {
+            canvasId: canvas.id,
+            error: message,
+          });
+          toast?.(message, "error");
+          throw error;
+        }
+      })();
+      webImageRequests.current.set(image.proxyToken, request);
+      void request
+        .finally(() => webImageRequests.current.delete(image.proxyToken))
+        .catch(() => undefined);
+      return request;
+    },
+    [
+      accessToken,
+      canvas.projectId,
+      canvas.id,
+      graph.nodesRef,
+      insertPersistedImageNode,
+      focusNode,
+      persistNow,
+      toast,
+    ],
   );
   const activeRedownloadsRef = useRef(new Set<string>());
   const retrySavedDownload = useCallback(
@@ -1068,6 +1135,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           onBackgroundColorChange={setBackgroundColor}
         />
         <WorkflowWorkspaceChrome
+          onAddWebImageToCanvas={handleAddWebImageToCanvas}
           props={props}
           actions={{
             undo: history.undo,

@@ -65,6 +65,7 @@ export type SafeImageDownloadOptions = {
   signal?: AbortSignal;
   allowOrigin?: string;
   proxy?: ProviderProxyConfig | undefined;
+  headers?: Record<string, string>;
   contentType?: (mime: string) => void;
   logContext?: { jobId?: string; jobType?: string; attempt?: number };
 };
@@ -249,7 +250,10 @@ async function openImage(
       const response = await request(target, {
         dispatcher,
         signal,
-        ...(fakeIp ? {} : { headers: { host: url.host } }),
+        headers: {
+          ...(options.headers ?? {}),
+          ...(fakeIp ? {} : { host: url.host }),
+        },
         headersTimeout: headersTimeoutMs,
         bodyTimeout: 0,
       });
@@ -271,6 +275,7 @@ async function openImage(
       url,
       {
         signal,
+        headers: options.headers,
         agent: false,
         family: address.family,
         lookup: (_hostname, _options, callback) =>
@@ -479,58 +484,61 @@ async function openManagedAsset(
           strategy: { highWaterMark: 0 },
         }) as ReadableStream<Uint8Array>
       ).getReader();
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          async pull(stream) {
-            idleTimer = setTimeout(
-              () =>
-                controller.abort(
-                  new RemoteDownloadError(
-                    "download_idle_timeout",
-                    "远端素材下载流长时间无新数据。",
+      return withRemoteUrl(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async pull(stream) {
+              idleTimer = setTimeout(
+                () =>
+                  controller.abort(
+                    new RemoteDownloadError(
+                      "download_idle_timeout",
+                      "远端素材下载流长时间无新数据。",
+                    ),
                   ),
-                ),
-              idleTimeoutMs,
-            );
-            try {
-              signal.throwIfAborted();
-              const { done, value } = await reader.read();
-              signal.throwIfAborted();
-              if (done) {
-                cleanup();
+                idleTimeoutMs,
+              );
+              try {
+                signal.throwIfAborted();
+                const { done, value } = await reader.read();
+                signal.throwIfAborted();
+                if (done) {
+                  cleanup();
+                  response.dispose();
+                  structuredLogger.info(
+                    "remote_asset_download_succeeded",
+                    logFields(),
+                  );
+                  stream.close();
+                  return;
+                }
+                diagnostics.bytesReceived += value.byteLength;
+                diagnostics.lastChunkMs = elapsed();
+                diagnostics.firstChunkMs ??= diagnostics.lastChunkMs;
+                if (
+                  maxBytes !== undefined &&
+                  diagnostics.bytesReceived > maxBytes
+                )
+                  throw new RemoteDownloadError(
+                    "download_too_large",
+                    "图层文件超过大小限制。",
+                  );
+                stream.enqueue(value);
+              } catch (error) {
                 response.dispose();
-                structuredLogger.info(
-                  "remote_asset_download_succeeded",
-                  logFields(),
-                );
-                stream.close();
-                return;
+                stream.error(failure(error));
+              } finally {
+                clearTimeout(idleTimer);
               }
-              diagnostics.bytesReceived += value.byteLength;
-              diagnostics.lastChunkMs = elapsed();
-              diagnostics.firstChunkMs ??= diagnostics.lastChunkMs;
-              if (
-                maxBytes !== undefined &&
-                diagnostics.bytesReceived > maxBytes
-              )
-                throw new RemoteDownloadError(
-                  "download_too_large",
-                  "图层文件超过大小限制。",
-                );
-              stream.enqueue(value);
-            } catch (error) {
+            },
+            cancel() {
+              cleanup();
               response.dispose();
-              stream.error(failure(error));
-            } finally {
-              clearTimeout(idleTimer);
-            }
-          },
-          cancel() {
-            cleanup();
-            response.dispose();
-          },
-        }),
-        { status, headers },
+            },
+          }),
+          { status, headers },
+        ),
+        url,
       );
     }
     throw new Error("图层下载重定向次数过多。");
@@ -540,6 +548,12 @@ async function openManagedAsset(
 }
 
 // Remote error messages can contain arbitrary credentials and signed URLs.
+function withRemoteUrl(response: Response, url: URL) {
+  // The response wraps a checked Node stream, so Fetch cannot populate url automatically.
+  Object.defineProperty(response, "url", { value: url.href });
+  return response;
+}
+
 function downloadCauseChain(raw: unknown) {
   const chain: { code: string }[] = [];
   for (

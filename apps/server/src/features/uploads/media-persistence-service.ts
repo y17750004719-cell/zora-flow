@@ -2,9 +2,9 @@ import type { ServerEnv } from "../../config/env.js";
 import {
   FileDatabase,
   type FileState,
+  type RecordChange,
   type RecordData,
   type TransactionContext,
-  type RecordChange,
 } from "../../database/file-store.js";
 import { sqlTable } from "../../database/sqlite-connection.js";
 import {

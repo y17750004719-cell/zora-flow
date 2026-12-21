@@ -5,6 +5,7 @@ import type {
   GlobalOutboundProxyConfig,
   ProviderProxyConfig,
 } from "./providers/proxy.js";
+import type { ImageSearchConnectionConfig } from "./web-image-tools.js";
 
 export type {
   ProviderProxyConfig,
@@ -15,6 +16,7 @@ export type {
 export type ProviderSettingsConnection = {
   /** Retained for reading older responses; never used as a provider label. */
   midjourneyConfig?: MidjourneyConnectionConfig | undefined;
+  imageSearchConfig?: ImageSearchConnectionConfig | undefined;
   proxy?: Omit<ProviderProxyConfig, "clearAuth"> | undefined;
   displayName?: string | undefined;
   modelRules?: ModelRules | undefined;
@@ -24,7 +26,7 @@ export type ProviderSettingsConnection = {
   protocol: string;
   baseUrl: string;
   /** API capabilities; model categories are inferred separately. */
-  capabilities: Array<"chat" | "image" | "video" | "workflow">;
+  capabilities: Array<"chat" | "image" | "video" | "workflow" | "search">;
   models: string[];
   enabled: boolean;
   webToolsEnabled?: boolean | undefined;
@@ -43,6 +45,7 @@ export type ProviderSettingsResponse = {
 
 export type ProviderSettingsPatch = {
   midjourneyConfig?: MidjourneyConnectionConfig | undefined;
+  imageSearchConfig?: ImageSearchConnectionConfig | undefined;
   proxy?: ProviderProxyConfig | undefined;
   displayName?: string | undefined;
   modelRules?: ModelRules | undefined;

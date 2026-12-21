@@ -5,6 +5,7 @@ import {
   CanvasProjectMenu,
 } from "@/components/canvas/canvas-project-menu";
 import { ChatSidebar } from "@/components/chat-sidebar";
+import type { AddWebImageToCanvas } from "@/components/chat/chat-canvas-actions-context";
 import { EditableProjectName } from "@/components/editable-project-name";
 import { useToast } from "@/components/toast";
 import type { CanvasImageItem } from "@/lib/canvas-transform";
@@ -24,6 +25,7 @@ export function WorkflowWorkspaceChrome({
   chatOpen,
   setChatOpen,
   onWidthChange,
+  onAddWebImageToCanvas,
   getCanvasVisibleBounds,
   images,
   selectedImageIds,
@@ -42,6 +44,7 @@ export function WorkflowWorkspaceChrome({
   actions: CanvasMenuActions;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
+  onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   onWidthChange: (width: number) => void;
   getCanvasVisibleBounds?: (() => CanvasVisibleBounds | undefined) | undefined;
   images: CanvasImageItem[];
@@ -130,6 +133,7 @@ export function WorkflowWorkspaceChrome({
       />
       {ws && (
         <ChatSidebar
+          onAddWebImageToCanvas={onAddWebImageToCanvas}
           accessToken={accessToken}
           canvasId={canvas.id}
           open={chatOpen}

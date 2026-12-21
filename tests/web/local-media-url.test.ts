@@ -1,4 +1,4 @@
-import { localMediaUrl } from "@/lib/local-media-url";
+import { localMediaUrl, webImageProxyUrl } from "@/lib/local-media-url";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -32,5 +32,15 @@ it("resolves migrated assets without a browser auth-mode flag", () => {
     "https://old.test/storage/v1/object/sign/project-assets/image.png?token=value";
   expect(localMediaUrl(url, "asset-1")).toBe(
     "http://localhost:3001/api/uploads/asset-1/file",
+  );
+});
+
+it("constructs thumbnail and full proxy URLs with an encoded token", () => {
+  vi.stubEnv("NEXT_PUBLIC_SERVER_BASE_URL", "http://localhost:3101");
+  expect(webImageProxyUrl("x?&+ /#")).toBe(
+    "http://localhost:3101/api/web-images/proxy?token=x%3F%26%2B%20%2F%23&variant=thumb",
+  );
+  expect(webImageProxyUrl("x", "full")).toBe(
+    "http://localhost:3101/api/web-images/proxy?token=x&variant=full",
   );
 });

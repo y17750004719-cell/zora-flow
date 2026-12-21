@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContentBlock, ToolBlock } from "@zora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -559,4 +565,35 @@ describe("ChatMessage inline content", () => {
 
     expect(preview).toHaveStyle({ aspectRatio: "3 / 4" });
   });
+});
+
+it("shows both web-reference tools directly in assistant messages", async () => {
+  const preview = {
+    url: "https://gallery.example/",
+    kind: "webpage",
+    title: "Gallery",
+  };
+  const blocks: ToolBlock[] = ["image_search", "link_preview"].map(
+    (toolName, index) => ({
+      type: "tool",
+      toolCallId: toolName,
+      toolName,
+      status: "completed",
+      output: {
+        ...(index ? preview : { query: "coast" }),
+        summary: "Reference",
+        images: [
+          {
+            id: toolName,
+            title: toolName,
+            imageUrl: "https://gallery.example/coast.png",
+            proxyToken: toolName,
+          },
+        ],
+      },
+    }),
+  );
+  render(<ChatMessage role={assistantRole} contentBlocks={blocks} />);
+  for (const { toolName } of blocks)
+    await waitFor(() => expect(screen.getByAltText(toolName)).toBeVisible());
 });

@@ -1607,3 +1607,77 @@ describe("ZHENZHEN built-in settings", () => {
     ).toEqual(connection.models);
   });
 });
+
+it("creates, updates and redacts image-search connections and skips model discovery", async () => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "zora-search-settings-route-"),
+  );
+  const app = Fastify();
+  try {
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    await registerProviderSettingsRoutes(app, {
+      store,
+      onChange: vi.fn(),
+      auth: {
+        authenticate: async () => ({
+          id: "user",
+          email: "user@example.test",
+          accessToken: "token",
+          userMetadata: {},
+        }),
+      },
+    });
+    const baseUrl = "https://provider.test";
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/provider-settings/connections",
+      payload: {
+        providerId: "pictures",
+        protocol: "image-search",
+        baseUrl,
+        apiKey: "synthetic-secret-fixture",
+        imageSearchConfig: { engine: "serper" },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.body).not.toContain("synthetic-secret-fixture");
+    const item = store
+      .getConnections()
+      .find(({ providerId }) => providerId === "pictures");
+    expect(item).toMatchObject({
+      capabilities: ["search"],
+      imageSearchConfig: { engine: "serper", priority: 100 },
+    });
+    const connectionId = item?.connectionId;
+    const updated = await app.inject({
+      method: "PUT",
+      url: "/api/provider-settings",
+      payload: {
+        providers: [
+          {
+            connectionId,
+            baseUrl,
+            imageSearchConfig: { engine: "serper", priority: 12 },
+          },
+        ],
+      },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.body).not.toContain("synthetic-secret-fixture");
+    const changed = await app.inject({
+      method: "POST",
+      url: "/api/provider-settings/test-connection",
+      payload: { connectionId, imageSearchConfig: { engine: "serpapi" } },
+    });
+    expect(changed.statusCode).toBe(400);
+    expect(changed.json().message).toContain("重新输入 API Key");
+    const discovery = await app.inject({
+      url: `/api/provider-settings/models?connectionId=${connectionId}`,
+    });
+    expect(discovery.statusCode).toBe(404);
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

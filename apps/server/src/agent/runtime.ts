@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import type { WebImageProxyRegistry } from "../features/web-images/proxy-token-registry.js";
+import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
 import type { MediaTaskAdapterFactory } from "./media-task-adapter.js";
 
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
@@ -179,6 +181,9 @@ type RuntimeRunRecord = RunCreateRequest & {
 };
 
 type CreateAgentRuntimeOptions = {
+  webImageProxyRegistry?: WebImageProxyRegistry | undefined;
+  webImagePersistService?: WebImagePersistService | undefined;
+
   agentPersistenceService?: AgentPersistenceService;
   agentFactory?: ZoraAgentFactory;
   agentRunMetadataService?: AgentRunMetadataService;
@@ -500,6 +505,8 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
 
           agent = resolvedAgentFactory({
             backendResult,
+            webImageProxyRegistry: options.webImageProxyRegistry,
+            webImagePersistService: options.webImagePersistService,
             ...(run.canvasId ? { canvasId: run.canvasId } : {}),
             ...(persistence ? { checkpointer: persistence.checkpointer } : {}),
             env: options.env,

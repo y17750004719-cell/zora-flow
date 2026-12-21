@@ -8,6 +8,7 @@ export type ToolCapability =
   | "generation.image"
   | "generation.video"
   | "web.read"
+  | "search"
   | "system.execute";
 
 export type ToolPermission = {
@@ -73,6 +74,18 @@ export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
     riskLevel: "medium",
   },
   web_fetch: {
+    readonly: true,
+    requiresApproval: false,
+    capabilities: ["web.read"],
+    riskLevel: "medium",
+  },
+  image_search: {
+    readonly: true,
+    requiresApproval: false,
+    capabilities: ["web.read", "search"],
+    riskLevel: "medium",
+  },
+  link_preview: {
     readonly: true,
     requiresApproval: false,
     capabilities: ["web.read"],

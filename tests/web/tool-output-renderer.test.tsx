@@ -120,3 +120,57 @@ describe("DeepSeek web tool output rendering", () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 });
+
+it.each([
+  {
+    toolName: "image_search",
+    metadata: { query: "coast", provider: "brave", cached: true },
+    expected: "brave 缓存结果",
+  },
+  {
+    toolName: "link_preview",
+    metadata: {
+      url: "https://gallery.example/",
+      kind: "webpage",
+      title: "Original gallery",
+      degraded: true,
+    },
+    expected: "已降级",
+  },
+])(
+  "renders $toolName details without loading source images",
+  ({ toolName, metadata, expected }) => {
+    render(
+      <ToolOutputRenderer
+        toolName={toolName}
+        output={{
+          ...metadata,
+          summary: "Reference search",
+          images: [
+            {
+              id: "one",
+              title: "Coast",
+              imageUrl: "https://gallery.example/coast.png",
+              sourceUrl: "https://gallery.example/coast",
+              proxyToken: "token",
+            },
+            {
+              id: "two",
+              title: "Unsafe",
+              imageUrl: "https://gallery.example/unsafe.png",
+              sourceUrl: "javascript:void(0)",
+              proxyToken: "token2",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Coast" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    expect(screen.queryByRole("link", { name: "Unsafe" })).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  },
+);

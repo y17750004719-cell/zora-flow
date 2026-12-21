@@ -26,6 +26,8 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  image_search: { label: "搜索参考图", icon: "search" },
+  link_preview: { label: "链接预览", icon: "globe" },
   list_images: { label: "查找图片", icon: "search" },
   view_images: { label: "查看图片", icon: "eye" },
   inspect_canvas: { label: "分析画布", icon: "eye" },
@@ -68,6 +70,14 @@ export function getToolSummary(
   input?: Record<string, unknown>,
 ): string {
   switch (toolName) {
+    case "image_search":
+      return typeof input?.query === "string" && input.query.trim()
+        ? `搜索参考图：${input.query.trim()}`
+        : "搜索参考图";
+    case "link_preview":
+      return typeof input?.url === "string"
+        ? `链接预览：${input.url}`
+        : "链接预览";
     case "list_images":
       return typeof input?.query === "string" && input.query.trim()
         ? `查找图片：${input.query.replace(/\s+/g, " ").trim()}`
@@ -171,4 +181,17 @@ export function isHumanReadable(text: string): boolean {
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) return false;
   if (trimmed.startsWith('"') && trimmed.endsWith('"')) return false;
   return true;
+}
+
+export function safeHttpUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

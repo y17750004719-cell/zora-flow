@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FileValidationError,
   detectImageMimeType,
+  detectRasterImageMimeType,
   validateFileSize,
   validateFileType,
 } from "../../../apps/server/src/lib/file-validation.js";
@@ -160,4 +161,16 @@ describe("validateFileType", () => {
       "Could not detect file type",
     );
   });
+});
+
+it.each([
+  ["image/jpeg", Buffer.from([255, 216, 255, 0])],
+  ["image/png", Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])],
+  ["image/webp", Buffer.from("RIFF0000WEBP")],
+  ["image/gif", Buffer.from("GIF89a")],
+  ["image/avif", Buffer.from("0000ftypavif")],
+  [null, Buffer.from("<svg onload='x'/>")],
+  [null, Buffer.from("<!doctype html><title>HTML</title>")],
+])("detects only raster signatures: %s", async (type, bytes) => {
+  await expect(detectRasterImageMimeType(bytes)).resolves.toBe(type);
 });

@@ -24,6 +24,7 @@ const builtinProtocols = new Set([
   "openai-video",
   "gemini",
   "midjourney-proxy",
+  "image-search",
 ]);
 export function isKnownProviderProtocol(protocol: string) {
   return (
@@ -47,6 +48,7 @@ export function getProtocolDescriptor(protocol: string) {
 export function protocolRequiresModels(protocol: string) {
   return (
     protocol !== "midjourney-proxy" &&
+    protocol !== "image-search" &&
     getProtocolDescriptor(protocol)?.requiresModels !== false
   );
 }

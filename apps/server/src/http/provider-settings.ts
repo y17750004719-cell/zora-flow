@@ -6,6 +6,7 @@ import {
   type ProviderSettingsResponse,
   classifyConnectionModel,
   classifyModel,
+  imageSearchConnectionConfigSchema,
   midjourneyConnectionConfigSchema,
   providerProxyConfigSchema,
   redactProxyUrl,
@@ -71,6 +72,12 @@ const connectionSettingsSchema = z
       )
       .transform((value) => midjourneyConnectionConfigSchema.parse(value))
       .optional(),
+    imageSearchConfig: z
+      .custom<import("@zora/shared").ImageSearchConnectionConfig>(
+        (value) => imageSearchConnectionConfigSchema.safeParse(value).success,
+      )
+      .transform((value) => imageSearchConnectionConfigSchema.parse(value))
+      .optional(),
     proxy: z
       .custom<import("@zora/shared").ProviderProxyConfig>(
         (value) => providerProxyConfigSchema.strict().safeParse(value).success,
@@ -91,7 +98,7 @@ const connectionSettingsSchema = z
     newProvider: z.boolean().optional(),
     protocol: z.string().min(1).max(64).optional(),
     capabilities: z
-      .array(z.enum(["chat", "image", "video", "workflow"]))
+      .array(z.enum(["chat", "image", "video", "workflow", "search"]))
       .optional(),
     models: z.array(z.string().trim().min(1)).optional(),
     modelRules: modelRulesSettingSchema.optional(),
@@ -392,6 +399,7 @@ export async function registerProviderSettingsRoutes(
         protocol: true,
         proxy: true,
         midjourneyConfig: true,
+        imageSearchConfig: true,
       })
       .partial()
       .safeParse(request.body);
@@ -412,6 +420,8 @@ export async function registerProviderSettingsRoutes(
       draft.apiKey === undefined &&
       ((draft.baseUrl !== undefined && draft.baseUrl !== saved.baseUrl) ||
         (draft.protocol !== undefined && draft.protocol !== saved.protocol) ||
+        (draft.imageSearchConfig !== undefined &&
+          draft.imageSearchConfig.engine !== saved.imageSearchConfig?.engine) ||
         (draft.midjourneyConfig?.authMode !== undefined &&
           (draft.midjourneyConfig.authMode ?? "bearer") !==
             (saved.midjourneyConfig?.authMode ?? "bearer")))
@@ -465,6 +475,8 @@ export async function registerProviderSettingsRoutes(
             protocol,
             proxy,
             midjourneyConfig: draft.midjourneyConfig ?? saved?.midjourneyConfig,
+            imageSearchConfig:
+              draft.imageSearchConfig ?? saved?.imageSearchConfig,
           },
           saved?.baseUrl === baseUrl ? new URL(baseUrl).origin : undefined,
         ),
@@ -489,6 +501,7 @@ export async function registerProviderSettingsRoutes(
       .filter(
         (connection) =>
           connection.protocol !== "midjourney-proxy" &&
+          connection.protocol !== "image-search" &&
           options.store.isConnectionEnabled(connection) &&
           (connection.enabled || isBuiltinConnection(connection)) &&
           connection.apiKey &&

@@ -16,6 +16,7 @@ import {
   validateCustomProviderId,
   validateProxyUrl,
 } from "@zora/shared";
+import { imageSearchConnectionConfigSchema } from "@zora/shared";
 import { parse as parseDotenv } from "dotenv";
 import { z } from "zod";
 
@@ -55,6 +56,12 @@ const providerConnectionSchema = z.object({
     )
     .transform((value) => midjourneyConnectionConfigSchema.parse(value))
     .optional(),
+  imageSearchConfig: z
+    .custom<import("@zora/shared").ImageSearchConnectionConfig>(
+      (value) => imageSearchConnectionConfigSchema.safeParse(value).success,
+    )
+    .transform((value) => imageSearchConnectionConfigSchema.parse(value))
+    .optional(),
   displayName: z.string().max(120).optional(),
   modelRules: modelRulesSettingSchema.optional(),
   modelContexts: z.record(z.string(), modelContextSettingSchema).optional(),
@@ -69,7 +76,7 @@ const providerConnectionSchema = z.object({
   protocol: z.string().min(1).max(64),
   baseUrl: z.string().url().refine(isHttpUrl),
   capabilities: z
-    .array(z.enum(["chat", "image", "video", "workflow"]))
+    .array(z.enum(["chat", "image", "video", "workflow", "search"]))
     .describe("API capabilities, not the category of each configured model"),
   models: z.array(z.string().min(1)),
   enabled: z.boolean(),
@@ -80,6 +87,7 @@ const storedConnectionsSchema = z.array(providerConnectionSchema);
 
 export type ProviderSettingsPatch = {
   midjourneyConfig?: ProviderConnection["midjourneyConfig"];
+  imageSearchConfig?: ProviderConnection["imageSearchConfig"];
   proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   displayName?: string | undefined;
   modelRules?: ProviderConnection["modelRules"];
@@ -527,6 +535,26 @@ export function createRuntimeProviderConfigStore(
             throw new Error(
               "Invalid provider settings: Midjourney config requires midjourney-proxy.",
             );
+          const protocol = patch.protocol ?? current.protocol;
+          if (patch.imageSearchConfig && protocol !== "image-search")
+            throw new Error(
+              "Invalid provider settings: imageSearchConfig requires image-search.",
+            );
+          if (
+            (protocol === "image-search" ||
+              current.protocol === "image-search") &&
+            (protocol !== current.protocol ||
+              patch.baseUrl !== current.baseUrl ||
+              (patch.imageSearchConfig &&
+                patch.imageSearchConfig.engine !==
+                  current.imageSearchConfig?.engine)) &&
+            current.apiKey &&
+            !patch.apiKey?.trim() &&
+            !patch.clearApiKey
+          )
+            throw new Error(
+              "Invalid provider settings: enter a new API key when changing the image search engine.",
+            );
           const updated = {
             ...current,
             ...(patch.proxy
@@ -537,12 +565,25 @@ export function createRuntimeProviderConfigStore(
               : patch.midjourneyConfig
                 ? { midjourneyConfig: patch.midjourneyConfig }
                 : {}),
+            ...(protocol === "image-search"
+              ? {
+                  imageSearchConfig:
+                    patch.imageSearchConfig ?? current.imageSearchConfig,
+                }
+              : { imageSearchConfig: undefined }),
             baseUrl: patch.baseUrl,
             ...(patch.displayName !== undefined
               ? { displayName: patch.displayName.trim() }
               : {}),
             ...(patch.protocol ? { protocol: patch.protocol } : {}),
-            ...(patch.capabilities ? { capabilities: patch.capabilities } : {}),
+            ...(patch.capabilities ||
+            (protocol !== current.protocol &&
+              [protocol, current.protocol].includes("image-search"))
+              ? {
+                  capabilities:
+                    patch.capabilities ?? defaultCapabilities(protocol),
+                }
+              : {}),
             ...(patch.models ? { models: patch.models } : {}),
             ...(patch.modelRules
               ? { modelRules: modelRulesSchema.parse(patch.modelRules) }
@@ -778,6 +819,7 @@ function mergeProxyUrl(
 function defaultCapabilities(
   protocol: ProviderSettingsPatch["protocol"],
 ): ProviderConnection["capabilities"] {
+  if (protocol === "image-search") return ["search"];
   return protocol === "openai-image"
     ? ["image"]
     : protocol === "openai-video"
@@ -796,6 +838,9 @@ function newConnection(
     protocol: settings.protocol,
     ...(settings.midjourneyConfig
       ? { midjourneyConfig: settings.midjourneyConfig }
+      : {}),
+    ...(settings.imageSearchConfig
+      ? { imageSearchConfig: settings.imageSearchConfig }
       : {}),
     ...(settings.proxy
       ? { proxy: resolveProxyPatch(undefined, settings.proxy) }
@@ -818,6 +863,14 @@ function newConnection(
 }
 
 function validatePatch(patch: ProviderSettingsPatch) {
+  if (
+    patch.imageSearchConfig &&
+    patch.protocol &&
+    patch.protocol !== "image-search"
+  )
+    throw new Error(
+      "Invalid provider settings: imageSearchConfig requires image-search.",
+    );
   if (
     patch.midjourneyConfig &&
     patch.protocol &&
@@ -845,6 +898,7 @@ const providerPatchSchema = providerConnectionSchema
     connectionId: true,
     displayName: true,
     midjourneyConfig: true,
+    imageSearchConfig: true,
     proxy: true,
     providerId: true,
     capabilities: true,

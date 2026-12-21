@@ -1,6 +1,7 @@
+import { imageSearchOutputSchema, linkPreviewOutputSchema } from "@zora/shared";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { MarkdownRenderer } from "./markdown-renderer";
-import { formatParamName, getToolConfig } from "./utils";
+import { formatParamName, getToolConfig, safeHttpUrl } from "./utils";
 
 type BrandKitData = {
   kit_name?: string;
@@ -45,6 +46,54 @@ export function ToolOutputRenderer({
   output,
   toolName,
 }: { output: Record<string, unknown>; toolName: string }) {
+  if (toolName === "image_search" || toolName === "link_preview") {
+    const parsed = (
+      toolName === "image_search"
+        ? imageSearchOutputSchema
+        : linkPreviewOutputSchema
+    ).safeParse(output);
+    if (parsed.success) {
+      const data = parsed.data;
+      const links = data.images.map((image) => ({
+        id: image.id,
+        title: image.title,
+        url: image.sourceUrl,
+      }));
+      if ("url" in data)
+        links.unshift({
+          id: "original-page",
+          title: data.title,
+          url: data.finalUrl ?? data.url,
+        });
+      return (
+        <div className="space-y-2">
+          <p>{data.summary}</p>
+          <p>
+            {"provider" in data && data.provider}{" "}
+            {"cached" in data && data.cached ? "缓存结果" : ""}{" "}
+            {data.degraded ? "已降级" : ""}
+          </p>
+          <ul>
+            {links.map((link) => {
+              const href = link.url && safeHttpUrl(link.url);
+              return href ? (
+                <li key={link.id}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="break-words underline underline-offset-2"
+                  >
+                    {link.title || new URL(href).hostname}
+                  </a>
+                </li>
+              ) : null;
+            })}
+          </ul>
+        </div>
+      );
+    }
+  }
   if (toolName === "get_brand_kit" && isBrandKitOutput(output)) {
     return <BrandKitOutput data={output} />;
   }
@@ -248,19 +297,6 @@ function WebFetchOutput({ data }: { data: WebFetchData }) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function safeHttpUrl(value: string): string | undefined {
-  try {
-    const url = new URL(value);
-    return (url.protocol === "http:" || url.protocol === "https:") &&
-      !url.username &&
-      !url.password
-      ? url.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function isBrandKitOutput(

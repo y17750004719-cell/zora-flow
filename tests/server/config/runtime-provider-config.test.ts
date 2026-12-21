@@ -667,3 +667,46 @@ ${reservedEnvKey}=reserved
     expect(second).toEqual({ connection: first.connection, created: false });
   });
 });
+
+it("persists image-search settings without requiring models and stores keys in dotenv", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "zora-image-search-config-"));
+  try {
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    const { connection } = await store.createConnection({
+      providerId: "pictures",
+      protocol: "image-search",
+      baseUrl: "https://serpapi.test",
+      apiKey: "synthetic-search-fixture-key",
+      imageSearchConfig: {
+        engine: "serpapi",
+        priority: 10,
+        safeSearch: "strict",
+      },
+    });
+    expect(connection).toMatchObject({ capabilities: ["search"], models: [] });
+    expect(await store.reload()).toContainEqual(connection);
+    expect(store.getActiveConnections()).toContainEqual(connection);
+    expect(await readFile(join(directory, ".env"), "utf8")).toMatch(
+      /ZORA_PROVIDER_PICTURES_.*="synthetic-search-fixture-key"/,
+    );
+    expect(
+      await readFile(join(directory, "provider_connections.json"), "utf8"),
+    ).not.toContain("synthetic-search-fixture-key");
+    await expect(
+      store.update([
+        {
+          connectionId: connection.connectionId,
+          baseUrl: connection.baseUrl,
+          imageSearchConfig: {
+            engine: "serper",
+            priority: 1,
+            safeSearch: "off",
+          },
+        },
+      ]),
+    ).rejects.toThrow("API key");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

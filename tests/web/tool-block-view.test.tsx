@@ -560,3 +560,60 @@ it.each(["view_images", "generate_video"])(
     ).toBeInTheDocument();
   },
 );
+
+it.each([
+  {
+    toolName: "image_search",
+    input: { query: "coast" },
+    output: { query: "coast" },
+    summary: "搜索参考图：coast",
+  },
+  {
+    toolName: "link_preview",
+    input: { url: "https://gallery.example/" },
+    output: {
+      url: "https://gallery.example/",
+      kind: "webpage",
+      title: "Gallery",
+    },
+    summary: "链接预览：https://gallery.example/",
+  },
+])(
+  "shows a compact $toolName skeleton and replaces it with the reference strip",
+  ({ toolName, input, output, summary }) => {
+    const block = { ...command, toolName, input };
+    const { rerender } = render(
+      <ToolBlockView block={{ ...block, status: "running" }} />,
+    );
+    expect(screen.getByLabelText("正在加载参考图")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `${summary}，运行中` }),
+    ).toBeVisible();
+    rerender(
+      <ToolBlockView
+        block={{
+          ...block,
+          output: {
+            ...output,
+            summary: "Reference found",
+            images: [
+              {
+                id: "image",
+                title: "Coast",
+                imageUrl: "https://gallery.example/coast.png",
+                proxyToken: "signed",
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(screen.queryByLabelText("正在加载参考图")).toBeNull();
+    expect(screen.getByAltText("Coast")).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        "/api/web-images/proxy?token=signed&variant=thumb",
+      ),
+    );
+  },
+);

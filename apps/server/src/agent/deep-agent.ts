@@ -31,12 +31,15 @@ import {
   resolveChatConnection,
 } from "../config/env.js";
 import type { LocalClient } from "../database/user.js";
+import { WebImageProxyRegistry } from "../features/web-images/proxy-token-registry.js";
+import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
 import {
   resolveConnectionFetch,
   runWithOutboundProxy,
 } from "../net/outbound-proxy.js";
 import { createDeepSeekChatModel } from "../providers/deepseek/deepseek-adapter.js";
 import { isDeepSeekConnection } from "../providers/deepseek/deepseek-config.js";
+import { isImageSearchConnection } from "../providers/image-search/router.js";
 import { structuredLogger } from "../utils/structured-logger.js";
 import {
   type AgentBackendResult,
@@ -68,6 +71,9 @@ export type ZoraAgent = Pick<
 > & { dispose?: () => void };
 
 export type ZoraAgentFactory = (options: {
+  webImageProxyRegistry?: WebImageProxyRegistry | undefined;
+  webImagePersistService?: WebImagePersistService | undefined;
+
   backendResult?: AgentBackendResult;
   canvasId?: string;
   checkpointer?: BaseCheckpointSaver;
@@ -85,6 +91,9 @@ export type ZoraAgentFactory = (options: {
 }) => ZoraAgent;
 
 export function createZoraDeepAgent(options: {
+  webImageProxyRegistry?: WebImageProxyRegistry | undefined;
+  webImagePersistService?: WebImagePersistService | undefined;
+
   backendResult?: AgentBackendResult;
   canvasId?: string;
   checkpointer?: BaseCheckpointSaver;
@@ -152,13 +161,23 @@ export function createZoraDeepAgent(options: {
     systemPrompt += `\n\n## 当前工作区技能\n\n${skillsList}`;
   }
 
+  if (!options.env.providerConnections.some(isImageSearchConnection)) {
+    systemPrompt +=
+      "\n\n当前未启用图片搜索连接。需要关键词搜图时，请引导用户前往「设置 → 供应商连接」配置。";
+  }
+
+  const webImageProxyRegistry =
+    options.webImageProxyRegistry ?? new WebImageProxyRegistry();
   const imageVision = createImageVision({
+    webImageProxyRegistry,
+    webImagePersistService: options.webImagePersistService,
     createUserClient,
     ...(options.env.authMode === "local"
       ? { localStorageRoot: options.env.localStorageRoot }
       : {}),
   });
   const tools = createMainAgentTools(backend, {
+    webImageProxyRegistry,
     imageVision,
     createUserClient,
     ...(options.env.authMode === "local"

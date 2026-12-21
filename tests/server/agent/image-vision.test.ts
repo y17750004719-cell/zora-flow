@@ -465,6 +465,9 @@ describe("scoped historical image access", () => {
     expect(
       await f.vision.resolveReference("asset:canvas-image", f.config),
     ).toBe(f.dataUri);
+    expect(await f.view(["web:missing", "asset:upload-1"])).toMatchObject({
+      images: [{ status: "error" }, { status: "viewed" }],
+    });
     expect(JSON.stringify(result)).not.toContain("base64");
     f.tables.asset_objects = [];
     expect((await f.view(["asset:upload-1"])).error).toBeDefined();

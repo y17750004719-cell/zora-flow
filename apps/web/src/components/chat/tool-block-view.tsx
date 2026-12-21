@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleHelp,
   Eye,
+  Globe,
   Image as ImageIcon,
   LoaderCircle,
   Palette,
@@ -16,6 +17,8 @@ import React, { useId, useState } from "react";
 import {
   type ImageArtifact,
   type ToolBlock,
+  imageSearchOutputSchema,
+  linkPreviewOutputSchema,
   mediaGenerationDetailsSchema,
   publicMediaModel,
   redactMediaDetailText,
@@ -37,6 +40,7 @@ import {
   getToolSummary,
   isToolFailure,
 } from "./utils";
+import { WebImageReferenceStrip } from "./web-image-reference-strip";
 
 function ToolIcon({
   type,
@@ -44,6 +48,7 @@ function ToolIcon({
 }: { type: string; className?: string }) {
   const icons: Record<string, React.ComponentType<{ className?: string }>> = {
     eye: Eye,
+    globe: Globe,
     image: ImageIcon,
     video: Video,
     palette: Palette,
@@ -87,6 +92,15 @@ export const ToolBlockView = React.memo(function ToolBlockView({
   const hasDetails = Boolean(
     hasInput || hasOutput || block.outputSummary || block.artifacts?.length,
   );
+  const isWebImageTool =
+    block.toolName === "image_search" || block.toolName === "link_preview";
+  const webOutput =
+    showPreview && isWebImageTool && completed
+      ? (block.toolName === "image_search"
+          ? imageSearchOutputSchema
+          : linkPreviewOutputSchema
+        ).safeParse(output)
+      : undefined;
   const isImageTool = block.toolName === "generate_image";
   const isVideoTool = block.toolName === "generate_video";
   const isMediaTool = isImageTool || isVideoTool;
@@ -133,6 +147,15 @@ export const ToolBlockView = React.memo(function ToolBlockView({
     : block.outputSummary;
   return (
     <div className="min-w-0 max-w-full space-y-1">
+      {showPreview && isWebImageTool && (!completed || webOutput?.success) && (
+        <WebImageReferenceStrip
+          key={block.toolCallId}
+          toolCallId={block.toolCallId}
+          running={!completed}
+          {...(webOutput?.success ? { output: webOutput.data } : {})}
+          {...(accessToken ? { accessToken } : {})}
+        />
+      )}
       {showPreview && isMediaTool && !completed && (
         <MediaShimmer
           isVideoTool={isVideoTool}

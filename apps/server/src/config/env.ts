@@ -104,11 +104,19 @@ export type AgentBackendMode = "filesystem" | "state";
 export type AuthMode = "local";
 
 export type ProviderProtocol = string;
-export type ProviderCapability = "chat" | "image" | "video" | "workflow";
+export type ProviderCapability =
+  | "chat"
+  | "image"
+  | "video"
+  | "workflow"
+  | "search";
 
 export type ProviderConnection = {
   midjourneyConfig?:
     | import("@zora/shared").MidjourneyConnectionConfig
+    | undefined;
+  imageSearchConfig?:
+    | import("@zora/shared").ImageSearchConnectionConfig
     | undefined;
   proxy?: import("@zora/shared").ProviderProxyConfig | undefined;
   displayName?: string | undefined;

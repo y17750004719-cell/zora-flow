@@ -66,6 +66,8 @@ describe("agent tool permissions", () => {
     "project_search",
     "web_search",
     "web_fetch",
+    "image_search",
+    "link_preview",
     "inspect_canvas",
     "list_images",
     "view_images",

@@ -481,7 +481,7 @@ export function createImageGenerateTool(deps?: {
             ...input,
             inputImages: await Promise.all(
               input.inputImages.map((ref) =>
-                /^(asset|message|canvas|generated):/.test(ref)
+                /^(asset|message|canvas|generated|web):/.test(ref)
                   ? imageVision.resolveReference(ref, config)
                   : ref,
               ),

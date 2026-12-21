@@ -24,6 +24,7 @@ type ProxyConnection = {
   providerId: string;
   protocol: string;
   baseUrl: string;
+  imageSearchConfig?: ProviderSettingsConnection["imageSearchConfig"];
   midjourneyConfig?: ProviderSettingsConnection["midjourneyConfig"];
   proxy?: ProxyValue | undefined;
   apiKey?: string | undefined;
@@ -108,6 +109,10 @@ export function ProviderProxyFields({
                 newProvider: isNewConnection,
                 protocol: connection.protocol,
                 baseUrl: connection.baseUrl,
+                ...(connection.protocol === "image-search" &&
+                connection.imageSearchConfig
+                  ? { imageSearchConfig: connection.imageSearchConfig }
+                  : {}),
                 ...(connection.midjourneyConfig
                   ? { midjourneyConfig: connection.midjourneyConfig }
                   : {}),

@@ -1,4 +1,5 @@
 "use client";
+import { IMAGE_SEARCH_ENGINE_LABELS } from "./providers/image-search-settings";
 
 import { parseModelListText } from "@/components/providers/parse-model-list";
 
@@ -218,6 +219,7 @@ export function ProviderSection({
       newProvider: false,
       protocol: connection.protocol,
       midjourneyConfig: connection.midjourneyConfig,
+      imageSearchConfig: connection.imageSearchConfig,
       proxy: connection.proxy,
       baseUrl: connection.baseUrl,
       apiKey: "",
@@ -242,7 +244,10 @@ export function ProviderSection({
     setSaving(true);
     setError(null);
     setSaved(false);
-    const models = parseModelListText(formData.models);
+    const models =
+      formData.protocol === "image-search"
+        ? []
+        : parseModelListText(formData.models);
     const patch = {
       connectionId: formData.connectionId,
       baseUrl: formData.baseUrl.trim(),
@@ -256,7 +261,19 @@ export function ProviderSection({
             },
           }
         : {}),
-      capabilities: formData.capabilities,
+      ...(formData.protocol === "image-search"
+        ? {
+            imageSearchConfig: formData.imageSearchConfig ?? {
+              engine: "serper" as const,
+              priority: 100,
+              safeSearch: "moderate" as const,
+            },
+          }
+        : {}),
+      capabilities:
+        formData.protocol === "image-search"
+          ? ["search" as const]
+          : formData.capabilities,
       models,
       modelRules: formData.modelRules ?? {},
       ...(formData.modelContexts
@@ -629,11 +646,25 @@ function ConnectionRow({
     >
       <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {connection.protocol === "image-search" && (
+            <ProviderLogo
+              provider={connection.imageSearchConfig?.engine}
+              protocol={connection.protocol}
+              inferFromProtocol
+            />
+          )}
           <h3
             aria-label={connectionId}
             className="min-w-0 truncate text-sm font-semibold"
           >
             {protocolDisplayTitle(connection.protocol)}
+            {connection.protocol === "image-search"
+              ? ` · ${
+                  IMAGE_SEARCH_ENGINE_LABELS[
+                    connection.imageSearchConfig?.engine ?? "serper"
+                  ]
+                }`
+              : ""}
           </h3>
           <SettingsBadge variant="mono">{connection.protocol}</SettingsBadge>
           <Button
@@ -689,7 +720,7 @@ function ConnectionRow({
       </div>
       <dl className="mt-3 space-y-2 text-xs">
         <div className="flex min-w-0 items-baseline gap-3">
-          <dt className="w-14 shrink-0 whitespace-nowrap text-muted-foreground">
+          <dt className="w-16 shrink-0 whitespace-nowrap text-muted-foreground">
             Base URL
           </dt>
           <dd className="min-w-0 truncate font-mono" title={connection.baseUrl}>
@@ -697,9 +728,28 @@ function ConnectionRow({
           </dd>
         </div>
         <div className="flex min-w-0 gap-3">
-          <dt className="w-14 shrink-0 py-0.5 text-muted-foreground">模型</dt>
+          <dt className="w-16 shrink-0 whitespace-nowrap py-0.5 text-muted-foreground">
+            {connection.protocol === "image-search" ? "引擎与策略" : "模型"}
+          </dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {models.length ? (
+            {connection.protocol === "image-search" ? (
+              <>
+                <SettingsBadge>
+                  {
+                    IMAGE_SEARCH_ENGINE_LABELS[
+                      connection.imageSearchConfig?.engine ?? "serper"
+                    ]
+                  }
+                </SettingsBadge>
+                <SettingsBadge>
+                  优先级 {connection.imageSearchConfig?.priority ?? 100}
+                </SettingsBadge>
+                <SettingsBadge>
+                  SafeSearch ·{" "}
+                  {connection.imageSearchConfig?.safeSearch ?? "moderate"}
+                </SettingsBadge>
+              </>
+            ) : models.length ? (
               models.slice(0, expanded ? undefined : 5).map((model) => (
                 <span
                   key={model}
@@ -810,6 +860,7 @@ function EmptyPanel({ onAdd }: { onAdd: () => void }) {
 }
 
 function protocolDisplayTitle(protocol: Protocol | undefined) {
+  if (protocol === "image-search") return "图片搜索";
   if (protocol === "midjourney-proxy") return "Midjourney 代理";
   if (protocol === "openai-image") return "OpenAI 图像接口";
   if (protocol === "openai-video") return "OpenAI 视频接口";

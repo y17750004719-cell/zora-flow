@@ -112,7 +112,9 @@ export function AssistantActivity({
       {steps.flatMap((step) =>
         step.type === "tool" &&
         (step.toolName === "generate_image" ||
-          step.toolName === "generate_video")
+          step.toolName === "generate_video" ||
+          step.toolName === "image_search" ||
+          step.toolName === "link_preview")
           ? [
               <ToolBlockView
                 key={step.toolCallId}

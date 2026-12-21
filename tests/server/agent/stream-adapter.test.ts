@@ -490,3 +490,50 @@ describe("adaptDeepAgentStream", () => {
     ).toEqual([expect.objectContaining({ type: "image", assetId: "asset-2" })]);
   });
 });
+
+it.each(["image_search", "link_preview"])(
+  "retains structured %s results up to 48 KiB",
+  async (name) => {
+    const images = Array.from({ length: 12 }, (_, id) => ({
+      id: String(id),
+      imageUrl: `https://reference.test/${"q".repeat(1000)}`,
+      proxyToken: "fixture",
+    }));
+    const output = { url: "https://source.test/page", images };
+    expect(Buffer.byteLength(JSON.stringify(output))).toBeGreaterThan(10240);
+    const events = await collect(
+      adaptDeepAgentStream({
+        ...options,
+        stream: (async function* () {
+          yield {
+            event: "on_tool_end",
+            name,
+            run_id: "reference-tool",
+            data: { output },
+          };
+          yield {
+            event: "on_tool_end",
+            name,
+            run_id: "oversized-tool",
+            data: { output: { ...output, huge: "x".repeat(48 * 1024) } },
+          };
+        })(),
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "tool.completed",
+        toolCallId: "reference-tool",
+        output,
+        artifacts: undefined,
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "tool.completed",
+        toolCallId: "oversized-tool",
+        output: undefined,
+      }),
+    );
+  },
+);

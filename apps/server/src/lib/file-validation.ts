@@ -8,6 +8,25 @@ export const ALLOWED_IMAGE_TYPES = [
   "image/svg+xml",
   "image/avif",
 ] as const;
+export const RASTER_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+] as const;
+export async function detectRasterImageMimeType(
+  buffer: Buffer,
+): Promise<string | null> {
+  const detected = await detectImageMimeType(buffer, RASTER_IMAGE_MIME_TYPES);
+  return detected &&
+    detected !== "image/svg+xml" &&
+    RASTER_IMAGE_MIME_TYPES.includes(
+      detected as (typeof RASTER_IMAGE_MIME_TYPES)[number],
+    )
+    ? detected
+    : null;
+}
 
 export const ALLOWED_VIDEO_TYPES = [
   "video/mp4",

@@ -1,5 +1,12 @@
 import { getServerBaseUrl } from "./env";
 
+export function webImageProxyUrl(
+  proxyToken: string,
+  variant: "thumb" | "full" = "thumb",
+) {
+  return `${getServerBaseUrl()}/api/web-images/proxy?token=${encodeURIComponent(proxyToken)}&variant=${variant}`;
+}
+
 export function localMediaUrl(url: string, assetId?: string): string {
   if (assetId)
     return `${getServerBaseUrl()}/api/uploads/${encodeURIComponent(assetId)}/file`;

@@ -8,6 +8,10 @@ import {
   AIMessage as AIMessageClass,
   ToolMessage as ToolMessageClass,
 } from "@langchain/core/messages";
+import {
+  VISUAL_REFERENCE_TOOLS,
+  VISUAL_TOOL_OUTPUT_SIZE_LIMIT,
+} from "../features/web-images/web-reference-images.js";
 
 import {
   imageArtifactSchema,
@@ -344,13 +348,16 @@ export async function* adaptDeepAgentStream(
         // suppress its artifacts because the parent will re-emit them.
         const isNestedInSubAgent =
           INNER_SUB_AGENT_TOOLS.has(toolName) && activeSubAgentRuns.size > 0;
-        const extractedArtifacts = isNestedInSubAgent
-          ? undefined
-          : extractArtifacts(output);
+        const visualReference = VISUAL_REFERENCE_TOOLS.has(toolName);
+        const extractedArtifacts =
+          isNestedInSubAgent || visualReference
+            ? undefined
+            : extractArtifacts(output);
         const extractedOutput = extractOutput(
           output,
           (extractedArtifacts?.length ?? 0) > 0,
           MEDIA_TOOLS.has(toolName),
+          visualReference ? VISUAL_TOOL_OUTPUT_SIZE_LIMIT : OUTPUT_SIZE_LIMIT,
         );
         const outputSummary = summarizeOutput(output);
         yield {
@@ -517,6 +524,7 @@ function extractOutput(
   output: unknown,
   hasArtifacts: boolean,
   mediaTool: boolean,
+  sizeLimit: number,
 ): Record<string, unknown> | undefined {
   const unwrapped = parseToolOutputRecord(output);
   if (!unwrapped) return undefined;
@@ -546,7 +554,12 @@ function extractOutput(
 
   // Size limit check
   const serialized = JSON.stringify(result);
-  if (serialized.length > OUTPUT_SIZE_LIMIT) return undefined;
+  if (
+    (sizeLimit === OUTPUT_SIZE_LIMIT
+      ? serialized.length
+      : Buffer.byteLength(serialized)) > sizeLimit
+  )
+    return undefined;
 
   return result;
 }

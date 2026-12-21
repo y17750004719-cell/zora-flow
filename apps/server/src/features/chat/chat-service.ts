@@ -20,6 +20,11 @@ import { aggregateSessionStats } from "../agent-runs/session-stats.js";
 import type { UpdateAgentRunInput } from "../agent-runs/types.js";
 import { DeletionError, createTrashService } from "../cleanup/trash-service.js";
 import { reconcileImageJobBlocks } from "../jobs/image-job-results.js";
+import type { WebImageProxyRegistry } from "../web-images/proxy-token-registry.js";
+import {
+  isAgentReply,
+  rehydrateWebImageTokens,
+} from "../web-images/web-reference-images.js";
 import type { ThreadService } from "./thread-service.js";
 
 export class ChatServiceError extends Error {
@@ -96,6 +101,7 @@ export function createChatService(options: {
   createUserClient: (accessToken: string) => LocalClient;
   getSessionStats?: (sessionId: string) => Promise<SessionStats>;
   threadService: Pick<ThreadService, "createThreadId">;
+  webImageProxyRegistry?: WebImageProxyRegistry;
 }): ChatService {
   return {
     async getSessionStats(user, sessionId) {
@@ -224,7 +230,30 @@ export function createChatService(options: {
         );
       }
 
-      return hydrateMessages(client, sessionId, data ?? []);
+      if (options.webImageProxyRegistry) {
+        const session = await client
+          .from("chat_sessions")
+          .select("id, created_by")
+          .eq("id", sessionId)
+          .maybeSingle();
+        if (
+          session.error ||
+          !session.data ||
+          (session.data.created_by && session.data.created_by !== user.id)
+        )
+          throw new ChatServiceError(
+            "session_not_found",
+            "Session not found.",
+            404,
+          );
+      }
+      return hydrateMessages(
+        client,
+        sessionId,
+        data ?? [],
+        false,
+        options.webImageProxyRegistry,
+      );
     },
 
     async listMessagePage(user, sessionId, page) {
@@ -271,6 +300,7 @@ export function createChatService(options: {
           sessionId,
           page.after ? rows : rows.reverse(),
           true,
+          options.webImageProxyRegistry,
         ),
         nextCursor: last ? JSON.stringify([last.created_at, last.id]) : null,
       };
@@ -403,6 +433,7 @@ async function hydrateMessages(
   sessionId: string,
   rows: MessageRow[],
   paged = false,
+  webImageProxyRegistry?: WebImageProxyRegistry,
 ): Promise<ChatMessage[]> {
   const jobIds = paged
     ? [
@@ -442,13 +473,19 @@ async function hydrateMessages(
   );
 
   return rows.map((row) => {
-    const contentBlocks = row.content_blocks as ContentBlock[] | null;
+    const contentBlocks = reconcileImageJobBlocks(
+      row.content_blocks as ContentBlock[] | null,
+      imageJobs,
+    );
     const activity = activityMetaSchema.safeParse(row.activity_meta);
     return {
       id: row.id,
       role: row.role as "user" | "assistant",
       content: row.content,
-      contentBlocks: reconcileImageJobBlocks(contentBlocks, imageJobs),
+      contentBlocks:
+        webImageProxyRegistry && isAgentReply(row.id, row.role)
+          ? rehydrateWebImageTokens(contentBlocks, webImageProxyRegistry)
+          : contentBlocks,
       createdAt: row.created_at,
       ...(activity.success ? { activityMeta: activity.data } : {}),
     };

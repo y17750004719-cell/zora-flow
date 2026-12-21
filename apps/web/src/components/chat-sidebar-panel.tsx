@@ -1,4 +1,8 @@
 "use client";
+import {
+  type AddWebImageToCanvas,
+  ChatCanvasActionsProvider,
+} from "@/components/chat/chat-canvas-actions-context";
 
 import type {
   ChatSessionSummary,
@@ -54,6 +58,7 @@ type ChatSidebarPanelProps = Pick<
   queueRecovery: QueueRecovery;
   onQueued: () => void;
   accessToken: string;
+  onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   sessionStats?: SessionStats | undefined;
   sessions: ChatSessionSummary[];
   activeSessionId: string | null;
@@ -97,6 +102,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     queueRecovery,
     onQueued,
     accessToken,
+    onAddWebImageToCanvas,
     sessionStats,
     sessions,
     activeSessionId,
@@ -184,6 +190,25 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
   const { toast } = useToast();
   const { model } = useAgentModel();
   const contextStatus = useContextStatus(messages, model);
+  const chatCanvasActions = React.useMemo(() => {
+    const toolMessageIds = new Map<string, string>();
+    for (const message of messages) {
+      if (message.role !== "assistant") continue;
+      for (const block of message.contentBlocks) {
+        if (
+          block.type === "tool" &&
+          (block.toolName === "image_search" ||
+            block.toolName === "link_preview")
+        )
+          toolMessageIds.set(block.toolCallId, message.id);
+      }
+    }
+    return {
+      sessionId: activeSessionId,
+      onAddWebImageToCanvas,
+      toolMessageIds,
+    };
+  }, [activeSessionId, messages, onAddWebImageToCanvas]);
   const previousSession = React.useRef(activeSessionId);
   React.useEffect(() => {
     if (previousSession.current === activeSessionId) return;
@@ -368,11 +393,16 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
                 <ChatSkills onSend={(text) => void onSend(text)} />
               </div>
             ) : (
-              <MessageThread
-                messages={messages}
-                accessToken={accessToken}
-                streaming={streaming}
-              />
+              <ChatCanvasActionsProvider
+                key={activeSessionId}
+                value={chatCanvasActions}
+              >
+                <MessageThread
+                  messages={messages}
+                  accessToken={accessToken}
+                  streaming={streaming}
+                />
+              </ChatCanvasActionsProvider>
             )}
           </div>
         </div>

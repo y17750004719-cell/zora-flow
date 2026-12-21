@@ -1,6 +1,7 @@
 import { sanitizeErrorMessage } from "@/lib/error-message";
 import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
 import { uploadFile } from "@/lib/server-api";
+import { useReactFlow } from "@xyflow/react";
 import { isWorkflowTextEdge } from "@zora/shared";
 import { useCallback } from "react";
 import type {
@@ -22,6 +23,28 @@ function normalizeImageMimeType(value: string | null | undefined) {
   return mime && /^image\/[a-z0-9.+-]+$/.test(mime) ? mime : undefined;
 }
 
+// Moving downward preserves the preferred horizontal placement in the visible canvas.
+function moveBelowOverlappingNodes(
+  position: WorkflowNode["position"],
+  size: { width: number; height: number },
+  nodes: WorkflowNode[],
+  gap = 0,
+) {
+  for (const node of [...nodes].sort((a, b) => a.position.y - b.position.y)) {
+    const fallback = getImageDisplayDimensions(node.data.aspectRatio ?? "1:1");
+    const width = node.measured?.width ?? node.width ?? fallback.width;
+    const height = node.measured?.height ?? node.height ?? fallback.height;
+    if (
+      node.position.x < position.x + size.width + gap &&
+      node.position.x + width + gap > position.x &&
+      node.position.y < position.y + size.height + gap &&
+      node.position.y + height + gap > position.y
+    ) {
+      position.y = node.position.y + height + 32;
+    }
+  }
+}
+
 export function useWorkflowUpload(
   {
     accessToken,
@@ -34,7 +57,9 @@ export function useWorkflowUpload(
   >,
   graph: WorkflowGraph,
   commit: () => void,
+  rightInset = 0,
 ) {
+  const { screenToFlowPosition } = useReactFlow();
   const { nodesRef, edgesRef, updateNodeData, setNodes, setEdges } = graph;
   const uploadImage = useCallback<WorkflowCanvasContextValue["uploadImage"]>(
     async (nodeId, file, slot) => {
@@ -220,23 +245,7 @@ export function useWorkflowUpload(
         y: source.position.y,
       };
       const size = getImageDisplayDimensions(data.aspectRatio ?? "1:1");
-      for (const node of [...nodesRef.current].sort(
-        (a, b) => a.position.y - b.position.y,
-      )) {
-        const fallback = getImageDisplayDimensions(
-          node.data.aspectRatio ?? "1:1",
-        );
-        const width = node.measured?.width ?? node.width ?? fallback.width;
-        const height = node.measured?.height ?? node.height ?? fallback.height;
-        if (
-          node.position.x < position.x + size.width &&
-          node.position.x + width > position.x &&
-          node.position.y < position.y + size.height &&
-          node.position.y + height > position.y
-        ) {
-          position.y = node.position.y + height + 32;
-        }
-      }
+      moveBelowOverlappingNodes(position, size, nodesRef.current);
       const id = crypto.randomUUID();
       const next = [
         ...nodesRef.current,
@@ -249,5 +258,51 @@ export function useWorkflowUpload(
     [nodesRef, setNodes],
   );
 
-  return { uploadImage, uploadAsset, appendImage };
+  const insertPersistedImageNode = useCallback(
+    (image: {
+      assetId: string;
+      mimeType: string;
+      width: number;
+      height: number;
+      label: string;
+      fileName: string;
+    }) => {
+      if (nodesRef.current.length >= 500)
+        throw new Error("画布最多容纳 500 个节点。");
+      const aspectRatio = `${String(image.width)}:${image.height}`;
+      const size = getImageDisplayDimensions(aspectRatio);
+      const position = screenToFlowPosition({
+        x: Math.max(24, (window.innerWidth - rightInset - size.width) / 2),
+        y: 160,
+      });
+      moveBelowOverlappingNodes(position, size, nodesRef.current, 32);
+      const node: WorkflowNode = {
+        id: crypto.randomUUID(),
+        type: "image-input",
+        position,
+        selected: true,
+        ...size,
+        data: {
+          assetId: image.assetId,
+          mimeType: image.mimeType,
+          label: image.label,
+          fileName: image.fileName,
+          aspectRatio,
+          status: "idle",
+        },
+      };
+      commit();
+      const next = [
+        ...nodesRef.current.map((item) => ({ ...item, selected: false })),
+        node,
+      ];
+      nodesRef.current = next;
+      setNodes(next);
+      commit();
+      return node;
+    },
+    [nodesRef, setNodes, commit, screenToFlowPosition, rightInset],
+  );
+
+  return { uploadImage, uploadAsset, appendImage, insertPersistedImageNode };
 }

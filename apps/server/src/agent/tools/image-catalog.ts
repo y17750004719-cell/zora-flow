@@ -17,6 +17,7 @@ export type CatalogImage = {
   width?: number;
   height?: number;
   assetId?: string;
+  webRef?: string;
   url?: string;
   providerOutput?: true;
 };
@@ -50,11 +51,15 @@ export async function loadImageScope(
   }
   const { data: session, error: sessionError } = await client
     .from("chat_sessions")
-    .select("id, canvas_id")
+    .select("id, canvas_id, created_by")
     .eq("id", config.session_id)
     .eq("canvas_id", config.canvas_id)
     .maybeSingle();
-  if (sessionError || !session)
+  if (
+    sessionError ||
+    !session ||
+    (session.created_by && session.created_by !== config.user_id)
+  )
     throw new Error("Image session is unavailable.");
   const { data: canvas, error: canvasError } = await client
     .from("canvases")
@@ -67,7 +72,12 @@ export async function loadImageScope(
     .select("workspace_id")
     .eq("id", canvas.project_id)
     .maybeSingle();
-  if (projectError || !project)
+  if (
+    projectError ||
+    !project ||
+    (config.project_id && config.project_id !== canvas.project_id) ||
+    (config.workspace_id && config.workspace_id !== project.workspace_id)
+  )
     throw new Error("Image workspace is unavailable.");
   const { data: workspace, error: workspaceError } = await client
     .from("workspaces")
@@ -120,6 +130,7 @@ export async function collectImages(
         value: Record<string, unknown>,
         source: CatalogImage["source"],
         name?: string,
+        webRef?: string,
       ) => {
         const url = text(value.url) ?? text(value.imageUrl);
         const assetId = text(value.assetId);
@@ -142,6 +153,7 @@ export async function collectImages(
           ...dimensions(value),
           ...(url ? { url } : {}),
           ...(assetId ? { assetId } : {}),
+          ...(webRef ? { webRef } : {}),
         });
         ordinal++;
       };
@@ -151,6 +163,32 @@ export async function collectImages(
       );
       for (const raw of resolved ?? []) {
         const block = record(raw);
+        if (
+          row.role === "assistant" &&
+          row.id.startsWith("reply-") &&
+          block.type === "tool" &&
+          block.toolName === "view_images" &&
+          block.status === "completed"
+        ) {
+          const output = record(block.output);
+          if (Array.isArray(output.images))
+            for (const item of output.images) {
+              const image = record(item);
+              const assetRef = text(image.assetRef);
+              const webRef = text(image.imageRef);
+              if (
+                image.status === "viewed" &&
+                webRef?.startsWith("web:") &&
+                assetRef?.startsWith("asset:")
+              )
+                add(
+                  { ...image, assetId: assetRef.slice(6) },
+                  "upload",
+                  undefined,
+                  webRef,
+                );
+            }
+        }
         if (block.type === "image")
           add(block, block.source === "canvas-ref" ? "canvas" : "upload");
         const artifacts = Array.isArray(block.artifacts) ? block.artifacts : [];

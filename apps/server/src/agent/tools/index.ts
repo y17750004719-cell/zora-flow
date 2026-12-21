@@ -4,16 +4,23 @@ import type { AgentMediaPreferences } from "../agent-config.js";
 
 import type { ProviderConnection } from "../../config/env.js";
 import type { LocalClient } from "../../database/user.js";
+import { WebImageProxyRegistry } from "../../features/web-images/proxy-token-registry.js";
 import { isDeepSeekConnection } from "../../providers/deepseek/deepseek-config.js";
 import { createWebFetchTool } from "../../providers/deepseek/deepseek-web-fetch.js";
 import { createWebSearchTool } from "../../providers/deepseek/deepseek-web-search.js";
+import {
+  ImageSearchRouter,
+  isImageSearchConnection,
+} from "../../providers/image-search/router.js";
 import type { ImageVision } from "../image-vision.js";
 import {
   type PersistImageFn,
   type SubmitImageJobFn,
   createImageGenerateTool,
 } from "./image-generate.js";
+import { createImageSearchTool } from "./image-search.js";
 import { createInspectCanvasTool } from "./inspect-canvas.js";
+import { createLinkPreviewTool } from "./link-preview.js";
 import { createProjectSearchTool } from "./project-search.js";
 import {
   type SubmitVideoJobFn,
@@ -50,6 +57,8 @@ export { createVideoGenerateTool } from "./video-generate.js";
 //   default      → read-only backend wrapper     — read access only
 // ---------------------------------------------------------------------------
 
+const imageSearchRouter = new ImageSearchRouter();
+
 export function createMainAgentTools(
   backend: BackendProtocol | BackendFactory,
   deps: {
@@ -61,12 +70,15 @@ export function createMainAgentTools(
     submitImageJob?: SubmitImageJobFn;
     submitVideoJob?: SubmitVideoJobFn;
     providerConnections?: ProviderConnection[];
+    webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   },
 ) {
+  const registry = deps.webImageProxyRegistry ?? new WebImageProxyRegistry();
   const tools: StructuredTool[] = [
     createProjectSearchTool(backend),
     createInspectCanvasTool({ createUserClient: deps.createUserClient }),
     ...deps.imageVision.tools,
+    createLinkPreviewTool({ registry, imageVision: deps.imageVision }),
     createImageGenerateTool({
       imageVision: deps.imageVision,
       preference: deps.mediaPreferences?.imageGenerationPreference,
@@ -83,6 +95,17 @@ export function createMainAgentTools(
     }),
     // File persistence and image editing mutate user content and are disabled.
   ];
+
+  if (deps.providerConnections?.some(isImageSearchConnection)) {
+    tools.push(
+      createImageSearchTool({
+        registry,
+        imageVision: deps.imageVision,
+        router: imageSearchRouter,
+        connections: deps.providerConnections,
+      }),
+    );
+  }
 
   const deepseekConnection = deps.providerConnections?.find(
     (connection) =>

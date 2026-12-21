@@ -30,7 +30,12 @@ export async function registerModelRoutes(
   app.get("/api/models", async (request, reply) => {
     const models: ModelInfo[] = [];
     for (const connection of env.providerConnections) {
-      if (!connection.enabled || !connection.apiKey) continue;
+      if (
+        !connection.enabled ||
+        !connection.apiKey ||
+        connection.protocol === "image-search"
+      )
+        continue;
       models.push(
         ...connection.models
           .filter(

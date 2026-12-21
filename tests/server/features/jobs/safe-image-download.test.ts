@@ -32,6 +32,10 @@ it("allows only the explicitly configured loopback origin and checks redirect de
       response.end();
       return;
     }
+    if (request.url === "/headers") {
+      response.end(request.headers.referer ?? "missing");
+      return;
+    }
     if (request.url === "/expired") response.statusCode = 410;
     response.end("image");
   });
@@ -57,6 +61,13 @@ it("allows only the explicitly configured loopback origin and checks redirect de
         allowOrigin: origin,
       }),
     ).resolves.toEqual(Buffer.from("image"));
+    await expect(
+      downloadRemoteImageSafely(`${origin}/headers`, {
+        maxBytes: 100,
+        allowOrigin: origin,
+        headers: { referer: "https://source.example" },
+      }),
+    ).resolves.toEqual(Buffer.from("https://source.example"));
     await expect(
       downloadRemoteImageSafely(`${origin}/redirect`, {
         maxBytes: 10,

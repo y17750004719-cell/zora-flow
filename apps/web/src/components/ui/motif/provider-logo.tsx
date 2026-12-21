@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { Cpu } from "lucide-react";
+import { Cpu, Image } from "lucide-react";
 import { cloneElement, useId } from "react";
 import { gradientMarks } from "./provider-logo-gradient-marks";
 import { compactGradientMarks, staticMarks } from "./provider-logo-marks";
@@ -73,6 +73,14 @@ const protocolMarks = new Map<string, ProviderLogoId>([
   ["openaivideo", "openai"],
 ]);
 
+// Use neutral initials for search engines that have no approved brand mark.
+const imageSearchInitials = new Map([
+  ["serper", "S"],
+  ["tavily", "T"],
+  ["brave", "B"],
+  ["serpapi", "SA"],
+]);
+
 function normalize(value: string | undefined) {
   return value?.toLowerCase().replace(/[\s_-]+/g, "") ?? "";
 }
@@ -128,6 +136,39 @@ export function ProviderLogo({
       ? gradients[id as keyof typeof gradients](uid)
       : staticMarks[id as keyof typeof staticMarks];
     return cloneElement(mark, { className: classes, "data-provider-logo": id });
+  }
+  for (const value of [hint.providerId, hint.provider]) {
+    const engine = normalize(value);
+    const initials = imageSearchInitials.get(engine);
+    if (initials) {
+      return (
+        <span
+          aria-hidden="true"
+          data-provider-logo={engine}
+          className={cn(
+            classes,
+            "grid place-items-center rounded bg-muted text-[9px] font-semibold text-muted-foreground",
+          )}
+        >
+          {initials}
+        </span>
+      );
+    }
+  }
+  if (
+    [
+      hint.providerId,
+      hint.provider,
+      inferFromProtocol ? hint.protocol : undefined,
+    ].some((value) => normalize(value) === "imagesearch")
+  ) {
+    return (
+      <Image
+        aria-hidden="true"
+        data-provider-logo="imagesearch"
+        className={classes}
+      />
+    );
   }
   if (fallback === null) return null;
   if (fallback === "initial") {

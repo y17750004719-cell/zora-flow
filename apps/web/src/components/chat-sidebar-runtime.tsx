@@ -1,4 +1,5 @@
 "use client";
+import type { AddWebImageToCanvas } from "@/components/chat/chat-canvas-actions-context";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -53,6 +54,7 @@ import { useToast } from "./toast";
 
 type ChatSidebarProps = {
   accessToken: string;
+  onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   canvasId: string;
   open: boolean;
   onToggle: () => void;
@@ -98,6 +100,7 @@ function patchJobToolOutput(
 
 export function ChatSidebar({
   accessToken,
+  onAddWebImageToCanvas,
   canvasId,
   open,
   onToggle,
@@ -642,6 +645,7 @@ export function ChatSidebar({
 
   const panelContent = (
     <ChatSidebarPanel
+      onAddWebImageToCanvas={onAddWebImageToCanvas}
       queueRecovery={queueRecovery}
       messageQueue={messageQueue}
       onQueued={clearComposerAttachments}

@@ -1,3 +1,9 @@
+import {
+  type persistWebImageRequestSchema,
+  persistWebImageResponseSchema,
+  type refreshWebImageTokensRequestSchema,
+  refreshWebImageTokensResponseSchema,
+} from "@zora/shared";
 import type { SkillFilesResponse } from "@zora/shared";
 import {
   type GenerateCanvasTextRequest,
@@ -713,6 +719,32 @@ export async function compositeLayerFrameApi(
       headers: authJsonHeaders(accessToken),
       body: JSON.stringify(input),
       ...(signal ? { signal } : {}),
+    }),
+  );
+}
+
+export async function persistWebImage(
+  accessToken: string,
+  payload: (typeof persistWebImageRequestSchema)["_output"],
+) {
+  return persistWebImageResponseSchema.parse(
+    await apiRequest("/api/web-images/persist", {
+      method: "POST",
+      headers: authJsonHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }),
+  );
+}
+
+export async function refreshWebImageTokens(
+  accessToken: string,
+  payload: (typeof refreshWebImageTokensRequestSchema)["_output"],
+) {
+  return refreshWebImageTokensResponseSchema.parse(
+    await apiRequest("/api/web-images/refresh-tokens", {
+      method: "POST",
+      headers: authJsonHeaders(accessToken),
+      body: JSON.stringify(payload),
     }),
   );
 }
