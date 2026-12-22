@@ -59,6 +59,9 @@ export function ImageLightbox({
   headerMeta,
   extraActions,
   onImageError,
+  onImageLoad,
+  imageKey,
+  errorState,
 }: {
   src: string;
   alt: string;
@@ -66,12 +69,16 @@ export function ImageLightbox({
   pixelInspection?: boolean;
   headerMeta?: {
     title?: string | undefined;
+    notice?: string | undefined;
     sourceName?: string | undefined;
     sourceUrl?: string | undefined;
     dimensions?: { width: number; height: number } | undefined;
   };
   extraActions?: React.ReactNode;
   onImageError?: () => void;
+  onImageLoad?: () => void;
+  imageKey?: string | number;
+  errorState?: { message: string; onRetry: () => void } | undefined;
 }) {
   const modal =
     (pixelInspection || Boolean(headerMeta)) &&
@@ -249,24 +256,41 @@ export function ImageLightbox({
         onClick={onClose}
       />
       <div className="pointer-events-none relative z-10 flex h-full w-full items-center justify-center overflow-hidden">
-        <img
-          ref={imageRef}
-          onError={onImageError}
-          src={src}
-          alt={alt}
-          draggable
-          className="pointer-events-auto max-h-[85vh] max-w-[90vw] object-contain select-none"
-          style={{
-            transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale3d(${scale * flipX}, ${scale * flipY}, 1) rotate(${rotate}deg)`,
-            transition: drag.current.dragging ? "none" : "transform 0.2s ease",
-            cursor: scale > 1 ? "grab" : "default",
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={() => {
-            drag.current.dragging = false;
-          }}
-        />
+        {errorState ? (
+          <div className="pointer-events-auto space-y-3 rounded-xl bg-card p-5 text-center text-foreground">
+            <output className="block">{errorState.message}</output>
+            <button
+              type="button"
+              onClick={errorState.onRetry}
+              className="rounded-md bg-muted px-3 py-1.5"
+            >
+              重试
+            </button>
+          </div>
+        ) : (
+          <img
+            key={imageKey}
+            onLoad={onImageLoad}
+            ref={imageRef}
+            onError={onImageError}
+            src={src}
+            alt={alt}
+            draggable
+            className="pointer-events-auto max-h-[85vh] max-w-[90vw] object-contain select-none"
+            style={{
+              transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale3d(${scale * flipX}, ${scale * flipY}, 1) rotate(${rotate}deg)`,
+              transition: drag.current.dragging
+                ? "none"
+                : "transform 0.2s ease",
+              cursor: scale > 1 ? "grab" : "default",
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={() => {
+              drag.current.dragging = false;
+            }}
+          />
+        )}
       </div>
       {headerMeta && (
         <div className="absolute top-4 left-4 z-20 max-w-[calc(100%-6rem)] rounded-xl border border-border/80 bg-card/95 px-3 py-2 text-foreground shadow-sm">
@@ -284,6 +308,11 @@ export function ImageLightbox({
               ? ` · ${headerMeta.dimensions.width} × ${headerMeta.dimensions.height}`
               : ""}
           </p>
+          {headerMeta.notice && (
+            <span className="mt-1 inline-flex rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+              {headerMeta.notice}
+            </span>
+          )}
         </div>
       )}
       <button
@@ -307,62 +336,64 @@ export function ImageLightbox({
         </svg>
       </button>
       <div className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-col items-center gap-2 sm:flex-row">
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-black/50 px-2 py-1.5 backdrop-blur-md">
-          <ToolButton title="\u7f29\u5c0f (-)" onClick={zoomOut}>
-            <path d="M5 12h14" />
-          </ToolButton>
-          <span className="min-w-[42px] text-center text-xs text-white/80 select-none">
-            {Math.round(scale * 100)}%
-          </span>
-          <ToolButton title="\u653e\u5927 (+)" onClick={zoomIn}>
-            <path d="M12 5v14M5 12h14" />
-          </ToolButton>
-          {pixelInspection && (
-            <button
-              type="button"
-              aria-label="按原始像素大小查看 (1:1)"
-              title="按原始像素大小查看"
-              onClick={inspectPixels}
-              className="h-8 shrink-0 rounded-full px-2 text-xs text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+        {!errorState && (
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-black/50 px-2 py-1.5 backdrop-blur-md">
+            <ToolButton title="\u7f29\u5c0f (-)" onClick={zoomOut}>
+              <path d="M5 12h14" />
+            </ToolButton>
+            <span className="min-w-[42px] text-center text-xs text-white/80 select-none">
+              {Math.round(scale * 100)}%
+            </span>
+            <ToolButton title="\u653e\u5927 (+)" onClick={zoomIn}>
+              <path d="M12 5v14M5 12h14" />
+            </ToolButton>
+            {pixelInspection && (
+              <button
+                type="button"
+                aria-label="按原始像素大小查看 (1:1)"
+                title="按原始像素大小查看"
+                onClick={inspectPixels}
+                className="h-8 shrink-0 rounded-full px-2 text-xs text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+              >
+                1:1
+              </button>
+            )}
+            <div className="mx-1 h-4 w-px bg-white/20" />
+            <ToolButton
+              title="\u5de6\u53f3\u7ffb\u8f6c"
+              onClick={() => setFlipX((value) => value * -1)}
             >
-              1:1
-            </button>
-          )}
-          <div className="mx-1 h-4 w-px bg-white/20" />
-          <ToolButton
-            title="\u5de6\u53f3\u7ffb\u8f6c"
-            onClick={() => setFlipX((value) => value * -1)}
-          >
-            <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 20V4" />
-          </ToolButton>
-          <ToolButton
-            title="\u4e0a\u4e0b\u7ffb\u8f6c"
-            onClick={() => setFlipY((value) => value * -1)}
-          >
-            <path d="M3 8V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M4 12h16" />
-          </ToolButton>
-          <div className="mx-1 h-4 w-px bg-white/20" />
-          <ToolButton
-            title="\u9006\u65f6\u9488\u65cb\u8f6c"
-            onClick={() => setRotate((value) => value - 90)}
-          >
-            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L3 8M3 3v5h5" />
-          </ToolButton>
-          <ToolButton
-            title="\u987a\u65f6\u9488\u65cb\u8f6c (R)"
-            onClick={rotateCW}
-          >
-            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
-          </ToolButton>
-          <div className="mx-1 h-4 w-px bg-white/20" />
-          <ToolButton title="\u91cd\u7f6e" onClick={reset}>
-            <circle cx="12" cy="12" r="3" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-          </ToolButton>
-          <ToolButton title="\u4e0b\u8f7d" onClick={() => void download()}>
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-          </ToolButton>
-        </div>
+              <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 20V4" />
+            </ToolButton>
+            <ToolButton
+              title="\u4e0a\u4e0b\u7ffb\u8f6c"
+              onClick={() => setFlipY((value) => value * -1)}
+            >
+              <path d="M3 8V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M4 12h16" />
+            </ToolButton>
+            <div className="mx-1 h-4 w-px bg-white/20" />
+            <ToolButton
+              title="\u9006\u65f6\u9488\u65cb\u8f6c"
+              onClick={() => setRotate((value) => value - 90)}
+            >
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L3 8M3 3v5h5" />
+            </ToolButton>
+            <ToolButton
+              title="\u987a\u65f6\u9488\u65cb\u8f6c (R)"
+              onClick={rotateCW}
+            >
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
+            </ToolButton>
+            <div className="mx-1 h-4 w-px bg-white/20" />
+            <ToolButton title="\u91cd\u7f6e" onClick={reset}>
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </ToolButton>
+            <ToolButton title="\u4e0b\u8f7d" onClick={() => void download()}>
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+            </ToolButton>
+          </div>
+        )}
         {hasExtras && (
           <div className="flex shrink-0 items-center gap-2 rounded-full border border-border/80 bg-card px-3 py-1 text-foreground">
             {sourceHref && (

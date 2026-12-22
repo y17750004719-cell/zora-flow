@@ -9,6 +9,7 @@ import {
   type ThinkingEffort,
   classifyConnectionModel,
   getGeminiThinkingConfig,
+  normalizeGeminiBaseUrl,
 } from "@zora/shared";
 import {
   createFilesystemMiddleware,
@@ -515,7 +516,7 @@ export function createStreamingChatModel(
         ...retryOptions,
         model: modelName,
         apiKey: connection.apiKey,
-        baseUrl: connection.baseUrl,
+        baseUrl: normalizeGeminiBaseUrl(connection.baseUrl),
         maxOutputTokens: maxGeminiOutput,
         apiVersion: "v1beta",
         streaming: true,

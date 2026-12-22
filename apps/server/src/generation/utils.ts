@@ -190,13 +190,58 @@ export async function downloadImageBuffer(
 }
 
 export function extractProviderErrorStatus(error: unknown): number | undefined {
-  if (typeof error !== "object" || error === null) return undefined;
-  if ("status" in error && typeof error.status === "number")
-    return error.status;
-  if ("statusCode" in error && typeof error.statusCode === "number")
-    return error.statusCode;
-  return undefined;
+  let current = error;
+  const seen = new Set<unknown>();
+  let messageStatus: number | undefined;
+  while (current != null && seen.size < 6 && !seen.has(current)) {
+    seen.add(current);
+    const item =
+      typeof current === "object"
+        ? (current as {
+            status?: unknown;
+            statusCode?: unknown;
+            response?: { status?: unknown; statusCode?: unknown };
+            message?: unknown;
+            cause?: unknown;
+          })
+        : undefined;
+    for (const raw of [
+      item?.status,
+      item?.statusCode,
+      item?.response?.status,
+      item?.response?.statusCode,
+    ]) {
+      const status =
+        typeof raw === "string" && /^\d{3}$/.test(raw) ? Number(raw) : raw;
+      if (
+        typeof status === "number" &&
+        Number.isInteger(status) &&
+        status >= 100 &&
+        status <= 599
+      )
+        return status;
+    }
+    const message = item?.message ?? current;
+    const match =
+      typeof message === "string"
+        ? message.match(/\b(?:HTTP\s*|status[:=\s]+)([45]\d{2})\b/i)
+        : undefined;
+    if (match?.[1]) messageStatus ??= Number(match[1]);
+    current = item?.cause;
+  }
+  return messageStatus;
 }
+
+export function isDeterministicProviderRejection(
+  status: number | undefined,
+): boolean {
+  return (
+    status !== undefined && status >= 400 && status < 500 && status !== 408
+  );
+}
+
+export const providerRouteNotFound =
+  "接口路径或模型不存在（HTTP 404），请求未被受理且不会扣费。请检查连接地址（Base URL）与模型名称。";
 
 export class GenerationError extends Error {
   readonly statusCode?: number;
@@ -272,7 +317,7 @@ export function formatProviderHttpError(
     return `${provider} image API rejected the credentials (HTTP ${status}).`;
   }
   if (status === 404) {
-    return `${provider} image API route or model was not found (HTTP 404). Check the connection URL and model.`;
+    return `${provider} ${providerRouteNotFound}`;
   }
   if (status === 429) {
     return `${provider} image API rate limit exceeded (HTTP 429).`;

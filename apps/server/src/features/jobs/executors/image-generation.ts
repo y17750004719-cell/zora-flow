@@ -49,6 +49,8 @@ import {
   getImageDimensions,
   getPredictionOutputUrl,
   invokeProvider,
+  isDeterministicProviderRejection,
+  providerRouteNotFound,
 } from "../../../generation/utils.js";
 import { runWithOutboundProxy } from "../../../net/outbound-proxy.js";
 import { structuredLogger } from "../../../utils/structured-logger.js";
@@ -66,6 +68,38 @@ import { buildRegionEditGenerateParams } from "../region-edit-request.js";
 import { buildUpscaleGenerateParams } from "../upscale-request.js";
 
 import { remoteCancellation } from "./remote-cancellation.js";
+
+const deterministicCodes = new Set([
+  "invalid_input",
+  "unsupported_option",
+  "unsupported_format",
+  "unsupported_input",
+  "input_fetch_error",
+  "model_not_found",
+  "provider_not_found",
+  "safety_filter",
+  "invalid_output",
+]);
+
+function imageProviderRejection(error: unknown, model: string) {
+  const status = extractProviderErrorStatus(error);
+  const code =
+    typeof error === "object" && error && "code" in error
+      ? error.code
+      : undefined;
+  if (
+    !(
+      isDeterministicProviderRejection(status) ||
+      (status === undefined && deterministicCodes.has(String(code)))
+    )
+  )
+    return;
+  return new ImageJobError(
+    "provider_generation_failed",
+    `供应商生图失败（${model}）：${status === 404 ? providerRouteNotFound : error instanceof Error ? error.message : String(error)}`,
+    { cause: error },
+  );
+}
 
 const IMAGE_VISIBILITY_TIMEOUT_SECONDS = 120;
 
@@ -379,6 +413,8 @@ registerExecutor(
               );
               predictionId = prediction.id;
             } catch (error) {
+              const rejection = imageProviderRejection(error, model);
+              if (rejection) throw rejection;
               throw new ImageJobError(
                 "provider_submit_failed",
                 `供应商拆图层任务提交失败：${error instanceof Error ? error.message : String(error)}`,
@@ -711,6 +747,8 @@ registerExecutor(
               ),
             );
           } catch (error) {
+            const rejection = imageProviderRejection(error, model);
+            if (rejection) throw rejection;
             throw new ImageJobError(
               "provider_submit_failed",
               `${region ? `${editLabel}供应商任务提交失败，重新提交可能再次计费` : "供应商任务提交失败"}：${error instanceof Error ? error.message : String(error)}`,
@@ -740,45 +778,11 @@ registerExecutor(
             );
           } catch (error) {
             ctx.signal?.throwIfAborted();
-            const cause =
-              error && typeof error === "object" && "cause" in error
-                ? error.cause
-                : undefined;
-            const status =
-              extractProviderErrorStatus(error) ??
-              extractProviderErrorStatus(cause);
-            const code =
-              error && typeof error === "object" && "code" in error
-                ? error.code
-                : undefined;
-            const deterministicCodes = new Set([
-              "invalid_input",
-              "unsupported_option",
-              "unsupported_format",
-              "unsupported_input",
-              "input_fetch_error",
-              "model_not_found",
-              "provider_not_found",
-              "safety_filter",
-              "invalid_output",
-            ]);
-            const uncertain =
-              status === 408 ||
-              (status !== undefined && status >= 500) ||
-              (status === undefined &&
-                !(
-                  typeof status === "number" &&
-                  status >= 400 &&
-                  status < 500
-                ) &&
-                !deterministicCodes.has(String(code)));
+            const rejection = imageProviderRejection(error, model);
+            if (rejection) throw rejection;
             throw new ImageJobError(
-              uncertain
-                ? "provider_recovery_unavailable"
-                : "provider_generation_failed",
-              uncertain
-                ? `${region ? `${editLabel}同步` : "同步生图"}请求结果未知（${model}），任务可能已受理并扣费，请先核对供应商记录后再重新生成：${error instanceof Error ? error.message : String(error)}`
-                : `供应商生图失败（${model}）：${error instanceof Error ? error.message : String(error)}`,
+              "provider_recovery_unavailable",
+              `${region ? `${editLabel}同步` : "同步生图"}请求结果未知（${model}），任务可能已受理并扣费，请先核对供应商记录后再重新生成：${error instanceof Error ? error.message : String(error)}`,
               { cause: error },
             );
           }

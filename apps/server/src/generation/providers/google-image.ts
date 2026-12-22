@@ -6,6 +6,7 @@ import {
 } from "@google/genai";
 import {
   calculateImageModelSize,
+  normalizeGeminiBaseUrl,
   resolveGeminiWireSpec,
   resolveImageCapabilitiesForProtocol,
   resolveImageModelOptions,
@@ -86,8 +87,10 @@ export class GoogleImageProvider implements ImageProvider {
     const httpOptions: HttpOptions = {
       apiVersion: "v1beta",
       timeout: 30 * 60 * 1000,
-      retryOptions: { attempts: 1 },
-      ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+      // The default makes one fetch and preserves the HTTP status on ApiError.
+      ...(options.baseUrl
+        ? { baseUrl: normalizeGeminiBaseUrl(options.baseUrl) }
+        : {}),
     };
     this.client = new GoogleGenAI({ apiKey, httpOptions });
     this.models = options.models.map((model) => {
@@ -216,10 +219,15 @@ export class GoogleImageProvider implements ImageProvider {
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof GenerationError) throw error;
+      const statusCode = extractProviderErrorStatus(error);
       throw new GenerationError(
         this.name,
         "api_error",
         formatProviderHttpError("Gemini", error, this.apiKey),
+        {
+          cause: error,
+          ...(statusCode !== undefined ? { statusCode } : {}),
+        },
       );
     }
   }

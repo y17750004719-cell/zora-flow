@@ -201,8 +201,33 @@ export function guardedProviderProbe(
         dispatcher,
       } as unknown as RequestInit);
     } finally {
-      void dispatcher.close();
+      void dispatcher.close().catch(noop);
     }
+  };
+}
+
+const noop = () => undefined;
+
+function createSafeDisposer(
+  body: Readable,
+  dispatcher?: { close(): Promise<void>; destroy(): Promise<void> },
+) {
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    const ended = body.readableEnded;
+    // The Web stream adapter can detach its error listener before destroy emits.
+    try {
+      body.on("error", noop);
+      if (!body.destroyed) body.destroy();
+    } catch {
+      // Dispatcher teardown still needs to run if destroying the stream throws.
+    }
+    if (dispatcher)
+      void Promise.resolve()
+        .then(() => (ended ? dispatcher.close() : dispatcher.destroy()))
+        .catch(noop);
   };
 }
 
@@ -259,13 +284,10 @@ async function openImage(
       });
       return {
         ...response,
-        dispose: () => {
-          response.body.destroy();
-          void dispatcher.close();
-        },
+        dispose: createSafeDisposer(response.body, dispatcher),
       };
     } catch (error) {
-      void dispatcher.destroy();
+      void dispatcher.destroy().catch(noop);
       throw error;
     }
   }
@@ -288,7 +310,7 @@ async function openImage(
     statusCode: response.statusCode ?? 0,
     headers: response.headers,
     body: response,
-    dispose: () => response.destroy(),
+    dispose: createSafeDisposer(response),
   };
 }
 
@@ -534,6 +556,7 @@ async function openManagedAsset(
             cancel() {
               cleanup();
               response.dispose();
+              void reader.cancel().catch(noop);
             },
           }),
           { status, headers },

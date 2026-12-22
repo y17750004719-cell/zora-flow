@@ -27,7 +27,7 @@ const MessageGroup = React.memo(
     const last = messages.at(-1);
     if (!first) return null;
     return (
-      <div data-message-id={first.id}>
+      <div data-message-id={first.id} className="min-w-0 w-full">
         <MessageErrorBoundary messageId={first.id}>
           <ChatMessage
             role={first.role}

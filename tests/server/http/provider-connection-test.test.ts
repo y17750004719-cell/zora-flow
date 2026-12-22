@@ -129,3 +129,30 @@ it.each([
     expect(JSON.stringify(timeout)).not.toContain("top-secret");
   },
 );
+
+it.each([
+  ["/v1", ""],
+  ["/v1beta", ""],
+  ["/proxy/V1BETA///", "/proxy"],
+])(
+  "normalizes the native Gemini model probe for %s",
+  async (suffix, prefix) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    setRuntimeGlobalOutboundProxy({ managed: true, enabled: false });
+    expect(
+      (
+        await testProviderConnection({
+          ...connection,
+          protocol: "gemini",
+          baseUrl: `https://provider.example${suffix}`,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      `https://provider.example${prefix}/v1beta/models`,
+    );
+  },
+);

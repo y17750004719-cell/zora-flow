@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   aspectRatioToDimensions,
   downloadImageBuffer,
+  extractProviderErrorStatus,
   fetchAsBase64,
+  formatProviderHttpError,
   getImageDimensions,
   getPredictionOutputUrl,
   invokeProvider,
@@ -216,4 +218,25 @@ describe("downloadImageBuffer", () => {
       ),
     ).rejects.toThrow("generated image data is invalid");
   });
+});
+
+it.each([
+  { cause: { statusCode: "404" } },
+  { response: { status: 404 } },
+  new Error("upstream HTTP 404"),
+  new Error("outer status=503", { cause: { response: { statusCode: "404" } } }),
+])("recovers and explains deterministic HTTP 404 from %j", (error) => {
+  expect(extractProviderErrorStatus(error)).toBe(404);
+  expect(formatProviderHttpError("Gemini", error, "fixture")).toMatch(
+    /HTTP 404.*不会扣费/,
+  );
+});
+
+it("bounds cyclic causes and ignores non-HTTP numbers", () => {
+  const error: { cause?: unknown; status: number; message: string } = {
+    status: 404.1,
+    message: "asset 404",
+  };
+  error.cause = error;
+  expect(extractProviderErrorStatus(error)).toBeUndefined();
 });

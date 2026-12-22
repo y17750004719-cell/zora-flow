@@ -51,6 +51,7 @@ export class WebImagePersistService {
       mimeType: fetched.mimeType,
       width: dimensions.width,
       height: dimensions.height,
+      ...(fetched.fallback ? { fallback: fetched.fallback } : {}),
     };
   }
 }

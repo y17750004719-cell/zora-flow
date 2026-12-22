@@ -118,7 +118,7 @@ function dispatcherFor(proxy: ProxyResolution) {
       if (oldest) {
         const evicted = proxyAgents.get(oldest);
         proxyAgents.delete(oldest);
-        void evicted?.close();
+        void evicted?.close().catch(() => undefined);
       }
     }
   } else {
@@ -186,6 +186,7 @@ export function currentConnectionProxy() {
 }
 
 export function clearOutboundProxyAgents() {
-  for (const agent of proxyAgents.values()) void agent.close();
+  for (const agent of proxyAgents.values())
+    void agent.close().catch(() => undefined);
   proxyAgents.clear();
 }

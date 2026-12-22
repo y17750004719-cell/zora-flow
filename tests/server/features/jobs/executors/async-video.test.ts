@@ -157,3 +157,24 @@ describe("async video recovery", () => {
     expect(readMp4Metadata(moov.subarray(0, 30))).toEqual({});
   });
 });
+
+it.each([
+  [{ cause: { status: "404" } }, "provider_generation_failed"],
+  [{ response: { status: 403 } }, "provider_generation_failed"],
+  [{ status: 408 }, "provider_recovery_unavailable"],
+  [{ status: 503 }, "provider_recovery_unavailable"],
+])("classifies asynchronous video rejection %j", async (details, code) => {
+  const p = provider();
+  vi.mocked(p.createPrediction).mockRejectedValueOnce(
+    Object.assign(new Error("fixture"), details),
+  );
+  await expect(resolveAsyncVideo(p, params, {}, vi.fn())).rejects.toMatchObject(
+    {
+      code,
+      ...(code === "provider_generation_failed" && "cause" in details
+        ? { message: expect.stringContaining("不会扣费") }
+        : {}),
+    },
+  );
+  expect(p.getPrediction).not.toHaveBeenCalled();
+});

@@ -27,10 +27,15 @@ const output = { query: "coast", summary: "Reference", images: [image] };
 vi.mock("@/components/workflow/workflow-workspace-chrome", () => ({
   WorkflowWorkspaceChrome: ({
     onAddWebImageToCanvas,
-  }: { onAddWebImageToCanvas: AddWebImageToCanvas }) => (
+    addedWebImages,
+  }: {
+    onAddWebImageToCanvas: AddWebImageToCanvas;
+    addedWebImages: ReadonlySet<string>;
+  }) => (
     <ChatCanvasActionsProvider
       value={{
         onAddWebImageToCanvas,
+        addedWebImages,
         sessionId: "session",
         toolMessageIds: new Map(),
       }}
@@ -40,6 +45,7 @@ vi.mock("@/components/workflow/workflow-workspace-chrome", () => ({
   ),
 }));
 
+let fallback: "thumbnail" | undefined;
 const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const existing = {
   id: "existing",
@@ -67,6 +73,7 @@ const persistedAsset = {
 };
 
 beforeEach(() => {
+  fallback = undefined;
   vi.stubEnv("NEXT_PUBLIC_SERVER_BASE_URL", "http://localhost:3101");
   vi.stubGlobal("fetch", request);
   vi.stubGlobal(
@@ -89,7 +96,7 @@ beforeEach(() => {
   );
   request.mockImplementation(async (url, init) => {
     if (url.endsWith("/api/web-images/persist"))
-      return Response.json(persistedAsset, { status: 201 });
+      return Response.json({ ...persistedAsset, fallback }, { status: 201 });
     if (
       url.endsWith("/api/workflow-canvases/canvas-1") &&
       init?.method === "PUT"
@@ -154,6 +161,20 @@ it("persists the signed reference, inserts one proportional node into unoccupied
     data: { aspectRatio: "1200:800", label: "Coast", mimeType: "image/png" },
   });
   expect(node?.position.y).toBeGreaterThanOrEqual(400);
+  const located = screen.getByRole("button", {
+    name: "已加入，点击定位到画布",
+  });
+  expect(located).toBeEnabled();
+  fireEvent.click(located);
+  await screen.findByText("已在画布中，已为你定位");
+  expect(
+    request.mock.calls.filter(([url]) =>
+      url.endsWith("/api/web-images/persist"),
+    ),
+  ).toHaveLength(1);
+  expect(
+    request.mock.calls.filter(([, init]) => init?.method === "PUT"),
+  ).toHaveLength(1);
 });
 
 it("shows a capacity error and leaves the remote image and canvas untouched at 500 nodes", async () => {
@@ -178,4 +199,13 @@ it("shows a capacity error and leaves the remote image and canvas untouched at 5
         url.endsWith("/api/web-images/persist") || init?.method === "PUT",
     ),
   ).toEqual([]);
+});
+
+it("reports a thumbnail fallback after saving the node", async () => {
+  fallback = "thumbnail";
+  show([]);
+  fireEvent.click(screen.getByRole("button", { name: "加入画布" }));
+  await waitFor(() =>
+    expect(screen.getByText("原图源站受限，已将预览图加入画布")).toBeVisible(),
+  );
 });

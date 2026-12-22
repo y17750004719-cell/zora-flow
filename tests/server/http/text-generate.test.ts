@@ -29,7 +29,7 @@ const user = {
 };
 const fixture = createFastifyFixture();
 
-function setup({ vision = true, authorized = true } = {}) {
+function setup({ vision = true, authorized = true, gemini = false } = {}) {
   const app = fixture.open();
   const env = loadServerEnv(
     {
@@ -38,7 +38,7 @@ function setup({ vision = true, authorized = true } = {}) {
         {
           providerId: "relay",
           connectionId: "chat",
-          protocol: "chat-completions",
+          protocol: gemini ? "gemini" : "chat-completions",
           enabled: true,
           apiKey: "test-key",
           baseUrl: "https://relay.example/v1",
@@ -324,4 +324,35 @@ describe("POST /api/generate/text", () => {
     expect(failed.statusCode).toBe(502);
     expect(failed.body).not.toContain("private");
   });
+});
+
+it("routes native Gemini canvas text through the normalized streaming model", async () => {
+  const { createStreamingChatModel } = await vi.importActual<
+    typeof import("../../../apps/server/src/agent/deep-agent.js")
+  >("../../../apps/server/src/agent/deep-agent.js");
+  createModel.mockImplementationOnce(createStreamingChatModel);
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async () =>
+        new Response(
+          `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Fixture text" }] } }] })}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+  try {
+    const { submit } = setup({ gemini: true });
+    const result = await submit({
+      instruction: "Summarize this",
+      currentText: "Fixture",
+    });
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json()).toMatchObject({ text: "Fixture text" });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      "https://relay.example/v1beta/models/creative:",
+    );
+  } finally {
+    fetchMock.mockRestore();
+    await fixture.close();
+  }
 });

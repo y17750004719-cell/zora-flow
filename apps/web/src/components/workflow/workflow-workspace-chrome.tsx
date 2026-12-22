@@ -25,6 +25,7 @@ export function WorkflowWorkspaceChrome({
   chatOpen,
   setChatOpen,
   onWidthChange,
+  addedWebImages,
   onAddWebImageToCanvas,
   getCanvasVisibleBounds,
   images,
@@ -44,6 +45,7 @@ export function WorkflowWorkspaceChrome({
   actions: CanvasMenuActions;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
+  addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   onWidthChange: (width: number) => void;
   getCanvasVisibleBounds?: (() => CanvasVisibleBounds | undefined) | undefined;
@@ -133,6 +135,7 @@ export function WorkflowWorkspaceChrome({
       />
       {ws && (
         <ChatSidebar
+          addedWebImages={addedWebImages}
           onAddWebImageToCanvas={onAddWebImageToCanvas}
           accessToken={accessToken}
           canvasId={canvas.id}

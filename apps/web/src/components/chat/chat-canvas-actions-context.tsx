@@ -4,7 +4,14 @@ import type { WebReferenceImage } from "@zora/shared";
 import { type ReactNode, createContext, useContext } from "react";
 
 export type AddWebImageToCanvas = (image: WebReferenceImage) => Promise<void>;
+export function webImageCanvasKey(
+  image: Pick<WebReferenceImage, "imageUrl" | "proxyToken">,
+) {
+  return image.imageUrl || image.proxyToken;
+}
+
 type ChatCanvasActions = {
+  addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   sessionId: string | null;
   // Resumed turns can contain tools from several stored messages.

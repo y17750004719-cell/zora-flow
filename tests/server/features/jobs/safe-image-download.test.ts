@@ -23,6 +23,29 @@ vi.mock("node:http", async (importOriginal) => {
   return { ...http, get: vi.fn(http.get) };
 });
 
+const { proxyRequest } = vi.hoisted(() => ({
+  proxyRequest:
+    vi.fn<
+      (
+        target: URL,
+        options: {
+          dispatcher: { close(): Promise<void>; destroy(): Promise<void> };
+        },
+      ) => Promise<{
+        body: Readable;
+        statusCode: number;
+        headers: Record<string, string>;
+      }>
+    >(),
+}));
+vi.mock("undici", async (importOriginal) => {
+  const undici = await importOriginal<
+    Record<string, unknown> & { request: typeof proxyRequest }
+  >();
+  proxyRequest.mockImplementation(undici.request);
+  return { ...undici, request: proxyRequest };
+});
+
 it("allows only the explicitly configured loopback origin and checks redirect destinations", async () => {
   const server = createServer((request, response) => {
     if (request.url === "/redirect") {
@@ -36,6 +59,10 @@ it("allows only the explicitly configured loopback origin and checks redirect de
       response.end(request.headers.referer ?? "missing");
       return;
     }
+    if (request.url === "/forbidden") response.statusCode = 403;
+    if (request.url === "/large-header")
+      response.setHeader("content-length", "100");
+    if (request.url === "/large-stream") response.write("large");
     if (request.url === "/expired") response.statusCode = 410;
     response.end("image");
   });
@@ -74,6 +101,18 @@ it("allows only the explicitly configured loopback origin and checks redirect de
         allowOrigin: origin,
       }),
     ).rejects.toThrow("不可访问");
+    const options = { allowOrigin: origin, maxBytes: 8 };
+    const forbidden = await openRemoteAsset(`${origin}/forbidden`, options);
+    expect(forbidden.status).toBe(403);
+    await expect(
+      downloadRemoteImageSafely(`${origin}/forbidden`, options),
+    ).rejects.toMatchObject({ code: "download_http_error" });
+    for (const route of ["large-header", "large-stream"])
+      await expect(
+        downloadRemoteImageSafely(`${origin}/${route}`, options),
+      ).rejects.toMatchObject({ code: "download_too_large" });
+    const canceled = await openRemoteAsset(`${origin}/image`, options);
+    await canceled.body?.getReader().cancel();
     const expired = await openRemoteAsset(`${origin}/expired`, {
       allowOrigin: origin,
     });
@@ -595,6 +634,117 @@ it.each([
       fetchSpy.mockRestore();
       proxy.close();
       await once(proxy, "close");
+    }
+  },
+);
+
+it.each([
+  "redirect",
+  "forbidden",
+  "large header",
+  "large stream",
+  "cancel",
+  "abort",
+  "eof",
+] as const)(
+  "disposes proxy streams safely on %s, including rejected dispatcher teardown",
+  async (scenario) => {
+    vi.mocked(lookup).mockResolvedValue([
+      { address: "198.18.0.24", family: 4 },
+    ] as never);
+    setRuntimeGlobalOutboundProxy({
+      managed: true,
+      enabled: true,
+      url: "http://127.0.0.1:9",
+    });
+    const close = vi.fn().mockRejectedValue(new Error("close fixture"));
+    const destroy = vi.fn().mockRejectedValue(new Error("destroy fixture"));
+    let sent = false;
+    const body = new Readable({
+      read() {
+        if (scenario === "large stream") this.push(Buffer.alloc(8));
+        else if (scenario === "eof") this.push(null);
+        else if (scenario === "abort" || scenario === "cancel") {
+          if (!sent) {
+            sent = true;
+            this.push(Buffer.from("x"));
+          }
+        }
+      },
+      destroy(error, callback) {
+        callback(
+          error ??
+            (this.readableEnded
+              ? null
+              : Object.assign(new Error("aborted fixture"), {
+                  code: "UND_ERR_ABORTED",
+                })),
+        );
+      },
+    });
+    const errors: unknown[] = [];
+    const onError = (error: unknown) => errors.push(error);
+    process.on("uncaughtException", onError);
+    process.on("unhandledRejection", onError);
+    proxyRequest.mockImplementationOnce(async (_target, options) => {
+      Object.assign(options?.dispatcher ?? {}, { close, destroy });
+      return {
+        body,
+        statusCode:
+          scenario === "redirect" ? 302 : scenario === "forbidden" ? 403 : 200,
+        headers:
+          scenario === "redirect"
+            ? { location: "/next" }
+            : scenario === "large header"
+              ? { "content-length": "100" }
+              : {},
+      };
+    });
+    if (scenario === "redirect") {
+      proxyRequest.mockImplementationOnce(async (_target, options) => {
+        Object.assign(options?.dispatcher ?? {}, { close, destroy });
+        return {
+          body: Readable.from([Buffer.from("ok")]),
+          statusCode: 200,
+          headers: {},
+        };
+      });
+    }
+    const url = "http://cdn.example.test/image";
+    const controller = new AbortController();
+    const options = { signal: controller.signal, maxBytes: 4 };
+    try {
+      if (scenario === "large header" || scenario === "large stream")
+        await expect(
+          downloadRemoteImageSafely(url, options),
+        ).rejects.toMatchObject({ code: "download_too_large" });
+      else {
+        const response = await openRemoteAsset(url, options);
+        if (scenario === "forbidden") expect(response.status).toBe(403);
+        else if (scenario === "cancel")
+          await response.body?.getReader().cancel();
+        else if (scenario === "abort") {
+          const reader = response.body?.getReader();
+          await reader?.read();
+          controller.abort(new Error("caller canceled"));
+          await expect(reader?.read()).rejects.toThrow("caller canceled");
+        } else {
+          expect(await response.text()).toBe(
+            scenario === "redirect" ? "ok" : "",
+          );
+        }
+      }
+      await delay(0);
+      expect(errors).toEqual([]);
+      expect(close).toHaveBeenCalledTimes(
+        scenario === "redirect" || scenario === "eof" ? 1 : 0,
+      );
+      expect(destroy).toHaveBeenCalledTimes(scenario === "eof" ? 0 : 1);
+    } finally {
+      process.off("uncaughtException", onError);
+      process.off("unhandledRejection", onError);
+      vi.mocked(lookup).mockReset();
+      setRuntimeGlobalOutboundProxy({ managed: false, enabled: false });
     }
   },
 );

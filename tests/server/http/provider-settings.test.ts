@@ -1130,48 +1130,55 @@ describe("provider model discovery and import", () => {
     expect(fetchModels).toHaveBeenCalledWith(expectedUrl, expect.any(Object));
   });
 
-  it("supports native Gemini lists and strips their resource prefix", async () => {
-    await store.update([
-      {
-        connectionId: connection.connectionId,
-        baseUrl: "https://gemini.example.test/v1",
-        protocol: "gemini",
-      },
-    ]);
-    fetchModels.mockResolvedValueOnce(
-      Response.json({
-        models: [
-          { name: "models/gemini-2.5-flash" },
-          { name: "models/imagen-4" },
-          { name: "models/nano-banana-2.1" },
-        ],
-      }),
-    );
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/provider-settings/models",
-    });
-    expect(response.statusCode).toBe(200);
-    expect(response.json().raw).toEqual([
-      "gemini-2.5-flash",
-      "imagen-4",
-      "nano-banana-2.1",
-    ]);
-    expect(response.json().models).toEqual({
-      chat: ["gemini-2.5-flash"],
-      image: ["imagen-4", "nano-banana-2.1"],
-      video: [],
-    });
-    expect(fetchModels).toHaveBeenCalledWith(
-      "https://gemini.example.test/v1beta/models",
-      expect.objectContaining({
-        headers: {
-          Authorization: "Bearer provider-secret-key",
-          "x-goog-api-key": "provider-secret-key",
+  it.each([
+    ["/v1", ""],
+    ["/v1beta/", ""],
+    ["/proxy/v1", "/proxy"],
+  ])(
+    "supports native Gemini lists from %s and strips model resource prefixes",
+    async (suffix, prefix) => {
+      await store.update([
+        {
+          connectionId: connection.connectionId,
+          baseUrl: `https://gemini.example.test${suffix}`,
+          protocol: "gemini",
         },
-      }),
-    );
-  });
+      ]);
+      fetchModels.mockResolvedValueOnce(
+        Response.json({
+          models: [
+            { name: "models/gemini-2.5-flash" },
+            { name: "models/imagen-4" },
+            { name: "models/nano-banana-2.1" },
+          ],
+        }),
+      );
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/provider-settings/models",
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().raw).toEqual([
+        "gemini-2.5-flash",
+        "imagen-4",
+        "nano-banana-2.1",
+      ]);
+      expect(response.json().models).toEqual({
+        chat: ["gemini-2.5-flash"],
+        image: ["imagen-4", "nano-banana-2.1"],
+        video: [],
+      });
+      expect(fetchModels).toHaveBeenCalledWith(
+        `https://gemini.example.test${prefix}/v1beta/models`,
+        expect.objectContaining({
+          headers: {
+            Authorization: "Bearer provider-secret-key",
+            "x-goog-api-key": "provider-secret-key",
+          },
+        }),
+      );
+    },
+  );
 
   it("reports empty results separately from upstream failures", async () => {
     fetchModels.mockResolvedValueOnce(Response.json({ data: [] }));

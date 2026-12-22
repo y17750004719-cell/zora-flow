@@ -270,7 +270,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     if (corsResult.isBrowserRequest) {
       reply.header(
         "access-control-allow-methods",
-        "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+        "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS",
       );
       reply.header(
         "access-control-allow-headers",

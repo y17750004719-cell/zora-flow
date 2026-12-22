@@ -1,5 +1,11 @@
 import type { MediaPlacementContext } from "@zora/shared";
-import { GenerationError, invokeProvider } from "../../../generation/utils.js";
+import {
+  GenerationError,
+  extractProviderErrorStatus,
+  invokeProvider,
+  isDeterministicProviderRejection,
+  providerRouteNotFound,
+} from "../../../generation/utils.js";
 import { generateVideo } from "../../../generation/video-generation.js";
 import {
   fromVideoJobPayload,
@@ -182,6 +188,21 @@ registerExecutor(
           : await invokeProvider(ctx.signal, () =>
               generateVideo(providerName, params),
             ).catch((error) => {
+              const status = extractProviderErrorStatus(error);
+              if (
+                status !== undefined &&
+                isDeterministicProviderRejection(status)
+              )
+                throw new GenerationError(
+                  providerName,
+                  "provider_generation_failed",
+                  status === 404
+                    ? providerRouteNotFound
+                    : error instanceof Error
+                      ? error.message
+                      : String(error),
+                  { cause: error, statusCode: status },
+                );
               if (
                 [
                   "invalid_input",

@@ -198,7 +198,7 @@ export const AgentActivity = ({
     <AgentActivityContext.Provider value={state}>
       <div
         {...props}
-        className={cn("group/agent-activity flex flex-col", className)}
+        className={cn("group/agent-activity flex min-w-0 flex-col", className)}
         data-slot="agent-activity"
         data-state={status}
       >

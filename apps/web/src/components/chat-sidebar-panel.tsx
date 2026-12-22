@@ -58,6 +58,7 @@ type ChatSidebarPanelProps = Pick<
   queueRecovery: QueueRecovery;
   onQueued: () => void;
   accessToken: string;
+  addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   sessionStats?: SessionStats | undefined;
   sessions: ChatSessionSummary[];
@@ -102,6 +103,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     queueRecovery,
     onQueued,
     accessToken,
+    addedWebImages,
     onAddWebImageToCanvas,
     sessionStats,
     sessions,
@@ -205,10 +207,11 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     }
     return {
       sessionId: activeSessionId,
+      addedWebImages,
       onAddWebImageToCanvas,
       toolMessageIds,
     };
-  }, [activeSessionId, messages, onAddWebImageToCanvas]);
+  }, [activeSessionId, addedWebImages, messages, onAddWebImageToCanvas]);
   const previousSession = React.useRef(activeSessionId);
   React.useEffect(() => {
     if (previousSession.current === activeSessionId) return;
@@ -368,7 +371,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
         >
           <div
             ref={messageContentRef}
-            className="flex min-h-full shrink-0 flex-col gap-6 px-4 py-4"
+            className="flex min-h-full w-full min-w-0 shrink-0 flex-col gap-6 px-4 py-4"
           >
             {hasOlder && !messagesLoading && (
               <button

@@ -54,6 +54,7 @@ import { useToast } from "./toast";
 
 type ChatSidebarProps = {
   accessToken: string;
+  addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   canvasId: string;
   open: boolean;
@@ -100,6 +101,7 @@ function patchJobToolOutput(
 
 export function ChatSidebar({
   accessToken,
+  addedWebImages,
   onAddWebImageToCanvas,
   canvasId,
   open,
@@ -645,6 +647,7 @@ export function ChatSidebar({
 
   const panelContent = (
     <ChatSidebarPanel
+      addedWebImages={addedWebImages}
       onAddWebImageToCanvas={onAddWebImageToCanvas}
       queueRecovery={queueRecovery}
       messageQueue={messageQueue}

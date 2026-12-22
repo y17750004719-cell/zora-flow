@@ -8,6 +8,7 @@ import {
   classifyModel,
   imageSearchConnectionConfigSchema,
   midjourneyConnectionConfigSchema,
+  normalizeGeminiBaseUrl,
   providerProxyConfigSchema,
   redactProxyUrl,
   stripProxyUrlCredentials,
@@ -189,7 +190,7 @@ async function fetchModelsFromProvider(
   const baseUrl = connection.baseUrl.replace(/\/+$/, "");
   const isGemini = connection.protocol === "gemini";
   const url = isGemini
-    ? `${baseUrl.replace(/\/v1(?:beta)?$/, "")}/v1beta/models`
+    ? `${normalizeGeminiBaseUrl(baseUrl)}/v1beta/models`
     : `${baseUrl}${/\/v\d+(?:beta\d*)?$/.test(baseUrl) ? "" : "/v1"}/models`;
   const signal = AbortSignal.timeout(10_000);
   const models: string[] = [];

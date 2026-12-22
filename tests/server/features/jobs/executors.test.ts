@@ -382,6 +382,18 @@ describe("layer decomposition job executor", () => {
     };
   }
 
+  it("reports async layer submission HTTP 404 without a charge warning", async () => {
+    const { executor, payload, create, get, env } = fixture();
+    create.mockRejectedValueOnce(new Error("upstream HTTP 404"));
+    await expect(
+      executor(jobId, {}, context(adminClient(payload), env)),
+    ).rejects.toMatchObject({
+      code: "provider_generation_failed",
+      message: expect.stringContaining("不会扣费"),
+    });
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("prepares layer input under its connection proxy and abort signal before submission", async () => {
     const { executor, payload, create, prepareLayer, env } = fixture();
     const controller = new AbortController();
@@ -1299,6 +1311,50 @@ describe("generation job executors", () => {
     ).rejects.toMatchObject({ code: "image_download_failed" });
     expect(mocks.downloadImageBuffer).toHaveBeenCalledOnce();
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it.each(["sync", "async"] as const)(
+    "reports %s image HTTP 404 as rejected",
+    async (mode) => {
+      const rejection = Object.assign(new Error("fixture"), {
+        cause: { response: { status: "404" } },
+      });
+      const submit = vi.fn().mockRejectedValueOnce(rejection);
+      vi.mocked(getImageProvider).mockReturnValueOnce({
+        name: "image-provider",
+        models: [],
+        generate: mode === "sync" ? submit : vi.fn(),
+        ...(mode === "async"
+          ? { createPrediction: submit, getPrediction: vi.fn() }
+          : {}),
+      });
+      const executor = getExecutor("image_generation");
+      assert(executor);
+      await expect(
+        executor(jobId, {}, context(adminClient({ prompt: "fixture" }))),
+      ).rejects.toMatchObject({
+        code: "provider_generation_failed",
+        message: expect.stringContaining("不会扣费"),
+      });
+      expect(submit).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("reports synchronous video HTTP 404 as rejected", async () => {
+    generateVideo.mockRejectedValueOnce(
+      Object.assign(new Error("fixture"), { response: { status: 404 } }),
+    );
+    const executor = getExecutor("video_generation");
+    assert(executor);
+    const error = await executor(
+      jobId,
+      {},
+      context(adminClient({ prompt: "fixture" })),
+    ).catch((error: unknown) => error);
+    expect(error).toMatchObject({
+      code: "provider_generation_failed",
+      message: expect.stringContaining("不会扣费"),
+    });
   });
 
   it.each([

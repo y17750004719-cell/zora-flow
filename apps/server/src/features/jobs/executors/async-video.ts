@@ -5,7 +5,13 @@ import type {
   VideoGenerateParams,
   VideoProvider,
 } from "../../../generation/types.js";
-import { GenerationError, invokeProvider } from "../../../generation/utils.js";
+import {
+  GenerationError,
+  extractProviderErrorStatus,
+  invokeProvider,
+  isDeterministicProviderRejection,
+  providerRouteNotFound,
+} from "../../../generation/utils.js";
 import {
   PROVIDER_WAIT_MS,
   pollProviderPrediction,
@@ -89,6 +95,18 @@ export async function resolveAsyncVideo(
         createPrediction(params),
       );
     } catch (error) {
+      const status = extractProviderErrorStatus(error);
+      if (status !== undefined && isDeterministicProviderRejection(status))
+        throw new GenerationError(
+          provider.name,
+          "provider_generation_failed",
+          status === 404
+            ? providerRouteNotFound
+            : error instanceof Error
+              ? error.message
+              : String(error),
+          { cause: error, statusCode: status },
+        );
       if (
         ["invalid_input", "model_not_found"].includes(
           String((error as { code?: string }).code),

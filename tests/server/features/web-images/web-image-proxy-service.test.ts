@@ -195,3 +195,64 @@ it("evicts the least recently used image at 48 MiB and skips caching >4 MiB", as
   await service.fetch(token);
   expect(httpGet).toHaveBeenCalledTimes(16);
 });
+
+it.each([
+  [403, png],
+  [404, png],
+  [200, Buffer.from("<html>login</html>")],
+])(
+  "falls back to the distinct thumbnail on full status %s without changing its cached variant",
+  async (status, body) => {
+    const { service, registry } = prepare();
+    vi.mocked(httpGet)
+      .mockImplementationOnce(responds(status, body))
+      .mockImplementation(responds(200));
+    const token = registry.register({
+      imageUrl: `${root}/full`,
+      thumbnailUrl: `${root}/thumb`,
+    });
+    await expect(service.fetch(token, "full")).resolves.toMatchObject({
+      fallback: "thumbnail",
+      buffer: png,
+    });
+    expect(await service.fetch(token, "thumb")).not.toHaveProperty("fallback");
+    expect(httpGet).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(["download_blocked_address", "download_too_large"])(
+  "does not fall back when the full image fails with %s",
+  async (code) => {
+    const { service, registry } = prepare();
+    if (code === "download_blocked_address")
+      vi.mocked(lookup).mockResolvedValueOnce([
+        { address: "10.0.0.1", family: 4 },
+      ] as never);
+    else
+      vi.mocked(httpGet).mockImplementationOnce(
+        responds(200, png, { "content-length": String(9 * 1024 * 1024) }),
+      );
+    const token = registry.register({
+      imageUrl: `${root}/full`,
+      thumbnailUrl: `${root}/thumb`,
+    });
+    await expect(service.fetch(token, "full")).rejects.toMatchObject({ code });
+    expect(lookup).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("surfaces a blocked thumbnail after an eligible full-image failure", async () => {
+  const { service, registry } = prepare();
+  vi.mocked(lookup)
+    .mockResolvedValueOnce([publicIp] as never)
+    .mockResolvedValueOnce([{ address: "10.0.0.1", family: 4 }] as never);
+  vi.mocked(httpGet).mockImplementationOnce(responds(404));
+  const token = registry.register({
+    imageUrl: `${root}/full`,
+    thumbnailUrl: "http://other.test/thumb",
+  });
+  await expect(service.fetchForPersist(token)).rejects.toMatchObject({
+    code: "download_blocked_address",
+  });
+  expect(httpGet).toHaveBeenCalledTimes(1);
+});

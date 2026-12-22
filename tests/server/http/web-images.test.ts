@@ -150,6 +150,83 @@ describe("web image routes", () => {
     ).toBe(status);
   });
 
+  it("carries the thumbnail fallback marker on GET, HEAD, conditional GET and persistence", async () => {
+    vi.mocked(downloadRemoteImageSafely).mockImplementation(async (url) => {
+      if (url === imageUrl)
+        throw new RemoteDownloadError("download_http_error", "denied", {
+          statusCode: 403,
+        });
+      return png;
+    });
+    const token = registry.register({
+      imageUrl,
+      thumbnailUrl: "https://example.test/thumb.png",
+    });
+    const url = `/api/web-images/proxy?token=${token}&variant=full`;
+    const get = await app.inject({ url });
+    expect(get.statusCode).toBe(200);
+    const etag = String(get.headers.etag);
+    const head = await app.inject({ method: "HEAD", url });
+    expect(head.statusCode).toBe(200);
+    expect(head.body).toBe("");
+    const cached = await app.inject({
+      url,
+      headers: { "if-none-match": etag },
+    });
+    expect(cached.statusCode).toBe(304);
+    for (const response of [get, head, cached]) {
+      expect(response.headers["x-zora-image-fallback"]).toBe("thumbnail");
+      expect(response.headers["access-control-expose-headers"]).toBe(
+        "X-Zora-Image-Fallback",
+      );
+    }
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/web-images/persist",
+      payload: { proxyToken: token },
+    });
+    expect(saved.statusCode).toBe(201);
+    expect(saved.json()).toMatchObject({
+      fallback: "thumbnail",
+      width: 1,
+      height: 1,
+    });
+  });
+
+  it.each([
+    "download_total_timeout",
+    "download_headers_timeout",
+    "download_idle_timeout",
+    "download_stream_reset",
+  ] as const)("uses an independent thumbnail budget after %s", async (code) => {
+    let elapsed = 0;
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => elapsed);
+    const thumb = "https://example.test/thumb.png";
+    const token = registry.register({ imageUrl, thumbnailUrl: thumb });
+    vi.mocked(downloadRemoteImageSafely).mockImplementation(
+      async (url, options) => {
+        if (url === imageUrl) {
+          if (code === "download_total_timeout") elapsed += 16_000;
+          throw new RemoteDownloadError(code, "fixture");
+        }
+        expect(url).toBe(thumb);
+        expect(options.totalTimeoutMs).toBeGreaterThan(0);
+        return png;
+      },
+    );
+    try {
+      const response = await app.inject({
+        url: `/api/web-images/proxy?token=${token}&variant=full`,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["x-zora-image-fallback"]).toBe("thumbnail");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("returns the upload validation error for a mismatched canvas and project", async () => {
     const response = await app.inject({
       method: "POST",

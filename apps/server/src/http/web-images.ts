@@ -88,6 +88,10 @@ export function registerWebImageRoutes(
         .header("Content-Security-Policy", "default-src 'none'; sandbox")
         .header("Cache-Control", "private, max-age=3600")
         .header("ETag", result.etag);
+      if (result.fallback)
+        reply
+          .header("X-Zora-Image-Fallback", result.fallback)
+          .header("Access-Control-Expose-Headers", "X-Zora-Image-Fallback");
       if (
         request.headers["if-none-match"]?.split(",").some((value) => {
           const tag = value.trim();

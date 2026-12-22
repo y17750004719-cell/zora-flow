@@ -76,6 +76,7 @@ export const persistWebImageResponseSchema = z.object({
   mimeType: z.string().min(1),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  fallback: z.literal("thumbnail").optional(),
 });
 export type PersistWebImageResponse = z.infer<
   typeof persistWebImageResponseSchema

@@ -19,6 +19,15 @@ function downloadTimeout() {
 }
 
 type Image = { buffer: Buffer; mimeType: string; etag: string };
+export type FetchedWebImage = Image & { fallback?: "thumbnail" };
+const fullFallbackCodes = new Set([
+  "download_http_error",
+  "download_stream_reset",
+  "download_total_timeout",
+  "download_headers_timeout",
+  "download_idle_timeout",
+]);
+
 type Variant = "thumb" | "full";
 
 export class WebImageProxyService {
@@ -43,7 +52,7 @@ export class WebImageProxyService {
     variant: Variant,
     maxBytes: number,
     totalTimeoutMs: number,
-  ): Promise<Image> {
+  ): Promise<FetchedWebImage> {
     const found = this.registry.resolve(token);
     if (found.status !== "ok" || !found.value)
       throw Object.assign(new Error(found.status), { code: found.status });
@@ -53,8 +62,41 @@ export class WebImageProxyService {
     const deadline = performance.now() + totalTimeoutMs;
     const download = (url: string) =>
       this.fetchTarget(url, referer, maxBytes, deadline);
-    if (variant !== "thumb" || !thumbnailUrl || thumbnailUrl === imageUrl)
-      return download(imageUrl);
+    if (!thumbnailUrl || thumbnailUrl === imageUrl) return download(imageUrl);
+    if (variant === "full") {
+      try {
+        return await download(imageUrl);
+      } catch (error) {
+        const eligible =
+          error instanceof RemoteDownloadError
+            ? fullFallbackCodes.has(error.code)
+            : typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              error.code === "unsupported_type";
+        if (!eligible) throw error;
+        const fallbackDeadline = Math.max(
+          deadline,
+          performance.now() + Math.min(totalTimeoutMs, 8_000),
+        );
+        try {
+          const image = await this.fetchTarget(
+            thumbnailUrl,
+            referer,
+            maxBytes,
+            fallbackDeadline,
+          );
+          return { ...image, fallback: "thumbnail" };
+        } catch (fallbackError) {
+          if (
+            fallbackError instanceof RemoteDownloadError &&
+            fallbackError.code === "download_blocked_address"
+          )
+            throw fallbackError;
+          throw error;
+        }
+      }
+    }
     try {
       return await download(thumbnailUrl);
     } catch (error) {

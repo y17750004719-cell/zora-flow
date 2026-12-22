@@ -313,6 +313,39 @@ describe("thinking parameters in real SDK models", () => {
     },
   );
 
+  it.each([
+    ["/v1", ""],
+    ["/v1beta", ""],
+    ["/proxy/v1", "/proxy"],
+  ])(
+    "normalizes the real Gemini chat request base %s",
+    async (suffix, prefix) => {
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(
+          async () =>
+            new Response(
+              `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "ok" }] } }] })}\n\n`,
+              { headers: { "content-type": "text/event-stream" } },
+            ),
+        );
+      try {
+        const custom = connectedModel(
+          relay("gemini", "gemini-2.5-flash", {
+            baseUrl: `https://relay.test${suffix}`,
+          }),
+          "medium",
+        );
+        await custom.invoke("fixture");
+        expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+          `https://relay.test${prefix}/v1beta/models/`,
+        );
+      } finally {
+        fetchMock.mockRestore();
+      }
+    },
+  );
+
   it("isolates the main Agent's xhigh effort from the critic, summary and delegated agents", () => {
     const model = "relay/chat:gpt-6.2-sol";
     const agent = createLoomicDeepAgent({

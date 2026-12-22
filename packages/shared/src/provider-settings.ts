@@ -95,3 +95,11 @@ export type TemporaryConnectionParams = {
   baseUrl: string;
   apiKey: string;
 };
+
+export function normalizeGeminiBaseUrl(baseUrl: string): string {
+  return baseUrl
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/v1(?:beta)?$/i, "")
+    .replace(/\/+$/, "");
+}

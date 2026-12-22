@@ -224,7 +224,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
       initial={{ opacity: 0, x: -12 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="flex w-full flex-col gap-2 pr-10"
+      className="flex w-full min-w-0 flex-col gap-2 pr-10"
     >
       {blocksWithKeys.map(({ block, key, index: idx, steps }, position) => {
         if (steps) {

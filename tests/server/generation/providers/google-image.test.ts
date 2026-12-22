@@ -199,10 +199,14 @@ describe("GoogleImageProvider", () => {
 
   const relay = "relay/image-gemini";
   const model = `${relay}:vendor-nano`;
-  const relayProvider = (capabilityModel = "nano-banana-3", name = relay) =>
+  const relayProvider = (
+    capabilityModel = "nano-banana-3",
+    name = relay,
+    baseUrl = "https://relay.test",
+  ) =>
     new GoogleImageProvider("fixture", {
       name,
-      baseUrl: "https://relay.test",
+      baseUrl,
       modelMap: { [model]: "vendor-nano" },
       models: [
         { id: model, capabilityModel, displayName: model, description: "" },
@@ -225,6 +229,40 @@ describe("GoogleImageProvider", () => {
   describe("prompt-based layer decomposition", () => {
     const input = { model, image: `data:image/png;base64,${referencePng}` };
     const layer = { inlineData: { data: referencePng, mimeType: "image/png" } };
+
+    it.each([
+      ["/v1", ""],
+      ["/v1beta", ""],
+      ["/proxy/v1beta/", "/proxy"],
+    ])(
+      "normalizes the Gemini image endpoint %s and preserves 404 on decomposition",
+      async (suffix, prefix) => {
+        fetchMock.mockImplementation(async () =>
+          Response.json(
+            { error: { code: 404, message: "fixture", status: "NOT_FOUND" } },
+            { status: 404 },
+          ),
+        );
+        const provider = relayProvider(
+          "nano-banana-3",
+          relay,
+          `https://relay.test${suffix}`,
+        );
+        await expect(
+          provider.generate({ model, prompt: "fixture" }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        await expect(provider.decomposeLayers(input)).rejects.toMatchObject({
+          statusCode: 404,
+          cause: expect.any(Error),
+          message: expect.stringContaining("不会扣费"),
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        for (const [url] of fetchMock.mock.calls)
+          expect(String(url)).toContain(
+            `https://relay.test${prefix}/v1beta/models/`,
+          );
+      },
+    );
 
     it("omits the default aspect ratio, requests 4 layers at 2K and keeps all final raster parts", async () => {
       reply(

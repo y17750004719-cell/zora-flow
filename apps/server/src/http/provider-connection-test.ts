@@ -1,6 +1,7 @@
-import type {
-  ProviderConnectionTestCategory,
-  ProviderConnectionTestResult,
+import {
+  type ProviderConnectionTestCategory,
+  type ProviderConnectionTestResult,
+  normalizeGeminiBaseUrl,
 } from "@zora/shared";
 import { getProviderAddon } from "../addons/registry.js";
 import type { ProviderConnection } from "../config/env.js";
@@ -53,7 +54,7 @@ export async function testProviderConnection(
         "task/list-by-condition",
       )
     : gemini
-      ? `${base.replace(/\/v1(?:beta)?$/, "")}/v1beta/models`
+      ? `${normalizeGeminiBaseUrl(connection.baseUrl)}/v1beta/models`
       : `${base}${addon || isDeepSeekConnection(connection) || /\/v\d+(?:beta\d*)?$/.test(base) ? "" : "/v1"}/models`;
   const proxy = resolveOutboundProxy(connection.proxy, target);
   const start = performance.now();
