@@ -1,0 +1,54 @@
+# Third-party notices
+
+## stablyai/orca
+
+Source: https://github.com/stablyai/orca at commits `d79403dedae6ee17b958047988d00097d151de15` and `77cb0af3`
+
+Includes adapted implementations for managed account directories, staged account login/deduplication (`staged-account-login.ts`, `login-manager.ts`), inline sign-in row (`account-sign-in-row.tsx`), rate-limit reset countdown & Antigravity multi-pool aggregation (`reset-countdown.ts`, `use-reset-countdown-clock.ts`, `antigravity-pools.ts`), and workspace quota status bar & account quick-switch popover (`workspace-quota-status-bar.tsx`, `status-bar-provider-chip.tsx`, `provider-quick-switch-popover.tsx`).
+
+The unified quota roster, percentage options, provider identity/details and account submenus also adapt Orca’s `StatusBarUsageArea`, `StatusBarUsageMenuPanel`, `UsageRosterPanel`, `UsageRosterRowSummary`, `usage-roster-metrics`, `UsageOptionsMenu`, `ProviderDetailsMenu`, `provider-usage-panel`, `PrepaidBalanceDetails`, `ProviderIdentityCard`, `AccountSwitchList`, `AccountSwitchRowItem` and Codex/Claude/Antigravity switcher menus at `77cb0af3e8aed70aa1cc823c63283e9c7c4056be`.
+
+The chat picker adapts Orca at `778b35d9b50d918daab540ca0b235fb0d7dfa11c`:
+
+- `NativeChatEffortControl` and `native-chat-effort-levels` → `chat/effort-levels.ts`
+- `NativeChatEffortSlider` → `chat/unified-effort-slider.tsx`
+- `AgentPickerAgentRail` and `AgentPickerRailTab` → `chat/unified-agent-rail.tsx`
+- `AgentPickerModelRow`, `AgentLaunchSetupSearchInput`, and `NativeChatSessionOptionPickerTrigger` → `agent-model-selector.tsx`
+
+The question card and receipt adapt `NativeChatQuestionCard`, `native-chat-ask-card-rules`, `native-chat-question-option-label`, `NativeChatAwaitingInputRow`, and `NativeChatResolutionReceipt` from Orca at `01a1c30f7c14377447543bff090d305c3462111c` → `apps/web/src/components/chat/native-chat-question-card.tsx` and `native-chat-question-receipt.tsx`. The Codex user input bridge adapts `codex-structured-prompt-items` and `codex-structured-prompt-replies` at the same commit → `apps/server/src/agent/runners/codex/request-user-input.ts`.
+
+MIT License
+
+Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Chat transcript, activity timeline, composer, queue tray, and pickers
+
+These components adapt stablyai/orca at commit `6c9fe0e25c2c713227f306b6ad7144f63213c12c` under the MIT License, Copyright (c) 2026 Lovecast Inc. File mapping:
+
+- `native-chat.css` → `apps/web/src/styles/native-chat.css`
+- `NativeChatReasoningRow`, `NativeChatToolLine`, and `summarizeToolRun` → `apps/web/src/components/chat/native-chat-reasoning-row.tsx`, `native-chat-tool-line.tsx`, and `native-chat-tool-summary.ts`
+- `NativeChatTurnStatus`, `NativeChatTurnActivityLine`, and `NativeChatJumpToLatest` → `apps/web/src/components/chat/native-chat-turn-status.tsx`, `native-chat-turn-activity-line.tsx`, and `native-chat-jump-to-latest.tsx`
+- `NativeChatNoticeRow`, `NativeChatMessageActions`, `NativeChatSelectionQuote`, `NativeChatReplyStrip`, `NativeChatQueueTray`, and `NativeChatPickerPopover` → the matching modules under `apps/web/src/components/chat/`
+- Transcript integration and composer/picker placement → `apps/web/src/components/chat/assistant-activity.tsx`, `chat-message.tsx`, `message-thread.tsx`, `chat-sidebar-panel.tsx`, `chat-input.tsx`, `canvas-image-picker.tsx`, and `skill-command-picker.tsx`.
+
+## Provider brand artwork
+
+Claude, DeepSeek, Cursor, GitHub Copilot, MiniMax, and X icons are from [Simple Icons](https://github.com/simple-icons/simple-icons), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The OpenAI icon is the historical Simple Icons artwork obtained from [IconsDB](https://iconsdb.app/icon/simple-icons/openai). The Antigravity icon is from [Google Antigravity press assets](https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg). Brand names and marks remain the property of their respective owners.
