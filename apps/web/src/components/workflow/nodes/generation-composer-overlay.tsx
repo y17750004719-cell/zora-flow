@@ -1,0 +1,341 @@
+"use client";
+import { ComposerBoundaryContext } from "@/components/canvas/composer-boundary";
+import { assetDownloadUrl } from "@/lib/local-media-url";
+import type { InternalNode } from "@xyflow/react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { MidjourneyActionBar } from "../midjourney/midjourney-action-bar";
+import { resolveNodeCompareSource } from "../utils/image-compare";
+import { GenerationComposer } from "./generation-composer";
+import { SelectionToolbar } from "./selection-toolbar";
+
+import { useNodeImageActions } from "../hooks/use-node-image-actions";
+import type { WorkflowNode } from "../types";
+import {
+  ComposerPositionContext,
+  addonNodeTypes,
+} from "../utils/addon-node-adapters";
+import { useWorkflowCanvas } from "../workflow-context";
+import { ImageToolEditorOverlays } from "./image-tool-editor-overlays";
+
+export function GenerationComposerOverlay({
+  node,
+  hideToolbar,
+  dragging,
+}: {
+  node: InternalNode<WorkflowNode>;
+  hideToolbar: boolean;
+  dragging: boolean;
+}) {
+  const {
+    accessToken,
+    actions,
+    refreshImageActions,
+    imageModels,
+    runImageAction,
+    runLayerDecomposition,
+    layerFrames,
+    nodesRef,
+    edgesRef,
+    persistNow,
+    composerBoundaryRef,
+    imageConnection,
+    resolveIncomingImages,
+    selectOutput,
+    uploadAsset,
+    appendImage,
+  } = useWorkflowCanvas();
+  const {
+    settings,
+    setSettings,
+    isVideo,
+    output,
+    activeMjOutput,
+    mjGenerator,
+    isMidjourney,
+    generation,
+    frameReady,
+    isEditingFrame,
+    activeLayer,
+    image,
+    findCompositeFrame,
+    compositeFrame,
+    video,
+    toolbarAssetId,
+    withFreshAsset,
+    x,
+    y,
+    size,
+    top,
+    toolbarTop,
+    bottom,
+    inViewport,
+    showSelectionToolbar,
+    compareSource,
+    position,
+    viewport,
+    decompositionAssetId,
+    setDecompositionAssetId,
+    upscalePanel,
+    setUpscalePanel,
+    lastResolution,
+    saveLastResolution,
+    editor,
+    setEditor,
+    mjMenuOpen,
+    setMjMenuOpen,
+    comparison,
+    setComparison,
+    regionEdit,
+    setRegionEdit,
+    actionError,
+    setActionError,
+    failedAction,
+    preparingAction,
+    busy,
+    nodeBlock,
+    activeImageActions,
+    portalTarget,
+    preference,
+    setPreference,
+    openSettings,
+    source,
+    sourceLoading,
+    sourceError,
+    sourceKey,
+    setPreparation,
+    decomposeModelInfo,
+    upscaleApiMenu,
+    goToImageTools,
+    handleSelectionAction,
+  } = useNodeImageActions(node, hideToolbar, dragging);
+  const [mjEditing, setMjEditing] = useState(false);
+  // Reset the local editor when selection or its submitted job changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: These identity changes invalidate the editor session.
+  useEffect(() => setMjEditing(false), [node.id, node.data.jobId]);
+  if (composerBoundaryRef && !portalTarget) return null;
+  const AddonNode = addonNodeTypes[node.type];
+  return createPortal(
+    <ComposerBoundaryContext.Provider
+      value={composerBoundaryRef ? { boundaryRef: composerBoundaryRef } : null}
+    >
+      {portalTarget && showSelectionToolbar && (
+        <SelectionToolbar
+          x={position.x}
+          top={toolbarTop}
+          assetId={toolbarAssetId ?? ""}
+          mimeType={image?.mimeType}
+          onCompareOriginal={
+            compareSource
+              ? () =>
+                  void withFreshAsset(() => {
+                    const current = nodesRef.current.find(
+                      ({ id }) => id === node.id,
+                    );
+                    const pair =
+                      current &&
+                      resolveNodeCompareSource(
+                        current,
+                        nodesRef.current,
+                        edgesRef.current,
+                      );
+                    if (pair) setComparison(pair);
+                  })
+              : undefined
+          }
+          onDownload={
+            compositeFrame
+              ? () =>
+                  void withFreshAsset((assetId) => {
+                    const link = document.createElement("a");
+                    link.href = assetDownloadUrl(assetId);
+                    link.download = "image.png";
+                    link.click();
+                  })
+              : undefined
+          }
+          onEditLayers={
+            frameReady && layerFrames
+              ? () => layerFrames.enterEdit(node.id)
+              : undefined
+          }
+          video={video}
+          minimal={activeMjOutput?.result.resultKind === "grid"}
+          onMenuOpenChange={setMjMenuOpen}
+          preference={preference}
+          blocked={nodeBlock.blocked}
+          busy={preparingAction !== null}
+          disabledActions={activeImageActions}
+          {...(upscaleApiMenu
+            ? {
+                upscaleApiMenu: {
+                  support: upscaleApiMenu.support,
+                  ...(lastResolution ? { lastResolution } : {}),
+                  onOpenSettings: (trigger) => openSettings("upscale", trigger),
+                  onSelect: (resolution) => {
+                    saveLastResolution(resolution);
+                    void withFreshAsset((assetId) => {
+                      const targetAspectRatio =
+                        node.data.aspectRatio ??
+                        [size.width, size.height]
+                          .map((dimension) =>
+                            Math.max(1, Math.round(dimension)),
+                          )
+                          .join(":");
+                      void runImageAction?.(
+                        {
+                          kind: "upscale",
+                          sourceNodeId: node.id,
+                          imageAssetId: assetId,
+                          resolution,
+                          source: actions?.upscale,
+                        },
+                        undefined,
+                        { targetAspectRatio },
+                      );
+                    });
+                  },
+                },
+              }
+            : {})}
+          outputs={node.data.outputs}
+          currentOutputId={node.data.currentOutputId}
+          onSelectOutput={(id) => {
+            if (!nodeBlock.blocked) selectOutput(node.id, id);
+          }}
+          onCrop={() => {
+            if (!nodeBlock.blocked && preparingAction === null)
+              void withFreshAsset((assetId) => setEditor({ assetId }));
+          }}
+          onSettings={(trigger) => {
+            if (!nodeBlock.blocked && preparingAction === null)
+              openSettings("layout", trigger);
+          }}
+          onAction={(action, trigger) =>
+            handleSelectionAction(action, trigger, withFreshAsset, size)
+          }
+        />
+      )}
+      <ImageToolEditorOverlays
+        node={node}
+        comparison={comparison}
+        setComparison={setComparison}
+        editor={editor}
+        setEditor={setEditor}
+        uploadAsset={uploadAsset}
+        appendImage={appendImage}
+        regionEdit={regionEdit}
+        setRegionEdit={setRegionEdit}
+        setPreparation={setPreparation}
+        source={source}
+        sourceLoading={sourceLoading}
+        sourceError={sourceError}
+        sourceKey={sourceKey}
+        openSettings={openSettings}
+        settings={settings}
+        setSettings={setSettings}
+        accessToken={accessToken}
+        imageModels={imageModels}
+        actions={actions}
+        refreshImageActions={refreshImageActions}
+        openImageTools={goToImageTools}
+        portalTarget={portalTarget}
+        setActionError={setActionError}
+        actionError={actionError}
+        failedAction={failedAction}
+        preference={preference}
+        setPreference={setPreference}
+        decompositionAssetId={decompositionAssetId}
+        setDecompositionAssetId={setDecompositionAssetId}
+        decomposeModelInfo={decomposeModelInfo}
+        runLayerDecomposition={runLayerDecomposition}
+        upscalePanel={upscalePanel}
+        setUpscalePanel={() => setUpscalePanel(undefined)}
+        preparingAction={preparingAction}
+        runImageAction={runImageAction}
+        size={size}
+        viewport={viewport}
+        x={x}
+        top={top}
+        toolbarTop={toolbarTop}
+        position={position}
+        frameEditing={isEditingFrame}
+        layerFrames={layerFrames}
+        activeLayer={activeLayer}
+        inViewport={inViewport}
+      />
+      {isMidjourney &&
+        !regionEdit &&
+        !decompositionAssetId &&
+        !editor &&
+        !upscalePanel &&
+        !settings?.open &&
+        !mjMenuOpen &&
+        !dragging &&
+        !hideToolbar &&
+        !node.resizing &&
+        (activeMjOutput &&
+        !mjEditing &&
+        !["queued", "running"].includes(node.data.status ?? "") ? (
+          <MidjourneyActionBar
+            key={`${node.id}:${activeMjOutput.jobId}`}
+            node={node}
+            position={position}
+            card={{
+              width: size.width * viewport.zoom,
+              height: size.height * viewport.zoom,
+              ...(output?.width && output.height
+                ? { aspectRatio: output.width / output.height }
+                : {}),
+            }}
+            boundary={portalTarget ?? document.body}
+            {...(mjGenerator ? { onEdit: () => setMjEditing(true) } : {})}
+          />
+        ) : mjGenerator || node.type === "image-generator" ? (
+          <GenerationComposer
+            id={node.id}
+            data={node.data}
+            isVideo={false}
+            position={position}
+            forceMidjourney={node.type === "midjourney-generator"}
+            {...(activeMjOutput
+              ? { onCloseMjEditor: () => setMjEditing(false) }
+              : {})}
+          />
+        ) : null)}
+      {generation &&
+        !isMidjourney &&
+        !upscalePanel &&
+        !regionEdit &&
+        !decompositionAssetId && (
+          <div hidden={dragging}>
+            {AddonNode ? (
+              <ComposerPositionContext.Provider value={position}>
+                <AddonNode
+                  {...node}
+                  {...size}
+                  selected
+                  dragging={node.dragging ?? false}
+                  draggable={node.draggable ?? true}
+                  selectable={node.selectable ?? true}
+                  deletable={node.deletable ?? true}
+                  isConnectable={node.connectable ?? true}
+                  zIndex={node.internals.z}
+                  positionAbsoluteX={x}
+                  positionAbsoluteY={y}
+                />
+              </ComposerPositionContext.Provider>
+            ) : (
+              <GenerationComposer
+                id={node.id}
+                data={node.data}
+                isVideo={isVideo}
+                position={position}
+              />
+            )}
+          </div>
+        )}
+    </ComposerBoundaryContext.Provider>,
+    portalTarget ?? document.body,
+  );
+}

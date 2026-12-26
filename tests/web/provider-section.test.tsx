@@ -140,6 +140,26 @@ describe("ProviderSection", () => {
     ).toBeNull();
   });
 
+  it("does not show an empty custom-provider state when filtering built-ins", async () => {
+    const user = userEvent.setup();
+    render(<ProviderSection />);
+
+    const addProvider = await screen.findByRole("button", {
+      name: "添加供应商",
+    });
+    expect(addProvider.querySelector("svg")).toBeInTheDocument();
+    expect(addProvider).not.toHaveTextContent("＋");
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "搜索供应商" }),
+      "deepseek",
+    );
+    expect(
+      await screen.findByRole("button", { name: /DeepSeek/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("暂无自定义供应商。")).not.toBeInTheDocument();
+  });
+
   it("offers only model protocols and assigns legal capabilities when switching", async () => {
     const user = userEvent.setup();
     render(<ProviderSection />);
