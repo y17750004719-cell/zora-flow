@@ -174,6 +174,42 @@ describe("runtime provider config store", () => {
     });
   });
 
+  it("restores the env file and proxy state when the global proxy write fails", async () => {
+    directory = await mkdtemp(join(tmpdir(), "zora-global-proxy-rollback-"));
+    const store = createRuntimeProviderConfigStore(directory);
+    await store.initialize([]);
+    await store.setGlobalOutboundProxy({
+      enabled: true,
+      url: "http://old:secret@127.0.0.1:7898",
+    });
+    const before = store.getGlobalOutboundProxy();
+    const envFile = join(directory, ".env");
+    const proxyFile = join(directory, "outbound_proxy.json");
+    const beforeEnv = await readFile(envFile, "utf8");
+    const beforeProxy = await readFile(proxyFile, "utf8");
+    const rename = fs.rename;
+    const mock = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (to === proxyFile) throw new Error("Fixture proxy write failure");
+      return rename(from, to);
+    });
+    try {
+      await expect(
+        store.setGlobalOutboundProxy({
+          enabled: true,
+          url: "http://new:secret@127.0.0.1:7899",
+        }),
+      ).rejects.toThrow("Fixture proxy write failure");
+      expect(store.getGlobalOutboundProxy()).toEqual(before);
+      expect(await readFile(envFile, "utf8")).toBe(beforeEnv);
+      expect((await stat(envFile)).mode & 0o777).toBe(0o600);
+      expect(await readFile(proxyFile, "utf8")).toBe(beforeProxy);
+    } finally {
+      mock.mockRestore();
+    }
+    await store.reload();
+    expect(store.getGlobalOutboundProxy()).toEqual(before);
+  });
+
   it("keeps proxy credentials bound to the committed public target during reload", async () => {
     directory = await mkdtemp(join(tmpdir(), "zora-proxy-snapshot-"));
     const store = createRuntimeProviderConfigStore(directory);

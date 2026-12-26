@@ -1313,6 +1313,82 @@ describe("generation job executors", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it.each([401, 403, 404, 410, 400])(
+    "clears a recoverable saved image URL only for expired HTTP %i",
+    async (statusCode) => {
+      const generate = vi.fn();
+      vi.mocked(getImageProvider).mockReturnValueOnce({
+        name: "image-provider",
+        models: [],
+        generate,
+      });
+      mocks.downloadImageBuffer.mockRejectedValueOnce(
+        new RemoteDownloadError("download_http_error", "fixture", {
+          statusCode,
+        }),
+      );
+      const admin = adminClient(
+        { prompt: "make it" },
+        {
+          vendor_prediction_id: "prediction-1",
+          vendor_output: {
+            url: "https://provider/image.png",
+            mime_type: "image/png",
+            width: 10,
+            height: 20,
+          },
+        },
+      ) as unknown as { from: ReturnType<typeof vi.fn> };
+      const executor = getExecutor("image_generation");
+      assert(executor);
+      await expect(executor(jobId, {}, context(admin))).rejects.toMatchObject({
+        code: "image_download_failed",
+      });
+      const updates = admin.from.mock.results.flatMap(({ value }) =>
+        value.update.mock.calls.map(([update]: [unknown]) => update),
+      );
+      expect(
+        updates.some(
+          (update) =>
+            JSON.stringify(update) === JSON.stringify({ vendor_output: null }),
+        ),
+      ).toBe(statusCode !== 400);
+      expect(generate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects an invalid SVG returned by the provider without storing it", async () => {
+    const generate = vi.fn();
+    vi.mocked(getImageProvider).mockReturnValueOnce({
+      name: "image-provider",
+      models: [],
+      generate,
+    });
+    mocks.downloadImageBuffer.mockResolvedValueOnce(
+      Buffer.from("<html>not an SVG</html>"),
+    );
+    const admin = adminClient(
+      { prompt: "make it" },
+      {
+        vendor_output: {
+          url: "https://provider/image.svg",
+          mime_type: "image/svg+xml",
+          width: 10,
+          height: 20,
+        },
+      },
+    ) as unknown as { from: ReturnType<typeof vi.fn> };
+    const executor = getExecutor("image_generation");
+    assert(executor);
+    await expect(executor(jobId, {}, context(admin))).rejects.toMatchObject({
+      code: "image_download_invalid",
+    });
+    expect(
+      admin.from.mock.calls.some(([table]) => table === "asset_objects"),
+    ).toBe(false);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it.each(["sync", "async"] as const)(
     "reports %s image HTTP 404 as rejected",
     async (mode) => {
