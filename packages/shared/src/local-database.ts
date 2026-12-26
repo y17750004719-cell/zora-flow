@@ -118,6 +118,12 @@ export type Database = {
       };
       chat_sessions: {
         Row: {
+          agent_engine?: string | null;
+          agent_account_id?: string | null;
+          external_session_id?: string | null;
+          builtin_handoff_after?: string | null;
+          agent_model?: string | null;
+          reasoning_effort?: string | null;
           canvas_id: string;
           created_at: string;
           created_by: string | null;

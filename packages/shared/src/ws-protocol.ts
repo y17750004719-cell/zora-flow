@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { runCreateRequestSchema } from "./contracts.js";
 import { streamEventSchema } from "./events.js";
+import { userQuestionAnswerItemSchema } from "./user-question.js";
 
 // --- Server → Client: Push Event (replaces SSE) ---
 
@@ -59,10 +60,24 @@ export const wsResumeCommandSchema = z.object({
   }),
 });
 
+export const wsQuestionAnswerCommandSchema = z.object({
+  type: z.literal("command"),
+  action: z.literal("chat.question_answer"),
+  requestId: z.string().min(1).max(128).optional(),
+  payload: z.object({
+    runId: z.string().min(1),
+    sessionId: z.string().min(1),
+    questionId: z.string().min(1).max(128),
+    action: z.enum(["submit", "cancel"]),
+    answers: z.array(userQuestionAnswerItemSchema).optional(),
+  }),
+});
+
 export const wsCommandSchema = z.discriminatedUnion("action", [
   wsRunCommandSchema,
   wsCancelCommandSchema,
   wsResumeCommandSchema,
+  wsQuestionAnswerCommandSchema,
 ]);
 
 // --- Client → Server: RPC Response ---
@@ -83,6 +98,7 @@ export const wsClientMessageSchema = z.union([
   wsRunCommandSchema,
   wsCancelCommandSchema,
   wsResumeCommandSchema,
+  wsQuestionAnswerCommandSchema,
   wsRpcResponseSchema,
 ]);
 

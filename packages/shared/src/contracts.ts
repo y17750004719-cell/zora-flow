@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentAvatarConfigSchema } from "./agent-avatar.js";
+import { agentEngineIdSchema } from "./agent-runners.js";
 import {
   compactionDetailsSchema,
   contextStatusSchema,
@@ -105,6 +106,8 @@ export const canvasVisibleBoundsSchema = z
 export type CanvasVisibleBounds = z.infer<typeof canvasVisibleBoundsSchema>;
 
 export const runCreateRequestSchema = z.object({
+  agentEngine: agentEngineIdSchema.optional(),
+  agentAccountId: z.string().min(1).optional(),
   sessionId: sessionIdSchema,
   conversationId: conversationIdSchema,
   prompt: z.string(),
@@ -805,6 +808,10 @@ export const modelInfoSchema = z.object({
 export const chatSessionIdSchema = identifierSchema;
 
 export const chatSessionSummarySchema = z.object({
+  agentEngine: agentEngineIdSchema.optional(),
+  agentAccountId: z.string().min(1).nullish(),
+  agentModel: z.string().nullish(),
+  reasoningEffort: thinkingEffortSchema.nullish(),
   id: chatSessionIdSchema,
   title: z.string(),
   updatedAt: timestampSchema,
@@ -825,7 +832,7 @@ export const thinkingBlockSchema = z.object({
 export const systemNoticeBlockSchema = z.object({
   details: compactionDetailsSchema.optional(),
   type: z.literal("system_notice"),
-  noticeType: z.literal("compaction"),
+  noticeType: z.enum(["compaction", "account_switched"]),
   message: z.string().min(1),
   timestamp: timestampSchema,
 });

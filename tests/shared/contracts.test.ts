@@ -45,6 +45,34 @@ import {
 import * as sharedExports from "../../packages/shared/src/index.js";
 
 describe("@zora/shared contracts", () => {
+  it("validates dynamic thinking identifiers and keeps Gemini's native baseline", () => {
+    const {
+      thinkingEffortSchema,
+      chatModelThinkingCapabilitySchema,
+      getGeminiThinkingConfig,
+    } = sharedExports;
+    const efforts = ["max", "ultra", "persistent", "Future_Level-2"];
+    expect(
+      chatModelThinkingCapabilitySchema.parse({
+        supported: true,
+        mode: "levels",
+        efforts,
+        defaultEffort: "ultra",
+      }),
+    ).toMatchObject({ efforts, defaultEffort: "ultra" });
+    for (const effort of ["", "a b", "bad!", "_high", "a".repeat(33)]) {
+      expect(thinkingEffortSchema.safeParse(effort).success).toBe(false);
+    }
+    for (const effort of efforts) {
+      expect(getGeminiThinkingConfig("gemini-2.5-flash", true, effort)).toEqual(
+        {
+          includeThoughts: true,
+          thinkingBudget: -1,
+        },
+      );
+    }
+  });
+
   it("validates the saved output marker and persisted download receipt", () => {
     const marker = backgroundJobSchema.pick({ has_saved_output: true });
     for (const value of [true, false, undefined]) {
@@ -1530,6 +1558,8 @@ describe("@zora/shared contracts", () => {
       "run_conflict",
       "run_failed",
       "tool_failed",
+      "agent_runner_rate_limited",
+      "agent_runner_overloaded",
     ]);
     expect(JSON.parse(JSON.stringify(errorCodeValues))).toEqual(
       errorCodeValues,

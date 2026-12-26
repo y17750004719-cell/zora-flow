@@ -25,6 +25,12 @@ export type ToolPermission = {
 };
 
 export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
+  ask_user: {
+    readonly: true,
+    requiresApproval: false,
+    capabilities: [],
+    riskLevel: "safe",
+  },
   list_images: {
     readonly: true,
     requiresApproval: false,

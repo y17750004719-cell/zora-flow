@@ -6,6 +6,8 @@ export const errorCodeValues = [
   "run_conflict",
   "run_failed",
   "tool_failed",
+  "agent_runner_rate_limited",
+  "agent_runner_overloaded",
 ] as const;
 
 export const errorCodeSchema = z.enum(errorCodeValues);

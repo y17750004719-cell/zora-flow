@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { contextStatusSchema, tokenUsageSchema } from "./context.js";
 import { runPerformanceSchema, sessionStatsSchema } from "./session-stats.js";
+import {
+  userQuestionRequestSchema,
+  userQuestionResolutionSchema,
+} from "./user-question.js";
 
+import { agentEngineIdSchema } from "./agent-runners.js";
 import { toolArtifactSchema } from "./artifacts.js";
 import {
   conversationIdSchema,
@@ -139,10 +144,34 @@ export const billingErrorEventSchema = z.object({
 
 export const streamEventSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("account.switched"),
+    runId: runIdSchema,
+    timestamp: timestampSchema,
+    engineId: agentEngineIdSchema,
+    fromAccountId: z.string().min(1),
+    fromAccountLabel: z.string(),
+    toAccountId: z.string().min(1),
+    toAccountLabel: z.string(),
+    reason: z.string(),
+    message: z.string().min(1),
+  }),
+  z.object({
     type: z.literal("context.updated"),
     runId: runIdSchema,
     timestamp: timestampSchema,
     status: contextStatusSchema,
+  }),
+  z.object({
+    type: z.literal("user_question.requested"),
+    runId: runIdSchema,
+    timestamp: timestampSchema,
+    request: userQuestionRequestSchema,
+  }),
+  z.object({
+    type: z.literal("user_question.resolved"),
+    runId: runIdSchema,
+    timestamp: timestampSchema,
+    resolution: userQuestionResolutionSchema,
   }),
   runStartedEventSchema,
   messageDeltaEventSchema,
@@ -172,6 +201,17 @@ export function compactionNotice(
     noticeType: "compaction",
     details: event.metadata,
     message: "较早的对话已整理为摘要，历史消息和图片仍可查看。",
+    timestamp: event.timestamp,
+  };
+}
+
+export function accountSwitchNotice(
+  event: Extract<StreamEvent, { type: "account.switched" }>,
+): SystemNoticeBlock {
+  return {
+    type: "system_notice",
+    noticeType: "account_switched",
+    message: event.message,
     timestamp: event.timestamp,
   };
 }

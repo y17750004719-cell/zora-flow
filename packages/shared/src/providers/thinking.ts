@@ -1,17 +1,9 @@
-import type {
-  ChatModelThinkingCapability,
-  ThinkingControlMode,
-  ThinkingEffort,
-} from "@zora/addon-sdk";
+import type { ThinkingControlMode } from "@zora/addon-sdk";
 import { z } from "zod";
 
-export type {
-  ChatModelThinkingCapability,
-  ThinkingControlMode,
-  ThinkingEffort,
-} from "@zora/addon-sdk";
+export type { ThinkingControlMode } from "@zora/addon-sdk";
 
-export const thinkingEffortSchema = z.enum([
+export const BUILTIN_THINKING_EFFORTS = [
   "default",
   "off",
   "on",
@@ -19,14 +11,39 @@ export const thinkingEffortSchema = z.enum([
   "medium",
   "high",
   "xhigh",
-]);
+] as const;
+export const KNOWN_THINKING_EFFORTS = [
+  "default",
+  "off",
+  "on",
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+  "persistent",
+] as const;
+export type ThinkingEffort =
+  | (typeof KNOWN_THINKING_EFFORTS)[number]
+  | (string & {});
+export const SAFE_THINKING_EFFORT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
+export const thinkingEffortSchema: z.ZodType<ThinkingEffort> = z
+  .string()
+  .regex(SAFE_THINKING_EFFORT_PATTERN);
 export const thinkingControlModeSchema = z.enum(["none", "toggle", "levels"]);
 export const chatModelThinkingCapabilitySchema = z.object({
   supported: z.boolean(),
   mode: thinkingControlModeSchema,
   efforts: z.array(thinkingEffortSchema).readonly(),
-  defaultEffort: z.literal("default"),
+  defaultEffort: thinkingEffortSchema,
 });
+
+export type ChatModelThinkingCapability = z.infer<
+  typeof chatModelThinkingCapabilitySchema
+>;
 
 const noThinking: ChatModelThinkingCapability = {
   supported: false,
@@ -107,7 +124,7 @@ export function resolveChatModelThinkingCapability(input: {
     return noThinking;
   if (rule?.thinkingEfforts)
     return capability(
-      thinkingEffortSchema.options.filter(
+      BUILTIN_THINKING_EFFORTS.filter(
         (effort) =>
           (!gemini || effort !== "xhigh") &&
           rule.thinkingEfforts?.includes(effort),
@@ -203,8 +220,11 @@ export function getGeminiThinkingConfig(
     return family === "budget"
       ? { includeThoughts: false, thinkingBudget: 0 }
       : { includeThoughts: false, thinkingLevel: "MINIMAL" };
-  if (effort === "xhigh") return baseline;
+  const level = (["low", "medium", "high"] as const).find(
+    (value) => value === effort,
+  );
+  if (!level) return baseline;
   return family === "budget"
-    ? { includeThoughts: true, thinkingBudget: thinkingBudgets[effort] }
-    : { includeThoughts: true, thinkingLevel: thinkingLevels[effort] };
+    ? { includeThoughts: true, thinkingBudget: thinkingBudgets[level] }
+    : { includeThoughts: true, thinkingLevel: thinkingLevels[level] };
 }

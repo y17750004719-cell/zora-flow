@@ -9,6 +9,21 @@ import {
 } from "../../packages/shared/src/index.js";
 
 describe("agent tool permissions", () => {
+  it("registers ask_user as safe and read-only", () => {
+    expect(getToolPermission("ask_user")).toEqual({
+      readonly: true,
+      requiresApproval: false,
+      capabilities: [],
+      riskLevel: "safe",
+    });
+    expect(isToolReadonly("ask_user")).toBe(true);
+    expect(isToolRequiresApproval("ask_user")).toBe(false);
+    expect(isToolProhibited("ask_user")).toBe(false);
+    const question = { name: "ask_user" };
+    expect(filterProhibitedTools([question, { name: "execute" }])).toEqual([
+      question,
+    ]);
+  });
   it.each(["safe", "medium", "high", "prohibited"] as const)(
     "keeps approval independent of %s risk",
     (riskLevel) => {
