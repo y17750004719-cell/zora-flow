@@ -1,6 +1,8 @@
 import type { StructuredTool } from "@langchain/core/tools";
 import type { BackendFactory, BackendProtocol } from "deepagents";
 import type { AgentMediaPreferences } from "../agent-config.js";
+import type { PendingQuestionRegistry } from "../pending-question-registry.js";
+import { createAskUserTool } from "./ask-user.js";
 
 import type { ProviderConnection } from "../../config/env.js";
 import type { LocalClient } from "../../database/user.js";
@@ -62,6 +64,7 @@ const imageSearchRouter = new ImageSearchRouter();
 export function createMainAgentTools(
   backend: BackendProtocol | BackendFactory,
   deps: {
+    pendingQuestions?: PendingQuestionRegistry | undefined;
     createUserClient: (accessToken: string) => LocalClient;
     imageVision: ImageVision;
     mediaPreferences?: AgentMediaPreferences | undefined;
@@ -95,6 +98,9 @@ export function createMainAgentTools(
     }),
     // File persistence and image editing mutate user content and are disabled.
   ];
+
+  if (deps.pendingQuestions)
+    tools.push(createAskUserTool(deps.pendingQuestions));
 
   if (deps.providerConnections?.some(isImageSearchConnection)) {
     tools.push(

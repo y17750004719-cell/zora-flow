@@ -524,6 +524,9 @@ export function createImageHarness(deps: {
       const caps = getAvailableImageModels().find(
         ({ id }) => id === model,
       )?.imageCapabilities;
+      const effectiveOutputFormat =
+        args.outputFormat ??
+        (manual ? preference.params?.outputFormat : undefined);
       let aspectRatio = args.aspectRatio;
       if (
         inputs.length &&
@@ -531,8 +534,7 @@ export function createImageHarness(deps: {
           preference.params?.aspectRatio === IMAGE_ASPECT_RATIO_AUTO) &&
         !args.aspectRatio &&
         !args.size &&
-        args.outputFormat !== "gif" &&
-        (!manual || preference.params?.outputFormat !== "gif") &&
+        effectiveOutputFormat !== "gif" &&
         imageModelSupportsAspectRatio(caps) &&
         caps?.aspectRatios?.length
       ) {

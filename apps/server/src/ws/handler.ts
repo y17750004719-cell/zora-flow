@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
+import type { PendingQuestionRegistry } from "../agent/pending-question-registry.js";
 
 import {
   type RunCreateRequest,
   type WsResumeCommand,
+  accountSwitchNotice,
   compactionNotice,
   normalizeStreamEvent,
   wsCommandSchema,
   wsRpcResponseSchema,
 } from "@zora/shared";
 import type { ContentBlock, StreamEvent, ToolBlock } from "@zora/shared";
+import { AgentRunnerDisabledError } from "../agent/runners/registry.js";
 import type { AgentRunService } from "../agent/runtime.js";
 import type {
   AuthenticatedUser,
@@ -31,6 +34,8 @@ import type { CanvasEventBuffer } from "./event-buffer.js";
 import { createPipelineLogger } from "./logger.js";
 
 type RegisterWsOptions = {
+  pendingQuestions?: PendingQuestionRegistry;
+  resolveAgentEngine?: AgentRunService["resolveEngine"];
   agentRuns: AgentRunService;
   agentRunMetadataService?: AgentRunMetadataService;
   auth?: RequestAuthenticator;
@@ -217,6 +222,12 @@ async function authenticateAndBind(
               : {}),
             ...(p.mentions !== undefined ? { mentions: p.mentions } : {}),
             ...(p.model !== undefined ? { model: p.model } : {}),
+            ...(p.agentEngine !== undefined
+              ? { agentEngine: p.agentEngine }
+              : {}),
+            ...(p.agentAccountId !== undefined
+              ? { agentAccountId: p.agentAccountId }
+              : {}),
             ...(p.thinkingEffort !== undefined
               ? { thinkingEffort: p.thinkingEffort }
               : {}),
@@ -247,6 +258,37 @@ async function authenticateAndBind(
             ...(found ? {} : { error: "Run not found" }),
           },
         });
+      } else if (msg.action === "chat.question_answer") {
+        const command = msg;
+        void (async () => {
+          let authorized = false;
+          try {
+            if (options.threadService) {
+              await options.threadService.resolveOwnedSessionThread(
+                authenticatedUser,
+                command.payload.sessionId,
+              );
+              authorized = true;
+            }
+          } catch {
+            authorized = false;
+          }
+          const status = authorized
+            ? (options.pendingQuestions?.resolveAnswer({
+                ...command.payload,
+                userId: authenticatedUser.id,
+              }) ?? "not_found")
+            : "forbidden";
+          connectionManager.sendTo(connectionId, {
+            type: "command.ack",
+            action: command.action,
+            payload: {
+              ...(command.requestId ? { requestId: command.requestId } : {}),
+              questionId: command.payload.questionId,
+              status: status === "ok" ? "accepted" : status,
+            },
+          });
+        })();
       } else if (msg.action === "canvas.resume") {
         const current = ++resumeRequest;
         void resumeCanvas(
@@ -301,7 +343,7 @@ async function resumeCanvas(
   } = options;
   const scoped = payload.replayScope === "session" && Boolean(sessionId);
   let authorized = true;
-  if (scoped && sessionId && threadService) {
+  if (sessionId && threadService) {
     try {
       authorized =
         (await threadService.resolveOwnedSessionThread(user, sessionId))
@@ -354,6 +396,15 @@ async function resumeCanvas(
     payload: {
       ...(requestId ? { requestId } : {}),
       canvasId,
+      ...(authorized && sessionId && threadService
+        ? {
+            pendingQuestions:
+              options.pendingQuestions?.listPendingForSession(
+                user.id,
+                sessionId,
+              ) ?? [],
+          }
+        : {}),
       latestSeq: authorized ? (eventBuffer?.getLatestSeq(canvasId) ?? 0) : 0,
       ...(scoped
         ? {
@@ -451,7 +502,11 @@ async function handleRunCommand(
     );
   } catch (error) {
     log.error("run_start_failed", { error: sanitizeErrorForClient(error) });
-    reject("run_start_failed");
+    reject(
+      error instanceof AgentRunnerDisabledError
+        ? error.code
+        : "run_start_failed",
+    );
   } finally {
     claim.release();
   }
@@ -471,7 +526,16 @@ async function runClaimedCommand(
   log: ReturnType<typeof createPipelineLogger>,
 ) {
   let model: string | undefined;
-  if (!payload.model && services.settingsService && services.viewerService) {
+  const engine =
+    services.resolveAgentEngine?.(payload.agentEngine) ??
+    payload.agentEngine ??
+    "builtin";
+  if (
+    engine === "builtin" &&
+    !payload.model &&
+    services.settingsService &&
+    services.viewerService
+  ) {
     try {
       const viewer =
         await services.viewerService.ensureViewer(authenticatedUser);
@@ -604,6 +668,8 @@ async function runClaimedCommand(
         else assistantBlocks[index] = block;
       } else if (normalizedEvent.type === "context.compacted") {
         assistantBlocks.push(compactionNotice(normalizedEvent));
+      } else if (normalizedEvent.type === "account.switched") {
+        assistantBlocks.push(accountSwitchNotice(normalizedEvent));
       } else if (normalizedEvent.type === "message.delta") {
         if (lastBlock && lastBlock.type === "text") {
           (lastBlock as { type: "text"; text: string }).text +=

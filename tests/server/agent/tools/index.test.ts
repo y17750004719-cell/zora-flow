@@ -1,6 +1,34 @@
+import { filterProhibitedTools } from "@zora/shared";
 import { describe, expect, it, vi } from "vitest";
 
+import { readonlyToolsMiddleware } from "../../../../apps/server/src/agent/readonly-tools.js";
 import { createMainAgentTools } from "../../../../apps/server/src/agent/tools/index.js";
+
+it("keeps the main agent ask_user tool through filtering and middleware", async () => {
+  const tools = createMainAgentTools({} as never, {
+    createUserClient: vi.fn() as never,
+    imageVision: { tools: [] } as never,
+    providerConnections: [],
+    pendingQuestions: {} as never,
+  });
+  const question = tools.find((tool) => tool.name === "ask_user");
+  expect(question).toBeDefined();
+  expect(filterProhibitedTools(tools)).toContain(question);
+  const modelHandler = vi.fn().mockResolvedValue("allowed");
+  await readonlyToolsMiddleware.wrapModelCall?.(
+    { tools } as never,
+    modelHandler,
+  );
+  expect(modelHandler.mock.calls[0]?.[0].tools).toContain(question);
+  const request = {
+    toolCall: { name: "ask_user", id: "question-1", args: {} },
+  };
+  const handler = vi.fn().mockResolvedValue("allowed");
+  expect(
+    await readonlyToolsMiddleware.wrapToolCall?.(request as never, handler),
+  ).toBe("allowed");
+  expect(handler).toHaveBeenCalledWith(request);
+});
 
 function createTools(providerConnections: unknown[]) {
   return createMainAgentTools({} as never, {

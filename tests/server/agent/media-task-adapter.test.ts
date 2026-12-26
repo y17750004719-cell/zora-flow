@@ -909,7 +909,7 @@ it("cancels during download retry backoff", async () => {
   expect(f.uploadFile).not.toHaveBeenCalled();
 });
 
-it("creates canonical queue payloads from both manual preferences", async () => {
+it("creates canonical queue payloads from manual preferences and image overrides", async () => {
   const f = fixture({
     imageGenerationPreference: {
       mode: "manual",
@@ -933,7 +933,7 @@ it("creates canonical queue payloads from both manual preferences", async () => 
       payload: expect.objectContaining({
         model: "image-model",
         resolution: "2k",
-        aspect_ratio: "16:9",
+        aspect_ratio: "1:1",
       }),
     }),
     expect.objectContaining({
@@ -949,8 +949,8 @@ it("creates canonical queue payloads from both manual preferences", async () => 
 });
 
 it.each([
-  { edit: false, selectedRatio: "2:3", candidate: "1:1", wireRatio: "2:3" },
-  { edit: true, selectedRatio: "2:3", candidate: "1:1", wireRatio: "2:3" },
+  { edit: false, selectedRatio: "2:3", candidate: "1:1", wireRatio: "1:1" },
+  { edit: true, selectedRatio: "2:3", candidate: "1:1", wireRatio: "1:1" },
   { edit: true, selectedRatio: "auto", candidate: "1:1", wireRatio: "1:1" },
   { edit: true, selectedRatio: "auto", candidate: "16:9", wireRatio: "16:9" },
   {
@@ -969,7 +969,7 @@ it.each([
     edit: false,
     selectedRatio: undefined,
     candidate: "16:9",
-    wireRatio: "1:1",
+    wireRatio: "16:9",
   },
 ])(
   "matches JSON/multipart and snapshots: edit=$edit selected=$selectedRatio candidate=$candidate wire=$wireRatio",
@@ -1054,33 +1054,27 @@ it.each([
       ],
       generate: provider.generate.bind(provider),
     });
-    const contradictory = {
+    const request = {
       title: input.title,
       prompt: input.prompt,
       ...(candidate !== undefined ? { aspectRatio: candidate } : {}),
-      resolution: "4k",
-      quality: "low",
       ...(edit ? { inputImages: [reference] } : {}),
     };
     const directTool = createImageGenerateTool({ preference });
     const properties =
       z.toJSONSchema(directTool.schema, { io: "input" }).properties ?? {};
-    expect(Object.keys(properties).sort()).toEqual(
-      selectedRatio === "auto"
-        ? ["aspectRatio", "inputImages", "prompt", "title"]
-        : ["inputImages", "prompt", "title"],
-    );
-    if (selectedRatio === "auto") {
-      await expect(
-        directTool.invoke({ ...contradictory, model: "forged" }),
-      ).rejects.toThrow();
-      expect(posts).toBe(0);
-    }
+    expect(properties).toHaveProperty("aspectRatio");
+    expect(properties).toHaveProperty("resolution");
+    expect(properties).not.toHaveProperty("model");
+    await expect(
+      directTool.invoke({ ...request, model: "forged" }),
+    ).rejects.toThrow();
+    expect(posts).toBe(0);
     const message = await directTool.invoke({
       type: "tool_call",
       name: directTool.name,
       id: "fixture-image-call",
-      args: contradictory,
+      args: request,
     });
     const direct = JSON.parse(String(message.content));
     const { submitImageJob } = tasks;
@@ -1088,7 +1082,7 @@ it.each([
     const queued = await createImageGenerateTool({
       preference,
       submitImageJob,
-    }).invoke(contradictory);
+    }).invoke(request);
     const prepared = fromImageJobPayload(createJob.mock.calls[0]?.[1].payload);
     await provider.generate(prepared.params);
     expect(posts).toBe(2);
@@ -1119,7 +1113,7 @@ it.each([
       for (const invalid of ["21:9", "auto"]) {
         for (const tool of [directTool, queuedTool]) {
           expect(
-            await tool.invoke({ ...contradictory, aspectRatio: invalid }),
+            await tool.invoke({ ...request, aspectRatio: invalid }),
           ).toMatchObject({
             error: expect.any(String),
             generationDetails: {
@@ -1339,7 +1333,7 @@ it.each(["auto", "manual"] as const)(
   },
 );
 
-it("does not expose, queue, forward or display a ratio for a no-ratio model", async () => {
+it("rejects explicit manual ratios for a no-ratio model", async () => {
   const model = "no-ratio:fixture";
   const preference = {
     mode: "manual" as const,
@@ -1374,20 +1368,18 @@ it("does not expose, queue, forward or display a ratio for a no-ratio model", as
   const tool = createImageGenerateTool({ preference, submitImageJob });
   expect(
     z.toJSONSchema(tool.schema, { io: "input" }).properties,
-  ).not.toHaveProperty("aspectRatio");
+  ).toHaveProperty("aspectRatio");
   const result = await tool.invoke({
     title: f.input.title,
     prompt: f.input.prompt,
     aspectRatio: "16:9",
   });
-  expect(result.generationDetails).toMatchObject({
-    selected: { aspectRatio: "auto" },
-    effective: { resolution: "1k" },
+  expect(result).toMatchObject({
+    error: "unsupported_option",
+    summary: expect.stringContaining("不会自动切换模型"),
+    generationDetails: { submission: "not_submitted" },
   });
-  expect(result.generationDetails?.effective).not.toHaveProperty("aspectRatio");
-  const payload = f.createJob.mock.calls[0]?.[1].payload;
-  expect(payload).not.toHaveProperty("aspect_ratio");
-  expect(fromImageJobPayload(payload).params).not.toHaveProperty("aspectRatio");
+  expect(f.createJob).not.toHaveBeenCalled();
   expect(generate).not.toHaveBeenCalled();
 });
 

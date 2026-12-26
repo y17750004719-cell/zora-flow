@@ -313,10 +313,25 @@ describe("generate_image schema", () => {
     );
   });
 
-  it("declares only task inputs and still rejects invalid manual calls", async () => {
+  it("declares canonical manual overrides and rejects model injection", async () => {
     const submitImageJob = vi.fn();
+    const locked = {
+      id: "openai/locked:gpt-image-1",
+      provider: "openai/locked",
+      displayName: "Locked GPT Image",
+      description: "Fixture",
+      imageCapabilities: {
+        inputModes: ["text-to-image"] as const,
+        maxOutputs: 1,
+        qualities: ["medium"],
+        resolutions: [],
+        outputFormats: ["png", "jpg"] as const,
+        backgrounds: ["transparent"] as const,
+      },
+    };
     const tool = createImageGenerateTool({
-      preference: { mode: "manual", models: ["test"] },
+      preference: { mode: "manual", models: [locked.id] },
+      availableModels: [locked],
       submitImageJob,
     });
     const { parameters } = convertToOpenAIFunction(tool);
@@ -326,11 +341,16 @@ describe("generate_image schema", () => {
       additionalProperties: false,
     });
     const properties = "properties" in parameters ? parameters.properties : {};
-    expect(Object.keys(properties ?? {}).sort()).toEqual([
-      "inputImages",
-      "prompt",
-      "title",
-    ]);
+    expect(properties).toHaveProperty("background");
+    expect(properties).toHaveProperty("outputFormat");
+    expect(properties).toHaveProperty("aspectRatio");
+    expect(properties).toHaveProperty("resolution");
+    expect(properties).toHaveProperty("quality");
+    expect(properties).toHaveProperty("size");
+    expect(properties).not.toHaveProperty("model");
+    expect(properties).not.toHaveProperty("n");
+    expect(tool.description).toContain(locked.id);
+    expect(tool.description).toContain("backgrounds=transparent");
 
     for (const input of [
       { title: "Image", inputImages: [] },

@@ -1,9 +1,5 @@
 import { isLayerDecompositionOnlyModel } from "@zora/shared";
-import {
-  IMAGE_ASPECT_RATIO_AUTO,
-  type MediaGenerationDetails,
-  imageModelSupportsAspectRatio,
-} from "@zora/shared";
+import type { MediaGenerationDetails } from "@zora/shared";
 import type {
   ImageGenerationOptions,
   ImageGenerationPreference,
@@ -36,14 +32,12 @@ import {
 } from "../media-model-catalog-prompt.js";
 import { resolveImageRequestWithMetadata } from "../media-preference-merge.js";
 import { createAsset } from "./asset-service.js";
-import { manualMediaTaskSchema } from "./manual-media-task-schema.js";
 import { extractReferenceAssetIds } from "./reference-assets.js";
 import { resolveAssetImages } from "./resolve-asset-images.js";
 
 function buildImageGenerateSchema(
   manual: boolean,
   availableModels?: readonly AvailableModel[],
-  autoRatioModel?: AvailableModel,
 ) {
   const models = manual
     ? []
@@ -60,6 +54,9 @@ function buildImageGenerateSchema(
         ),
       prompt: z.string().min(1).describe("Detailed image generation prompt"),
       aspectRatio: imageRequestFields.aspectRatio,
+      size: imageRequestFields.size.describe(
+        "Optional exact WxH pixel size when supported by the selected model. Use size or aspectRatio to specify framing, or omit both to let the provider choose when supported.",
+      ),
       resolution: imageRequestFields.resolution.describe(
         "Output resolution supported by the selected model, including 1.5k for Seedream 5.5.",
       ),
@@ -91,24 +88,8 @@ function buildImageGenerateSchema(
         ),
     })
     .strict();
-  if (manual) {
-    const task = schema.pick({ title: true, prompt: true, inputImages: true });
-    const ratios = autoRatioModel?.imageCapabilities?.aspectRatios;
-    return manualMediaTaskSchema(
-      autoRatioModel
-        ? task.extend({
-            aspectRatio: imageRequestFields.aspectRatio.describe(
-              `Optional concrete W:H ratio for the locked model${ratios ? ` (${ratios.join(", ")})` : ""}. Omit to let the provider choose when supported. Never pass "auto".`,
-            ),
-          })
-        : task,
-      schema,
-    );
-  }
+  if (manual) return schema;
   return schema.extend({
-    size: imageRequestFields.size.describe(
-      "Optional exact WxH pixel size when supported by the selected model. Use size or aspectRatio to specify framing, or omit both to let the provider choose when supported.",
-    ),
     model: modelCatalogField(
       "image",
       models,
@@ -456,14 +437,11 @@ export function createImageGenerateTool(deps?: {
   submitImageJob?: SubmitImageJobFn;
 }) {
   const manual = deps?.preference?.mode === "manual";
-  const model =
-    manual && deps.preference?.params?.aspectRatio === IMAGE_ASPECT_RATIO_AUTO
-      ? (deps.availableModels ?? getAvailableImageModels()).find(
-          ({ id }) => id === deps.preference?.models[0],
-        )
-      : undefined;
-  const autoRatioModel = imageModelSupportsAspectRatio(model?.imageCapabilities)
-    ? model
+  const lockedId = manual ? deps.preference?.models[0] : undefined;
+  const lockedModel = lockedId
+    ? (deps?.availableModels ?? getAvailableImageModels()).find(
+        ({ id }) => id === lockedId,
+      )
     : undefined;
   return tool(
     async (initialInput: ImageGenerateInput, config) => {
@@ -536,13 +514,10 @@ export function createImageGenerateTool(deps?: {
     {
       name: "generate_image",
       description: manual
-        ? `Generate an image with the user’s locked media settings. Pass the task title, prompt, and reference images.${autoRatioModel ? " Only aspectRatio is adjustable: honor an explicit supported ratio, otherwise prefer the actual edit target’s ratio (not a style reference), or choose for the composition when generating from text. Omit when unknown or unsupported by the model unless the user explicitly requested an unsupported ratio; in that case explain the limitation." : " No generation parameters are adjustable."} To change locked options, direct the user to 设置偏好.`
+        ? `Generate one image using the locked model ${lockedId ?? "(unavailable)"}. Omit parameters the user did not specify to keep their saved defaults. For this call, pass only the requested overrides supported by the locked model. If it lacks a requested capability, explain the limitation and direct the user to 设置偏好 to select a compatible model or switch to Auto.
+${lockedModel ? formatImageModelCatalogForAgent([lockedModel]) : ""}`
         : "Choose an available image model and compatible parameters for this task and its reference images. Honor a single structured image-model mention; if no model matches the requirements, explain why.",
-      schema: buildImageGenerateSchema(
-        manual,
-        deps?.availableModels,
-        autoRatioModel,
-      ),
+      schema: buildImageGenerateSchema(manual, deps?.availableModels),
     },
   );
 }

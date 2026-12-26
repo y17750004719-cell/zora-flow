@@ -681,19 +681,26 @@ it.each(["text", "canvas"] as const)(
 it.each([
   { label: "automatic", expected: "4:3" },
   { label: "manual auto", saved: "auto" as const, expected: "4:3" },
+  {
+    label: "saved GIF overridden with PNG",
+    saved: "auto",
+    format: "gif" as const,
+    input: { outputFormat: "png" },
+    expected: "4:3",
+  },
   { label: "manual locked", saved: "16:9" as const, expected: "16:9" },
   { label: "explicit", input: { aspectRatio: "1:1" }, expected: "1:1" },
   { label: "GIF", input: { outputFormat: "gif" }, expected: undefined },
 ])(
   "aligns only eligible aspect ratios for $label",
-  async ({ saved, input, expected }) => {
+  async ({ saved, format, input, expected }) => {
     const f = await fixture(
       saved
         ? {
             preference: {
               mode: "manual",
               models: ["test-image"],
-              params: { aspectRatio: saved },
+              params: { aspectRatio: saved, outputFormat: format },
             },
           }
         : {},

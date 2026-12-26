@@ -6,6 +6,7 @@ import type {
 } from "@langchain/langgraph-checkpoint";
 import { ChatOpenAICompletions, ChatOpenAIResponses } from "@langchain/openai";
 import {
+  BUILTIN_THINKING_EFFORTS,
   type ThinkingEffort,
   classifyConnectionModel,
   getGeminiThinkingConfig,
@@ -24,6 +25,7 @@ import {
 import { resolveModelContext } from "../config/model-profiles.js";
 import type { AgentMediaPreferences } from "./agent-config.js";
 import { contextBudget, geminiOutputBudget } from "./context-budget.js";
+import type { PendingQuestionRegistry } from "./pending-question-registry.js";
 
 import { getProviderAddon } from "../addons/registry.js";
 import {
@@ -77,6 +79,7 @@ export type ZoraAgentFactory = (options: {
 
   backendResult?: AgentBackendResult;
   canvasId?: string;
+  pendingQuestions?: PendingQuestionRegistry | undefined;
   checkpointer?: BaseCheckpointSaver;
   createUserClient?: (accessToken: string) => LocalClient;
   env: ServerEnv;
@@ -97,6 +100,7 @@ export function createZoraDeepAgent(options: {
 
   backendResult?: AgentBackendResult;
   canvasId?: string;
+  pendingQuestions?: PendingQuestionRegistry | undefined;
   checkpointer?: BaseCheckpointSaver;
   createUserClient?: (accessToken: string) => LocalClient;
   env: ServerEnv;
@@ -178,6 +182,7 @@ export function createZoraDeepAgent(options: {
       : {}),
   });
   const tools = createMainAgentTools(backend, {
+    pendingQuestions: options.pendingQuestions,
     webImageProxyRegistry,
     imageVision,
     createUserClient,
@@ -241,7 +246,9 @@ export function createZoraDeepAgent(options: {
       }),
     ] as const,
   });
-  const delegatedTools = tools.filter(({ name }) => name !== "generate_image");
+  const delegatedTools = tools.filter(
+    ({ name }) => name !== "generate_image" && name !== "ask_user",
+  );
   // Assemble the public DeepAgents middleware explicitly so there is one budget/summary owner.
   const middleware = makeMiddleware(true);
   const subAgentMiddleware = makeMiddleware();
@@ -364,9 +371,12 @@ export function createStreamingChatModel(
       throw new Error(
         `${addon.manifest.displayName} API key is not configured.`,
       );
+    const addonEffort = BUILTIN_THINKING_EFFORTS.find(
+      (value) => value === effort,
+    );
     return addon.createChatModel({
       ...retryOptions,
-      ...effortOptions,
+      ...(addonEffort ? { thinkingEffort: addonEffort } : {}),
       apiKey: connection.apiKey,
       modelName,
       maxTokens: outputReserve,

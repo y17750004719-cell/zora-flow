@@ -960,7 +960,7 @@ const providerPatchSchema = providerConnectionSchema
   })
   .refine((patch) => !(patch.clearApiKey && patch.apiKey !== undefined));
 
-function createSerialQueue() {
+export function createSerialQueue() {
   let tail = Promise.resolve();
   return function enqueue<T>(task: () => Promise<T>) {
     const current = tail.then(task);
@@ -972,10 +972,18 @@ function createSerialQueue() {
   };
 }
 
-async function atomicWrite(filePath: string, contents: string, mode?: number) {
+export async function atomicWrite(
+  filePath: string,
+  contents: string,
+  mode?: number,
+) {
   const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(tempPath, contents, { encoding: "utf8", mode });
+    await fs.writeFile(tempPath, contents, {
+      encoding: "utf8",
+      mode,
+      flag: "wx",
+    });
     if (mode !== undefined) await fs.chmod(tempPath, mode);
     await fs.rename(tempPath, filePath);
   } catch (error) {

@@ -18,6 +18,43 @@ afterEach(async () => {
 });
 
 describe("SQLite Zora migration", () => {
+  it("adds v4 without rewriting historical session documents", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zora-sqlite-v3-"));
+    roots.push(root);
+    const database = getSqlite(root);
+    const session = JSON.stringify({
+      id: "session",
+      title: "Old chat",
+      thread_id: "thread",
+      canvas_id: "canvas",
+      custom: "kept",
+    });
+    database
+      .prepare("INSERT INTO chat_sessions (_key, data) VALUES (?, ?)")
+      .run("session", session);
+    database.prepare("DELETE FROM schema_migrations WHERE version = 4").run();
+    closeSqlite(root);
+    const migrated = getSqlite(root);
+    expect(
+      migrated
+        .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        .all(),
+    ).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+    expect(
+      migrated
+        .prepare("SELECT data FROM chat_sessions WHERE _key = 'session'")
+        .get(),
+    ).toEqual({ data: session });
+    closeSqlite(root);
+    expect(
+      getSqlite(root)
+        .prepare(
+          "SELECT count(*) AS count FROM schema_migrations WHERE version = 4",
+        )
+        .get(),
+    ).toEqual({ count: 1 });
+  });
+
   it("checkpoints and atomically migrates a legacy WAL database", async () => {
     const root = await mkdtemp(join(tmpdir(), "zora-sqlite-migration-"));
     roots.push(root);

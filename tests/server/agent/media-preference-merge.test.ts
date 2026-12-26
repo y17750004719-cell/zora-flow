@@ -114,7 +114,7 @@ beforeEach(() => {
 afterEach(clearProviders);
 
 describe("Agent media preferences", () => {
-  it("matches canvas payloads and provider args while ignoring conflicting tool parameters", async () => {
+  it("matches canvas payloads and provider args with manual image overrides", async () => {
     const savedImage = resolveImageRequestWithPreference(
       image,
       imagePreference,
@@ -128,7 +128,7 @@ describe("Agent media preferences", () => {
     const canvasImage = prepareCanonicalImageRequest({
       model: "image/manual",
       prompt: image.prompt,
-      aspect_ratio: "16:9",
+      aspect_ratio: "1:1",
       resolution: "2k",
       quality: "high",
     });
@@ -481,7 +481,7 @@ describe("Agent media preferences", () => {
 it("uses canonical model defaults for omitted manual settings", async () => {
   const imageResult = await createImageGenerateTool({
     preference: { mode: "manual", models: ["image/default"] },
-  }).invoke({ ...image, resolution: "4k" });
+  }).invoke(image);
   expect(imageResult.error).toBeUndefined();
   expect(imageResult.generationDetails).toMatchObject({
     selected: {},
@@ -498,7 +498,7 @@ it("uses canonical model defaults for omitted manual settings", async () => {
   });
 });
 
-it("locks supported image format fields and discards unavailable edit formats", () => {
+it("preserves supported saved output settings and discards unavailable edit formats", () => {
   const id = "fixture:format-model";
   const formatModel = {
     ...imageModels[0],
@@ -534,23 +534,7 @@ it("locks supported image format fields and discards unavailable edit formats", 
     models: [formatModel],
     generate: genImage,
   });
-  const forged = {
-    ...image,
-    model: id,
-    outputFormat: "png" as const,
-    background: "opaque" as const,
-    quality: "low",
-    outputCompression: 10,
-    complexity: "low" as const,
-    moderation: "low" as const,
-    thinkingLevel: "high" as const,
-    n: 9,
-    size: "1024x1024",
-    frameCount: 2,
-    frameDurationMs: 100,
-    svg: { reasoning: { effort: "high" as const } },
-  };
-  const edit = { ...forged, inputImages: [imageUrl] };
+  const edit = { ...image, inputImages: [imageUrl] };
   const base = { mode: "manual" as const, models: [id] };
   const webp = {
     outputFormat: "webp" as const,
@@ -576,10 +560,100 @@ it("locks supported image format fields and discards unavailable edit formats", 
   };
   for (const params of [gif, svg]) {
     expect(
-      resolveImageRequestWithPreference(forged, { ...base, params }),
+      resolveImageRequestWithPreference(image, { ...base, params }),
     ).toEqual({ ...image, model: id, ...params });
     expect(
       resolveImageRequestWithPreference(edit, { ...base, params }),
     ).toEqual({ ...image, model: id, inputImages: [imageUrl] });
   }
+});
+
+it("applies only compatible one-off overrides on the locked connection", () => {
+  const id = "openai/locked:gpt-image-1";
+  const other = "openai/other:gpt-image-1";
+  const fixture = {
+    ...imageModels[0],
+    id,
+    displayName: "GPT Image fixture",
+    description: "GPT Image fixture",
+    imageCapabilities: {
+      ...imageModels[0]?.imageCapabilities,
+      inputModes: ["text-to-image"] as const,
+      outputFormats: ["jpg", "png"] as const,
+      backgrounds: ["opaque", "transparent"] as const,
+      qualities: ["medium"],
+      resolutions: ["1k", "2k"],
+      maxOutputs: 1,
+      supportsOutputCompression: true,
+      supportsExactSize: true,
+    },
+  };
+  registerImageProvider({
+    name: "openai/locked",
+    models: [fixture],
+    generate: genImage,
+  });
+  registerImageProvider({
+    name: "openai/other",
+    models: [{ ...fixture, id: other }],
+    generate: genImage,
+  });
+  const params = Object.freeze({
+    outputFormat: "jpg" as const,
+    outputCompression: 80,
+    aspectRatio: "16:9",
+    quality: "medium",
+    resolution: "1k",
+  });
+  const preference = { mode: "manual" as const, models: [id], params };
+  const merge = (
+    options: Parameters<typeof resolveImageRequestWithPreference>[0],
+  ) => resolveImageRequestWithPreference(options, preference);
+  expect(merge({ ...image, background: "transparent" })).toEqual({
+    ...image,
+    model: id,
+    background: "transparent",
+    outputFormat: "png",
+    aspectRatio: "16:9",
+    quality: "medium",
+    resolution: "1k",
+  });
+  expect(merge(image)).toEqual({ ...image, model: id, ...params });
+  expect(
+    merge({ ...image, aspectRatio: "1:1", resolution: "2k" }),
+  ).toMatchObject({
+    model: id,
+    aspectRatio: "1:1",
+    resolution: "2k",
+    quality: "medium",
+  });
+  const sized = merge({ ...image, size: "1024x1024" });
+  expect(sized).toMatchObject({ model: id, size: "1024x1024" });
+  expect(sized).not.toHaveProperty("aspectRatio");
+  for (const overrides of [
+    { background: "transparent", outputFormat: "jpg" },
+    { outputFormat: "png", outputCompression: 80 },
+    { size: "1024x1024", aspectRatio: "1:1" },
+  ] as const) {
+    expect(() => merge({ ...image, ...overrides })).toThrow(
+      expect.objectContaining({ code: "unsupported_option" }),
+    );
+  }
+  expect(() => merge({ ...image, model: other })).toThrow(/无法切换生成模型/);
+  expect(() =>
+    resolveImageRequestWithPreference(image, preference, [other]),
+  ).toThrow(/选择提及的生图模型/);
+  expect(() =>
+    resolveImageRequestWithPreference(
+      { ...image, background: "transparent" },
+      imagePreference,
+    ),
+  ).toThrow(
+    expect.objectContaining({
+      code: "unsupported_option",
+      message: expect.stringMatching(
+        /锁定模型 image\/manual.*不会自动切换模型.*设置偏好.*自动模式/,
+      ),
+    }),
+  );
 });

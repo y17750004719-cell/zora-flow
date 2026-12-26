@@ -11,6 +11,7 @@ import { createAgentRunService } from "../../../apps/server/src/agent/runtime.js
 import { loadServerEnv } from "../../../apps/server/src/config/env.js";
 import { createLocalRequestAuthenticator } from "../../../apps/server/src/database/user.js";
 import type { ChatService } from "../../../apps/server/src/features/chat/chat-service.js";
+import { registerRunRoutes } from "../../../apps/server/src/http/runs.js";
 import { ConnectionManager } from "../../../apps/server/src/ws/connection-manager.js";
 import { CanvasEventBuffer } from "../../../apps/server/src/ws/event-buffer.js";
 import { registerWsRoute } from "../../../apps/server/src/ws/handler.js";
@@ -551,6 +552,18 @@ describe("Agent WebSocket stream", () => {
           };
           yield {
             event: "on_tool_start",
+            name: "ask_user",
+            run_id: "question-tool",
+            data: { input: { questions: [{ id: "q", question: "Which?" }] } },
+          };
+          yield {
+            event: "on_tool_end",
+            name: "ask_user",
+            run_id: "question-tool",
+            data: { output: { status: "answered", summary: "Which?: A" } },
+          };
+          yield {
+            event: "on_tool_start",
             name: "web_search",
             run_id: "orphaned-tool",
             data: { input: { query: "DeepSeek" } },
@@ -585,6 +598,7 @@ describe("Agent WebSocket stream", () => {
         listMessagePage: vi.fn(),
         listSessions: vi.fn(),
         updateSessionTitle: vi.fn(),
+        updateSessionAgentBinding: vi.fn(),
       },
       connectionManager: new ConnectionManager(),
     });
@@ -659,6 +673,8 @@ describe("Agent WebSocket stream", () => {
       "tool.started",
       "tool.completed",
       "tool.started",
+      "tool.completed",
+      "tool.started",
       "run.save_pending",
       "run.completed",
     ]);
@@ -716,6 +732,18 @@ describe("Agent WebSocket stream", () => {
             },
             {
               type: "tool",
+              toolCallId: "question-tool",
+              toolName: "ask_user",
+              status: "completed",
+              startedAt: expect.any(Number),
+              completedAt: expect.any(Number),
+              durationMs: expect.any(Number),
+              input: { questions: [{ id: "q", question: "Which?" }] },
+              output: { status: "answered", summary: "Which?: A" },
+              outputSummary: "Which?: A",
+            },
+            {
+              type: "tool",
               toolCallId: "orphaned-tool",
               toolName: "web_search",
               status: "completed",
@@ -736,10 +764,139 @@ describe("Agent WebSocket stream", () => {
       expect.objectContaining({
         configurable: {
           access_token: "local",
+          run_id: "run-1",
           session_id: "session-1",
           user_id: LOCAL_USER_ID,
         },
       }),
     );
   });
+});
+
+it("restores an owned pending question after reconnect and accepts its answer", async () => {
+  const { PendingQuestionRegistry } = await import(
+    "../../../apps/server/src/agent/pending-question-registry.js"
+  );
+  const pendingQuestions = new PendingQuestionRegistry();
+  const pending = pendingQuestions.ask({
+    userId: LOCAL_USER_ID,
+    canvasId: "canvas",
+    runId: "run",
+    sessionId: "session",
+    toolCallId: "tool",
+    source: "builtin",
+    questions: [
+      {
+        id: "q",
+        question: "Choose",
+        multiSelect: false,
+        allowOther: true,
+        options: [],
+      },
+    ],
+    signal: new AbortController().signal,
+  });
+  const server = Fastify();
+  servers.push(server);
+  await server.register(websocket);
+  await registerWsRoute(server, {
+    agentRuns: {} as never,
+    auth: createLocalRequestAuthenticator(),
+    connectionManager: new ConnectionManager(),
+    pendingQuestions,
+    threadService: {
+      resolveOwnedSessionThread: async () => ({ canvasId: "canvas" }),
+    } as never,
+  });
+  await registerRunRoutes(server, {} as never, {
+    auth: createLocalRequestAuthenticator(),
+    pendingQuestions,
+  });
+  await server.listen({ host: "127.0.0.1", port: 0 });
+  const address = server.server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Missing address");
+  const connect = async () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${address.port}/api/ws`);
+    sockets.push(socket);
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", resolve);
+      socket.once("error", reject);
+    });
+    return socket;
+  };
+  const first = await connect();
+  first.close();
+  const socket = await connect();
+  const messages: Array<{ action: string; payload: Record<string, unknown> }> =
+    [];
+  socket.on("message", (raw) => {
+    const message = JSON.parse(raw.toString());
+    if (message.type === "command.ack") messages.push(message);
+  });
+  socket.send(
+    JSON.stringify({
+      type: "command",
+      action: "canvas.resume",
+      payload: {
+        canvasId: "canvas",
+        sessionId: "session",
+        replayScope: "session",
+      },
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(messages[0]?.payload.pendingQuestions).toEqual([pending.request]),
+  );
+  socket.send(
+    JSON.stringify({
+      type: "command",
+      action: "chat.question_answer",
+      requestId: "answer",
+      payload: {
+        runId: "run",
+        sessionId: "session",
+        questionId: pending.request.questionId,
+        action: "cancel",
+      },
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(messages[1]).toMatchObject({
+      action: "chat.question_answer",
+      payload: { requestId: "answer", status: "accepted" },
+    }),
+  );
+  expect((await pending.result).status).toBe("canceled");
+  const second = pendingQuestions.ask({
+    userId: LOCAL_USER_ID,
+    canvasId: "canvas",
+    runId: "run",
+    sessionId: "session",
+    toolCallId: "tool-2",
+    source: "builtin",
+    questions: [
+      {
+        id: "q",
+        question: "Choose",
+        multiSelect: false,
+        allowOther: true,
+        options: [],
+      },
+    ],
+    signal: new AbortController().signal,
+  });
+  const base = `http://127.0.0.1:${address.port}/api/agent/runs/run/questions`;
+  const snapshot = (await (await fetch(`${base}/pending`)).json()) as {
+    pendingQuestions: unknown[];
+  };
+  expect(snapshot.pendingQuestions).toEqual([second.request]);
+  const answer = await fetch(`${base}/${second.request.questionId}/answer`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sessionId: "session", action: "cancel" }),
+  });
+  expect(await answer.json()).toEqual({ status: "accepted" });
+  expect((await second.result).status).toBe("canceled");
+  pendingQuestions.dispose();
 });

@@ -155,3 +155,16 @@ describe("buildApp", () => {
     expect(balance.statusCode).toBe(404);
   });
 });
+
+it("disposes pending questions on app close", async () => {
+  const { vi } = await import("vitest");
+  const { PendingQuestionRegistry } = await import(
+    "../../apps/server/src/agent/pending-question-registry.js"
+  );
+  const dispose = vi.spyOn(PendingQuestionRegistry.prototype, "dispose");
+  const app = createApp();
+  await app.ready();
+  await app.close();
+  expect(dispose).toHaveBeenCalled();
+  dispose.mockRestore();
+});

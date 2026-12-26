@@ -1,4 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { z } from "zod";
+import type { PendingQuestionRegistry } from "../agent/pending-question-registry.js";
 import {
   isZodError,
   sendDomainError,
@@ -11,6 +13,7 @@ import {
   runCreateResponseSchema,
 } from "@zora/shared";
 
+import { AgentRunnerDisabledError } from "../agent/runners/registry.js";
 import type { AgentRunService } from "../agent/runtime.js";
 import type { RequestAuthenticator } from "../database/user.js";
 import {
@@ -28,6 +31,8 @@ export async function registerRunRoutes(
   app: FastifyInstance,
   agentRuns: AgentRunService,
   options: {
+    pendingQuestions?: PendingQuestionRegistry;
+    resolveAgentEngine?: AgentRunService["resolveEngine"];
     agentRunMetadataService?: AgentRunMetadataService;
     auth?: RequestAuthenticator;
     settingsService?: SettingsService;
@@ -35,6 +40,81 @@ export async function registerRunRoutes(
     viewerService?: ViewerService;
   } = {},
 ) {
+  app.get(
+    "/api/sessions/:sessionId/questions/pending",
+    async (request, reply) => {
+      const user = await options.auth?.authenticate(request);
+      if (!user) return sendUnauthorized(reply);
+      const { sessionId } = request.params as { sessionId: string };
+      if (!options.threadService)
+        return reply.code(503).send({ status: "unavailable" });
+      try {
+        await options.threadService.resolveOwnedSessionThread(user, sessionId);
+      } catch (error) {
+        if (error instanceof ThreadServiceError)
+          return sendDomainError(reply, error.statusCode, {
+            code: error.code,
+            message: error.message,
+          });
+        throw error;
+      }
+      return {
+        pendingQuestions:
+          options.pendingQuestions?.listPendingForSession(user.id, sessionId) ??
+          [],
+      };
+    },
+  );
+  app.get(
+    "/api/agent/runs/:runId/questions/pending",
+    async (request, reply) => {
+      const user = await options.auth?.authenticate(request);
+      if (!user) return sendUnauthorized(reply);
+      const { runId } = request.params as { runId: string };
+      return {
+        pendingQuestions:
+          options.pendingQuestions?.listPendingForRun(user.id, runId) ?? [],
+      };
+    },
+  );
+  app.post(
+    "/api/agent/runs/:runId/questions/:questionId/answer",
+    async (request, reply) => {
+      const user = await options.auth?.authenticate(request);
+      if (!user) return sendUnauthorized(reply);
+      const parsed = z
+        .object({
+          sessionId: z.string().min(1),
+          action: z.enum(["submit", "cancel"]),
+          answers: z.unknown().optional(),
+        })
+        .safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ status: "invalid" });
+      const { runId, questionId } = request.params as {
+        runId: string;
+        questionId: string;
+      };
+      const status =
+        options.pendingQuestions?.resolveAnswer({
+          ...parsed.data,
+          userId: user.id,
+          runId,
+          questionId,
+        }) ?? "not_found";
+      return reply
+        .code(
+          status === "ok" || status === "already_resolved"
+            ? 200
+            : status === "forbidden"
+              ? 403
+              : status === "invalid"
+                ? 400
+                : 404,
+        )
+        .send({ status: status === "ok" ? "accepted" : status });
+    },
+  );
+
   app.post("/api/agent/runs", async (request, reply) => {
     try {
       const payload = runCreateRequestSchema.parse(request.body);
@@ -59,8 +139,13 @@ export async function registerRunRoutes(
           : null;
 
       // Resolve per-workspace model if auth context is available
+      const engine =
+        options.resolveAgentEngine?.(payload.agentEngine) ??
+        payload.agentEngine ??
+        "builtin";
       let model: string | undefined;
       if (
+        engine === "builtin" &&
         authenticatedUser &&
         options.settingsService &&
         options.viewerService
@@ -103,6 +188,12 @@ export async function registerRunRoutes(
 
       return reply.code(202).send(response);
     } catch (error) {
+      if (error instanceof AgentRunnerDisabledError) {
+        return sendDomainError(reply, 409, {
+          code: error.code,
+          message: error.message,
+        });
+      }
       if (error instanceof ThreadServiceError) {
         return sendDomainError(reply, error.statusCode, {
           code: error.code,

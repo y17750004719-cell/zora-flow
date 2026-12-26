@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   ActivityMeta,
+  AgentEngineId,
   ChatMessage,
   ChatMessageCreateRequest,
   ChatSessionSummary,
@@ -9,8 +10,13 @@ import type {
   Json,
   MessageListResponse,
   SessionStats,
+  ThinkingEffort,
 } from "@zora/shared";
-import { activityMetaSchema } from "@zora/shared";
+import {
+  activityMetaSchema,
+  agentEngineIdSchema,
+  thinkingEffortSchema,
+} from "@zora/shared";
 
 import { tableRows } from "../../database/file-store.js";
 import { insertRecord, isVisibleRecord } from "../../database/records.js";
@@ -42,6 +48,29 @@ export class ChatServiceError extends Error {
   }
 }
 
+export type SessionAgentBindingPatch = {
+  agentEngine?: AgentEngineId | undefined;
+  agentAccountId?: string | null | undefined;
+  externalSessionId?: string | null | undefined;
+  builtinHandoffAfter?: string | null | undefined;
+  agentModel?: string | null | undefined;
+  reasoningEffort?: ThinkingEffort | null | undefined;
+};
+
+type SessionRow = Database["public"]["Tables"]["chat_sessions"]["Row"];
+function sessionAgentSummary(row: SessionRow) {
+  const engine = agentEngineIdSchema.safeParse(row.agent_engine);
+  const effort = thinkingEffortSchema.safeParse(row.reasoning_effort);
+  return {
+    ...(engine.success ? { agentEngine: engine.data } : {}),
+    ...(row.agent_account_id != null
+      ? { agentAccountId: row.agent_account_id }
+      : {}),
+    ...(row.agent_model != null ? { agentModel: row.agent_model } : {}),
+    ...(effort.success ? { reasoningEffort: effort.data } : {}),
+  };
+}
+
 type MessageRow = Database["public"]["Tables"]["chat_messages"]["Row"];
 export type MessagePage = {
   limit: number;
@@ -64,6 +93,11 @@ export type ChatService = {
     user: AuthenticatedUser,
     sessionId: string,
     title: string,
+  ): Promise<void>;
+  updateSessionAgentBinding(
+    user: Pick<AuthenticatedUser, "accessToken" | "id">,
+    sessionId: string,
+    patch: SessionAgentBindingPatch,
   ): Promise<void>;
   deleteSession(user: AuthenticatedUser, sessionId: string): Promise<void>;
   listMessages(
@@ -134,7 +168,9 @@ export function createChatService(options: {
       const client = options.createUserClient(user.accessToken);
       const { data, error } = await client
         .from("chat_sessions")
-        .select("id, title, updated_at")
+        .select(
+          "id, title, updated_at, agent_engine, agent_account_id, agent_model, reasoning_effort",
+        )
         .eq("canvas_id", canvasId)
         .order("updated_at", { ascending: false });
 
@@ -147,6 +183,7 @@ export function createChatService(options: {
       }
 
       return (data ?? []).map((row) => ({
+        ...sessionAgentSummary(row),
         id: row.id,
         title: row.title,
         updatedAt: row.updated_at,
@@ -163,7 +200,9 @@ export function createChatService(options: {
           thread_id: options.threadService.createThreadId(),
           ...(title ? { title } : {}),
         })
-        .select("id, title, updated_at")
+        .select(
+          "id, title, updated_at, agent_engine, agent_account_id, agent_model, reasoning_effort",
+        )
         .single();
 
       if (error || !data) {
@@ -175,6 +214,7 @@ export function createChatService(options: {
       }
 
       return {
+        ...sessionAgentSummary(data),
         id: data.id,
         title: data.title,
         updatedAt: data.updated_at,
@@ -195,6 +235,51 @@ export function createChatService(options: {
           500,
         );
       }
+    },
+
+    async updateSessionAgentBinding(user, sessionId, patch) {
+      const { database } = options.createUserClient(user.accessToken);
+      await database.transaction(
+        (state) => {
+          const session = tableRows(state, "chat_sessions")[0];
+          const canvas =
+            session &&
+            database.rows("canvases", [String(session.canvas_id)])[0];
+          const project =
+            canvas && database.rows("projects", [String(canvas.project_id)])[0];
+          if (
+            !session ||
+            !canvas ||
+            !project ||
+            !isVisibleRecord(
+              { ...state, canvases: [canvas], projects: [project] },
+              "chat_sessions",
+              session,
+            ) ||
+            (session.created_by && session.created_by !== user.id)
+          ) {
+            throw new ChatServiceError(
+              "session_not_found",
+              "Session not found.",
+              404,
+            );
+          }
+          if (patch.agentEngine !== undefined)
+            session.agent_engine = patch.agentEngine;
+          if (patch.agentAccountId !== undefined)
+            session.agent_account_id = patch.agentAccountId;
+          if (patch.externalSessionId !== undefined)
+            session.external_session_id = patch.externalSessionId;
+          if (patch.builtinHandoffAfter !== undefined)
+            session.builtin_handoff_after = patch.builtinHandoffAfter;
+          if (patch.agentModel !== undefined)
+            session.agent_model = patch.agentModel;
+          if (patch.reasoningEffort !== undefined)
+            session.reasoning_effort = patch.reasoningEffort;
+        },
+        ["chat_sessions"],
+        { table: "chat_sessions", ids: [sessionId] },
+      );
     },
 
     async deleteSession(user, sessionId) {

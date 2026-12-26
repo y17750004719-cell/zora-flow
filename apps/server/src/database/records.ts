@@ -30,6 +30,11 @@ const DEFAULTS: Record<string, RecordData> = {
     created_by: null,
   },
   chat_sessions: {
+    agent_engine: null,
+    agent_account_id: null,
+    external_session_id: null,
+    agent_model: null,
+    reasoning_effort: null,
     title: "New Chat",
     thread_id: null,
     created_by: null,

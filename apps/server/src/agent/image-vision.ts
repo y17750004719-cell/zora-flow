@@ -399,6 +399,9 @@ export function createImageVision(deps: {
       }
       return imageRef;
     },
+    readPreviews(runtime: unknown) {
+      return [...(previews.get(executionKey(runtime))?.values() ?? [])];
+    },
     clearPreviews(runtime: unknown) {
       previews.delete(executionKey(runtime));
     },

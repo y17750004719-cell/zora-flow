@@ -157,6 +157,7 @@ export function guardedProviderProbe(
   baseUrl: string,
   proxy: ProviderProxyConfig | undefined,
   approvedLocalOrigin?: string,
+  redirectMode: "error" | "manual" = "error",
 ): typeof fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -197,7 +198,7 @@ export function guardedProviderProbe(
       return await fetch(url.href, {
         ...init,
         headers,
-        redirect: "error",
+        redirect: redirectMode,
         dispatcher,
       } as unknown as RequestInit);
     } finally {

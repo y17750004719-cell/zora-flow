@@ -97,6 +97,40 @@ function connectedModel(
 }
 
 describe("thinking parameters in real SDK models", () => {
+  it.each(["ultra", "persistent"])(
+    "uses native defaults for unsupported %s",
+    (effort) => {
+      const openai = relay("responses", "gpt-5.4");
+      const gemini = relay("gemini", "gemini-2.5-flash");
+      const deepseek = deepSeekConnection("key", "chat-completions");
+      expect(
+        (
+          connectedModel(openai, effort) as ChatOpenAIResponses
+        ).invocationParams({}).reasoning,
+      ).toEqual(
+        (
+          connectedModel(openai, "default") as ChatOpenAIResponses
+        ).invocationParams({}).reasoning,
+      );
+      expect(
+        (connectedModel(gemini, effort) as ChatGoogleGenerativeAI)
+          .thinkingConfig,
+      ).toEqual(
+        (connectedModel(gemini, "default") as ChatGoogleGenerativeAI)
+          .thinkingConfig,
+      );
+      expect(
+        (
+          connectedModel(deepseek, effort) as ChatOpenAICompletions
+        ).invocationParams({}),
+      ).toEqual(
+        (
+          connectedModel(deepseek, "default") as ChatOpenAICompletions
+        ).invocationParams({}),
+      );
+    },
+  );
+
   it.each([
     relay("responses", "gpt-5.2"),
     relay("responses", "openai/gpt-5.2"),
@@ -568,4 +602,38 @@ describe("DeepSeek Agent routing", () => {
       ),
     ).toThrow("DeepSeek official API key is not configured.");
   });
+});
+
+it("exposes ask_user only to the main agent", async () => {
+  const { PendingQuestionRegistry } = await import(
+    "../../../apps/server/src/agent/pending-question-registry.js"
+  );
+  const pendingQuestions = new PendingQuestionRegistry();
+  const agent = createLoomicDeepAgent({
+    env: testEnv([deepSeekConnection("test-key")]),
+    canvasId: "canvas",
+    pendingQuestions,
+  });
+  try {
+    const main = vi.mocked(createAgent).mock.lastCall?.[0];
+    const subagents = vi.mocked(createSubAgentMiddleware).mock.lastCall?.[0];
+    expect(
+      main?.tools?.map((tool) =>
+        typeof tool === "object" && "name" in tool ? tool.name : undefined,
+      ),
+    ).toContain("ask_user");
+    expect(subagents?.defaultTools?.map((tool) => tool.name)).not.toContain(
+      "ask_user",
+    );
+    for (const subagent of subagents?.subagents ?? [])
+      if ("tools" in subagent)
+        expect(
+          subagent.tools?.map((tool) =>
+            typeof tool === "object" && "name" in tool ? tool.name : undefined,
+          ),
+        ).not.toContain("ask_user");
+  } finally {
+    agent.dispose?.();
+    pendingQuestions.dispose();
+  }
 });

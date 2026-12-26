@@ -295,7 +295,7 @@ async function verifyRecovery(kind: "expand" | "upscale") {
     await recoverWorkflowJobs(client, "canvas", content);
     expect(
       db.prepare("SELECT max(version) AS version FROM schema_migrations").get(),
-    ).toEqual({ version: 2 });
+    ).toEqual({ version: 4 });
     expect(
       content.nodes.map((node) => [node.data.jobId, node.data.status]),
     ).toEqual([

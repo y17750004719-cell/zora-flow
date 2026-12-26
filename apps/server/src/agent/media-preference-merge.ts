@@ -13,7 +13,7 @@ import {
   imageModelSupportsAspectRatio,
   imagePreferenceParamsSchema,
   normalizeImageOutputOptions,
-  resolveImageAspectRatioSubmission,
+  supportsTransparentImageFormat,
 } from "@zora/shared";
 import { getVideoAddon } from "../addons/registry.js";
 import { assertCapabilities } from "../generation/image-capabilities.js";
@@ -96,31 +96,32 @@ function resolved<T extends object>(
   selection: ReturnType<typeof resolveModel>,
   medium: "image" | "video",
   input: object,
-  allowsAspectRatio = false,
+  overriddenFields?: string[],
 ) {
   const manual = selection.modelSource === "manual_preference";
   structuredLogger.info("agent_media_preference", {
     medium,
     modelSource: selection.modelSource,
-    ...(manual
-      ? {
-          ignoredExplicitFields: Object.entries(input)
-            .filter(
-              ([key, value]) =>
-                value !== undefined &&
-                !(allowsAspectRatio && key === "aspectRatio") &&
-                ![
-                  "model",
-                  "prompt",
-                  "title",
-                  "inputImages",
-                  "inputVideo",
-                  "aspectRatioMode",
-                ].includes(key),
-            )
-            .map(([key]) => key),
-        }
-      : {}),
+    ...(overriddenFields
+      ? { overriddenFields }
+      : manual
+        ? {
+            ignoredExplicitFields: Object.entries(input)
+              .filter(
+                ([key, value]) =>
+                  value !== undefined &&
+                  ![
+                    "model",
+                    "prompt",
+                    "title",
+                    "inputImages",
+                    "inputVideo",
+                    "aspectRatioMode",
+                  ].includes(key),
+              )
+              .map(([key]) => key),
+          }
+        : {}),
   });
   return {
     request: { ...request, model: selection.model },
@@ -169,8 +170,6 @@ export function resolveImageRequestWithMetadata<
     );
   const { aspectRatio: savedRatio, ...saved } =
     imagePreferenceParamsSchema.parse(preference.params ?? {});
-  const allowsAspectRatio =
-    supportsAspectRatio && savedRatio === IMAGE_ASPECT_RATIO_AUTO;
   const compatible = (candidate: object) => {
     try {
       assertCapabilities(info?.imageCapabilities, {
@@ -183,9 +182,9 @@ export function resolveImageRequestWithMetadata<
     }
   };
   const mode = input.inputImages?.length ? "image-to-image" : "text-to-image";
+  const formats = getImageOutputFormats(capabilities, mode);
   const outputFormat =
-    saved.outputFormat &&
-    getImageOutputFormats(capabilities, mode).includes(saved.outputFormat)
+    saved.outputFormat && formats.includes(saved.outputFormat)
       ? saved.outputFormat
       : undefined;
   const output = normalizeImageOutputOptions(
@@ -206,32 +205,102 @@ export function resolveImageRequestWithMetadata<
       : {}),
   };
   const valid = compatible(candidate) ? candidate : {};
-  const aspectRatio = resolveImageAspectRatioSubmission({
-    selected:
-      allowsAspectRatio ||
-      (savedRatio !== undefined && compatible({ aspectRatio: savedRatio }))
-        ? savedRatio
-        : undefined,
-    candidate: input.aspectRatio,
-    supportsAspectRatio,
-  });
-  const { prompt, title, inputImages } = input;
+  const {
+    prompt,
+    title,
+    inputImages,
+    model: _model,
+    n: _n,
+    aspectRatioMode: _aspectRatioMode,
+    ...params
+  } = input;
+  const overrides = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined),
+  ) as Partial<typeof params>;
+  let format = overrides.outputFormat ?? valid.outputFormat;
+  if (
+    overrides.background === "transparent" &&
+    overrides.outputFormat === undefined &&
+    !supportsTransparentImageFormat(format) &&
+    capabilities?.backgrounds?.includes("transparent")
+  ) {
+    format =
+      (["png", "webp"] as const).find((candidate) =>
+        formats.includes(candidate),
+      ) ?? format;
+  }
+
+  // Normalize only saved options against a changed format. Explicit conflicts
+  // must reach validation intact.
+  const {
+    resolution: savedResolution,
+    thinkingLevel: savedThinking,
+    ...savedOutput
+  } = valid;
+  const { size: savedSize, ...outputOptions } =
+    format === valid.outputFormat
+      ? savedOutput
+      : normalizeImageOutputOptions(
+          capabilities,
+          { ...savedOutput, outputFormat: format },
+          mode,
+        );
+  const autoGifSize = format === "gif" && capabilities?.gif?.requiresAutoSize;
+  const size =
+    autoGifSize || overrides.aspectRatio !== undefined ? undefined : savedSize;
+  const effectiveResolution = autoGifSize
+    ? overrides.size === undefined && overrides.resolution === undefined
+      ? "auto"
+      : undefined
+    : savedResolution;
+  const base = {
+    ...outputOptions,
+    ...(size !== undefined ? { size } : {}),
+    ...(effectiveResolution !== undefined
+      ? { resolution: effectiveResolution }
+      : {}),
+    ...(savedThinking !== undefined ? { thinkingLevel: savedThinking } : {}),
+  };
+  const framing =
+    (overrides.size ?? size ?? overrides.aspectRatio) !== undefined
+      ? {}
+      : savedRatio === IMAGE_ASPECT_RATIO_AUTO
+        ? providerFraming
+        : savedRatio !== undefined && compatible({ aspectRatio: savedRatio })
+          ? { aspectRatio: savedRatio }
+          : {};
+  const merged = {
+    ...base,
+    ...framing,
+    ...overrides,
+    ...(inputImages !== undefined ? { inputImages } : {}),
+  };
+  const parsed = canonicalImageRequestSchema.safeParse(merged);
+  if (!parsed.success)
+    throw new GenerationError("image", "invalid_input", parsed.error.message);
+  try {
+    if (overrides.aspectRatio !== undefined && overrides.size !== undefined)
+      throw new GenerationError(
+        "image",
+        "unsupported_option",
+        "请只传入 aspectRatio 或 size 其中一项。",
+      );
+    assertCapabilities(capabilities, parsed.data);
+  } catch (error) {
+    if (!(error instanceof GenerationError)) throw error;
+    throw new GenerationError(
+      "image",
+      error.code,
+      `当前锁定模型 ${info?.displayName ?? selection.model} 不支持该参数（${error.message}）。手动模式下不会自动切换模型，请向用户说明限制，并建议在「设置偏好」中切换支持该能力的模型或切回自动模式。`,
+      { cause: error },
+    );
+  }
   return resolved(
-    {
-      ...valid,
-      ...(aspectRatio !== undefined
-        ? { aspectRatio }
-        : allowsAspectRatio
-          ? providerFraming
-          : {}),
-      prompt,
-      title: title as T["title"],
-      ...(inputImages !== undefined ? { inputImages } : {}),
-    },
+    { ...merged, prompt, title: title as T["title"] },
     selection,
     "image",
     input,
-    allowsAspectRatio,
+    Object.keys(overrides),
   );
 }
 

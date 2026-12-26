@@ -1,164 +1,65 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import type { WebImageProxyRegistry } from "../features/web-images/proxy-token-registry.js";
 import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
+import { createCanvasMcpTools } from "../mcp/canvas-mcp-tools.js";
+import type { McpRunBridgeRegistry } from "../mcp/mcp-run-bridge.js";
 import type { MediaTaskAdapterFactory } from "./media-task-adapter.js";
+import type { PendingQuestionRegistry } from "./pending-question-registry.js";
+import { ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT } from "./prompts/external-agent-system.js";
+import { AsyncPushChannel } from "./runners/event-channel.js";
 
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
-import { HumanMessage } from "@langchain/core/messages";
-import type { PutOperation } from "@langchain/langgraph-checkpoint";
 import type {
-  ImageAttachment,
-  ImageGenerationPreference,
-  MessageMention,
+  AgentEngineId,
   RunCancelResponse,
   RunCreateRequest,
   RunCreateResponse,
   StreamEvent,
-  VideoGenerationPreference,
 } from "@zora/shared";
+import { encodeAccountCooldownKey, runCreateRequestSchema } from "@zora/shared";
 import type { ServerEnv } from "../config/env.js";
+import {
+  type RuntimeAgentRunnerConfigStore,
+  validateAgentRunnerWorkspace,
+} from "../config/runtime-agent-runner-config.js";
 import type { LocalClient } from "../database/user.js";
 import type { AgentRunMetadataService } from "../features/agent-runs/agent-run-service.js";
 import type { ViewerService } from "../features/bootstrap/ensure-user-foundation.js";
-import { detectImageMimeType } from "../lib/file-validation.js";
+import type { ChatService } from "../features/chat/chat-service.js";
+import type { ThreadService } from "../features/chat/thread-service.js";
 import {
   classifyRunError,
   sanitizeErrorForClient,
 } from "../utils/error-sanitizer.js";
 import { structuredLogger } from "../utils/structured-logger.js";
-import { createPipelineLogger } from "../ws/logger.js";
-import { createAgentBackend } from "./backends/index.js";
-import {
-  type ZoraAgent,
-  type ZoraAgentFactory,
-  createDefaultModelSpecifier,
-  createZoraDeepAgent,
-} from "./deep-agent.js";
+import type { AccountActivity } from "./accounts/account-activity.js";
+import { getManagedAccountDirectory } from "./accounts/account-dirs.js";
+import type { createAccountStatusReader } from "./accounts/account-status.js";
+import { nextAvailableAccount } from "./accounts/auto-switch.js";
+import type { ZoraAgentFactory } from "./deep-agent.js";
 import type { AgentPersistenceService } from "./persistence/index.js";
-import { adaptDeepAgentStream } from "./stream-adapter.js";
+import { ActiveProcessRegistry } from "./process-registry.js";
+import { prepareRunnerAttachments } from "./runners/attachments.js";
+import { createBuiltinRunner } from "./runners/builtin/index.js";
 import {
-  type WorkspaceSkillEntry,
-  loadWorkspaceSkills,
-} from "./workspace-skills.js";
+  type CodexPermissionModeInput,
+  resolveCodexEffectivePermissionMode,
+} from "./runners/codex/sandbox.js";
+import {
+  AgentRunnerDisabledError,
+  AgentRunnerRegistry,
+} from "./runners/registry.js";
+import type {
+  ExternalAgentRunContext,
+  ExternalAgentRunner,
+} from "./runners/types.js";
+import { buildCompactHandoffSummary } from "./session-handoff.js";
 
-/**
- * Build the text portion of a user message, appending <input_images> XML
- * tags when attachments are present so the LLM can reference them by assetId.
- */
-export function buildUserMessage(
-  prompt: string,
-  attachments: ImageAttachment[],
-  mentions: MessageMention[] = [],
-): { text: string } {
-  const xmlBlocks: string[] = [];
-
-  const inputImagesXml = buildInputImagesXml(attachments);
-  if (inputImagesXml) xmlBlocks.push(inputImagesXml);
-
-  const mentionXmlBlocks = buildMentionXmlBlocks(mentions);
-  xmlBlocks.push(...mentionXmlBlocks);
-
-  if (!xmlBlocks.length) return { text: prompt };
-  return { text: `${prompt}\n\n${xmlBlocks.join("\n\n")}` };
-}
-
-function buildInputImagesXml(attachments: ImageAttachment[]): string | null {
-  if (attachments.length === 0) return null;
-
-  const imageXml = attachments.map((attachment, i) => {
-    const nameAttr = attachment.name
-      ? ` name="${escapeXmlAttribute(attachment.name)}"`
-      : "";
-    return `<image index="${i + 1}" asset_id="${escapeXmlAttribute(attachment.assetId)}" mime_type="${escapeXmlAttribute(attachment.mimeType)}"${nameAttr} />`;
-  });
-
-  return xmlSection("input_images", imageXml);
-}
-
-function buildMentionXmlBlocks(mentions: MessageMention[]): string[] {
-  const xmlBlocks: string[] = [];
-
-  const mentionedModels = mentions.filter(
-    (
-      mention,
-    ): mention is Extract<MessageMention, { mentionType: "image-model" }> =>
-      mention.mentionType === "image-model",
-  );
-  if (mentionedModels.length > 0) {
-    const modelXml = mentionedModels.map(
-      (mention, i) =>
-        `<model index="${i + 1}" id="${escapeXmlAttribute(mention.id)}" display_name="${escapeXmlAttribute(mention.label)}" />`,
-    );
-
-    xmlBlocks.push(xmlSection("human_image_model_mentions", modelXml));
-  }
-
-  const mentionedBrandKitAssets = mentions.filter(
-    (
-      mention,
-    ): mention is Extract<MessageMention, { mentionType: "brand-kit-asset" }> =>
-      mention.mentionType === "brand-kit-asset",
-  );
-  if (mentionedBrandKitAssets.length > 0) {
-    const assetXml = mentionedBrandKitAssets.map((mention, i) => {
-      const textContentAttr =
-        mention.textContent != null
-          ? ` text_content="${escapeXmlAttribute(mention.textContent)}"`
-          : "";
-      const fileUrlAttr =
-        mention.fileUrl != null
-          ? ` file_url="${escapeXmlAttribute(mention.fileUrl)}"`
-          : "";
-      return `<brand_kit_asset index="${i + 1}" id="${escapeXmlAttribute(mention.id)}" type="${escapeXmlAttribute(mention.assetType)}" display_name="${escapeXmlAttribute(mention.label)}"${textContentAttr}${fileUrlAttr} />`;
-    });
-
-    xmlBlocks.push(xmlSection("human_brand_kit_mentions", assetXml));
-  }
-
-  // Skill mentions — tell the agent to read and follow the mentioned skill
-  const mentionedSkills = mentions.filter(
-    (mention): mention is Extract<MessageMention, { mentionType: "skill" }> =>
-      mention.mentionType === "skill",
-  );
-  if (mentionedSkills.length > 0) {
-    const skillXml = mentionedSkills.map(
-      (mention, i) =>
-        `<skill index="${i + 1}" id="${escapeXmlAttribute(mention.id)}" name="${escapeXmlAttribute(mention.label)}" slug="${escapeXmlAttribute(mention.slug)}">\nThe user explicitly requested this skill. Read \`/workspace-skills/${mention.slug}/SKILL.md\` for full instructions and follow them.\n</skill>`,
-    );
-    xmlBlocks.push(xmlSection("human_skill_mentions", skillXml));
-  }
-
-  return xmlBlocks;
-}
-
-function xmlSection(name: string, items: string[]) {
-  return `<${name} count="${items.length}">\n  ${items.join("\n  ")}\n</${name}>`;
-}
-
-function escapeXmlAttribute(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
-/**
- * Build a lookup map from assetId to base64 data URI.
- * Stored in configurable so tools can resolve assetId references.
- */
-export function buildAttachmentDataMap(
-  downloaded: Array<{ assetId: string; mimeType: string; base64: string }>,
-): Record<string, string> {
-  return Object.fromEntries(
-    downloaded.map((item) => [
-      item.assetId,
-      `data:${item.mimeType};base64,${item.base64}`,
-    ]),
-  );
-}
+export {
+  buildAttachmentDataMap,
+  buildUserMessage,
+} from "./runners/builtin/index.js";
 
 type RuntimeRunStatus =
   | "accepted"
@@ -167,7 +68,7 @@ type RuntimeRunStatus =
   | "failed"
   | "running";
 
-type RuntimeRunRecord = RunCreateRequest & {
+export type RuntimeRunRecord = RunCreateRequest & {
   accessToken?: string;
   consumed: boolean;
   controller: AbortController;
@@ -180,7 +81,8 @@ type RuntimeRunRecord = RunCreateRequest & {
   userId?: string;
 };
 
-type CreateAgentRuntimeOptions = {
+export type CreateAgentRuntimeOptions = {
+  pendingQuestions?: PendingQuestionRegistry;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;
 
@@ -190,6 +92,22 @@ type CreateAgentRuntimeOptions = {
   createMediaTasks?: MediaTaskAdapterFactory;
   createUserClient?: (accessToken: string) => LocalClient;
   env: ServerEnv;
+  runnerConfigStore?: RuntimeAgentRunnerConfigStore;
+  mcpRunBridge?: McpRunBridgeRegistry;
+  externalRunners?: readonly ExternalAgentRunner[];
+  createDynamicRunner?: (
+    id: AgentEngineId,
+  ) =>
+    | (Pick<ExternalAgentRunner, "run" | "dispose"> & { id: AgentEngineId })
+    | undefined;
+  processRegistry?: ActiveProcessRegistry;
+  accountActivity?: AccountActivity;
+  accountStatuses?: ReturnType<typeof createAccountStatusReader>;
+  chatService?: Pick<
+    ChatService,
+    "updateSessionAgentBinding" | "listMessagePage"
+  >;
+  threadService?: ThreadService;
   eventDelayMs?: number;
   model?: BaseLanguageModel | string;
   now?: () => string;
@@ -232,15 +150,538 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
   };
   const runIdFactory = options.runIdFactory ?? (() => randomUUID());
 
-  const resolvedAgentFactory: ZoraAgentFactory =
-    options.agentFactory ??
-    ((agentOptions) =>
-      createZoraDeepAgent({
-        ...agentOptions,
-        ...(options.createUserClient
-          ? { createUserClient: options.createUserClient }
-          : {}),
-      }));
+  const registry = new AgentRunnerRegistry(
+    createBuiltinRunner(options),
+    options.externalRunners,
+    options.createDynamicRunner,
+  );
+  const unsubscribeRunners = options.runnerConfigStore?.subscribe?.(() =>
+    registry.invalidateDynamic(),
+  );
+  const processes = options.processRegistry ?? new ActiveProcessRegistry();
+  const cooldowns = new Map<string, number>();
+
+  function resolveEngine(requested?: AgentEngineId) {
+    if (requested) return requested;
+    const config = options.runnerConfigStore?.getState();
+    const engine = config?.defaultEngine ?? "builtin";
+    return engine !== "builtin" &&
+      (!config?.runners[engine]?.enabled || !registry.get(engine))
+      ? "builtin"
+      : engine;
+  }
+
+  async function startRunner(run: RuntimeRunRecord, now: () => string) {
+    const engine = run.agentEngine ?? "builtin";
+    const accountProvider =
+      engine === "claude-acp"
+        ? "claude"
+        : engine === "antigravity-acp"
+          ? "antigravity"
+          : engine;
+    const runner = registry.get(engine);
+    const configState = options.runnerConfigStore?.getState();
+    const rawConfig =
+      engine === "builtin" ? undefined : configState?.runners[engine];
+    const config = rawConfig
+      ? {
+          ...rawConfig,
+          permissionMode: resolveCodexEffectivePermissionMode(
+            rawConfig.permissionMode as CodexPermissionModeInput | undefined,
+            configState?.globalPermissionMode ?? "safe",
+          ),
+        }
+      : undefined;
+    if (!runner || (runner.id !== "builtin" && !config?.enabled))
+      throw new AgentRunnerDisabledError();
+    const configuredEffort = config
+      ? config.defaultReasoningEffort
+      : (configState?.defaultReasoningEffort ?? "default");
+    const effort = run.thinkingEffort ?? configuredEffort;
+    const user =
+      run.userId && run.accessToken
+        ? {
+            id: run.userId,
+            accessToken: run.accessToken,
+            email: "",
+            userMetadata: {},
+          }
+        : undefined;
+    const binding =
+      user && run.threadId
+        ? await options.threadService?.resolveOwnedSessionThread(
+            user,
+            run.sessionId,
+          )
+        : undefined;
+    const accountConfig =
+      configState?.agents[accountProvider] ?? configState?.agents[engine];
+    let selectedAccountId =
+      runner.id === "builtin"
+        ? undefined
+        : (run.agentAccountId ?? accountConfig?.activeAccountId ?? "system");
+    const selectedAccount = selectedAccountId
+      ? accountConfig?.accounts.find(
+          (account) => account.id === selectedAccountId,
+        )
+      : undefined;
+    if (selectedAccountId && !selectedAccount)
+      throw new Error("Agent account not found.");
+    const switched =
+      !!binding &&
+      (runner.id === "builtin"
+        ? Boolean(binding.externalSessionId)
+        : !binding.externalSessionId ||
+          (binding.agentEngine !== undefined &&
+            binding.agentEngine !== engine) ||
+          (binding.agentAccountId ?? "system") !== selectedAccountId);
+    let handoff = "";
+    let builtinHandoffAfter = binding?.builtinHandoffAfter;
+    if ((switched || runner.id !== "builtin") && user && options.chatService) {
+      const page = await options.chatService.listMessagePage(
+        user,
+        run.sessionId,
+        { limit: 26 },
+      );
+      const latest = page.messages.at(-1);
+      // The receiving engine gets the current user prompt separately.
+      const history =
+        latest?.role === "user" && latest.content.trim() === run.prompt.trim()
+          ? page.messages.slice(0, -1)
+          : page.messages;
+      if (runner.id === "builtin") {
+        handoff = buildCompactHandoffSummary(
+          history,
+          builtinHandoffAfter ? { afterMessageId: builtinHandoffAfter } : {},
+        );
+      } else {
+        if (switched && !binding?.externalSessionId)
+          builtinHandoffAfter = history.at(-1)?.id;
+        handoff = buildCompactHandoffSummary(history);
+      }
+    }
+    const complete = async (
+      external?: { externalSessionId: string; model?: string },
+      model?: string,
+    ) => {
+      if (!user || !binding || (!external && !switched)) return;
+      await options.chatService?.updateSessionAgentBinding(
+        user,
+        run.sessionId,
+        {
+          agentEngine: engine,
+          agentAccountId: selectedAccountId ?? null,
+          externalSessionId: external?.externalSessionId ?? null,
+          builtinHandoffAfter: external ? (builtinHandoffAfter ?? null) : null,
+          agentModel: external?.model ?? model ?? run.modelOverride ?? null,
+          reasoningEffort: effort,
+        },
+      );
+    };
+    if (engine === "builtin") {
+      return {
+        events: registry.builtin.run(
+          effort === "default" ? run : { ...run, thinkingEffort: effort },
+          now,
+          handoff,
+        ),
+        complete: () => complete(),
+        cleanup: async () => {},
+      };
+    }
+    if (!config) throw new AgentRunnerDisabledError();
+    const signal = run.controller.signal;
+    const workspaceDir =
+      config.permissionMode === "workspace"
+        ? await validateAgentRunnerWorkspace(
+            config.workspaceDir ?? "",
+            options.env.dataRoot,
+          )
+        : undefined;
+    const { accessToken: _token, attachments: _attachments, ...rest } = run;
+    const request = runCreateRequestSchema.parse({
+      ...rest,
+      ...(selectedAccountId ? { agentAccountId: selectedAccountId } : {}),
+    });
+    let releaseAccount = selectedAccountId
+      ? options.accountActivity?.acquire(accountProvider, selectedAccountId)
+      : undefined;
+    let managedAccountHome: string | undefined;
+    let attachments: Awaited<ReturnType<typeof prepareRunnerAttachments>>;
+    try {
+      managedAccountHome =
+        selectedAccount?.kind === "managed"
+          ? await getManagedAccountDirectory(
+              options.env.dataRoot,
+              accountProvider,
+              selectedAccount.id,
+            )
+          : undefined;
+      if (
+        selectedAccount &&
+        options.accountStatuses &&
+        [
+          "codex",
+          "claude",
+          "claude-acp",
+          "antigravity",
+          "antigravity-acp",
+        ].includes(accountProvider)
+      ) {
+        const status = await options.accountStatuses.read(
+          accountProvider,
+          selectedAccount,
+          true,
+        );
+        if (!status.loggedIn)
+          throw new Error("Agent account is not signed in.");
+      }
+      attachments = await prepareRunnerAttachments(
+        run.attachments ?? [],
+        options.env,
+        signal,
+        user && options.createUserClient
+          ? {
+              client: options.createUserClient(user.accessToken),
+              userId: user.id,
+            }
+          : undefined,
+      );
+    } catch (error) {
+      releaseAccount?.();
+      throw error;
+    }
+    let external:
+      | Parameters<ExternalAgentRunContext["setSessionBinding"]>[0]
+      | undefined;
+    const model = run.model ?? config.defaultModel;
+    let externalSessionId = switched ? undefined : binding?.externalSessionId;
+    const context: ExternalAgentRunContext = {
+      runId: run.runId,
+      pendingQuestions: options.pendingQuestions,
+      userId: run.userId,
+      canvasId: run.canvasId,
+      request,
+      config,
+      reasoningEffort: effort,
+      signal,
+      handoffSummary: handoff,
+      attachments: attachments.files,
+      processes,
+      setSessionBinding: (value) => {
+        external = value;
+      },
+      ...(model ? { model } : {}),
+      ...(workspaceDir ? { workspaceDir } : {}),
+      ...(managedAccountHome ? { managedAccountHome } : {}),
+      ...(externalSessionId ? { externalSessionId } : {}),
+    };
+    const externalRunner = runner as Pick<
+      ExternalAgentRunner,
+      "run" | "dispose"
+    >;
+    let toolSideEffectObserved = false;
+    async function* runWithSwitch(
+      driverContext: ExternalAgentRunContext,
+    ): AsyncGenerator<StreamEvent> {
+      let switches = 0;
+      let started = false;
+      let text = "";
+      while (true) {
+        let terminal: Extract<StreamEvent, { type: "run.failed" }> | undefined;
+        for await (const event of externalRunner.run(driverContext)) {
+          if (event.type === "run.started") {
+            if (started) continue;
+            started = true;
+          }
+          if (event.type === "tool.started") toolSideEffectObserved = true;
+          if (event.type === "message.delta")
+            text = (text + event.delta).slice(-4000);
+          if (
+            event.type === "run.failed" &&
+            event.error.code === "agent_runner_rate_limited"
+          ) {
+            terminal = event;
+            break;
+          }
+          yield event;
+        }
+        if (!terminal) return;
+        const state = options.runnerConfigStore?.getState();
+        const accounts =
+          (state?.agents[accountProvider] ?? state?.agents[engine])?.accounts ??
+          [];
+        if (
+          !selectedAccountId ||
+          !options.accountStatuses ||
+          !options.runnerConfigStore ||
+          accounts.length < 2
+        ) {
+          yield terminal;
+          return;
+        }
+        const keyFor = (account: {
+          id: string;
+          kind: "system" | "managed";
+        }) => {
+          if (
+            accountProvider !== "codex" &&
+            accountProvider !== "claude" &&
+            accountProvider !== "antigravity"
+          )
+            return `${accountProvider}:${account.id}`;
+          return `${accountProvider}:${encodeAccountCooldownKey(accountProvider, account.kind === "system" ? { kind: "system" } : { kind: "managed", id: account.id })}`;
+        };
+        const currentAccount = accounts.find(
+          (account) => account.id === selectedAccountId,
+        );
+        if (!currentAccount) {
+          yield terminal;
+          return;
+        }
+        const cooldownKey = keyFor(currentAccount);
+        const currentStatus = await options.accountStatuses.read(
+          accountProvider,
+          currentAccount,
+        );
+        const resets = [
+          currentStatus.rateLimits?.primary,
+          currentStatus.rateLimits?.secondary,
+        ].flatMap((window) =>
+          window &&
+          window.usedPercent >= 100 &&
+          window.resetsAt &&
+          window.resetsAt * 1000 > Date.now()
+            ? [window.resetsAt * 1000]
+            : [],
+        );
+        const reportedReset = terminal.error.details?.resetsAt;
+        if (
+          typeof reportedReset === "number" &&
+          Number.isSafeInteger(reportedReset) &&
+          reportedReset > Date.now() &&
+          reportedReset <= Date.now() + 366 * 24 * 60 * 60 * 1000
+        )
+          resets.push(reportedReset);
+        const until = resets.length
+          ? Math.max(...resets)
+          : Date.now() + 5 * 60 * 60 * 1000;
+        cooldowns.set(cooldownKey, until);
+        await options.runnerConfigStore
+          .setAccountCooldown(cooldownKey, until)
+          .catch(() => {
+            structuredLogger.warn("agent_account_cooldown_write_failed", {});
+          });
+        const availability = Object.fromEntries(
+          await Promise.all(
+            accounts.map(async (account) => {
+              if (account.id === selectedAccountId || account.paused)
+                return [account.id, { loggedIn: false }] as const;
+              const status = await options.accountStatuses?.read(
+                accountProvider,
+                account,
+                true,
+              );
+              const spent = [
+                status?.rateLimits?.primary,
+                status?.rateLimits?.secondary,
+              ].filter((window) => window && window.usedPercent >= 100);
+              const spentUntil = spent.some(
+                (window) => window?.resetsAt == null,
+              )
+                ? null
+                : spent.length
+                  ? Math.max(
+                      ...spent.map((window) => (window?.resetsAt ?? 0) * 1000),
+                    )
+                  : undefined;
+              return [
+                account.id,
+                {
+                  loggedIn: status?.loggedIn === true,
+                  ...(spentUntil !== undefined ? { spentUntil } : {}),
+                  coolingUntil: Math.max(
+                    cooldowns.get(keyFor(account)) ?? 0,
+                    state?.accountCooldowns?.[keyFor(account)] ?? 0,
+                  ),
+                },
+              ] as const;
+            }),
+          ),
+        );
+        const next = nextAvailableAccount(
+          accounts,
+          selectedAccountId,
+          availability,
+          Date.now(),
+        );
+        if (
+          !next ||
+          !state?.autoSwitchAccounts ||
+          toolSideEffectObserved ||
+          switches >= 3
+        ) {
+          yield next
+            ? {
+                ...terminal,
+                error: {
+                  ...terminal.error,
+                  details: {
+                    ...terminal.error.details,
+                    fallbackAccountId: next.id,
+                    fallbackAccountLabel: next.label ?? next.id,
+                  },
+                },
+              }
+            : terminal;
+          return;
+        }
+        const from = accounts.find(
+          (account) => account.id === selectedAccountId,
+        );
+        const nextRelease = options.accountActivity?.acquire(
+          accountProvider,
+          next.id,
+        );
+        let nextHome: string | undefined;
+        try {
+          nextHome =
+            next.kind === "managed"
+              ? await getManagedAccountDirectory(
+                  options.env.dataRoot,
+                  accountProvider,
+                  next.id,
+                )
+              : undefined;
+          await options.runnerConfigStore.setActiveAccount(
+            accountProvider,
+            next.id,
+          );
+        } catch (error) {
+          nextRelease?.();
+          throw error;
+        }
+        releaseAccount?.();
+        releaseAccount = nextRelease;
+        const fromId = selectedAccountId;
+        selectedAccountId = next.id;
+        driverContext.request = {
+          ...driverContext.request,
+          agentAccountId: next.id,
+        };
+        driverContext.externalSessionId = undefined;
+        externalSessionId = undefined;
+        if (nextHome) driverContext.managedAccountHome = nextHome;
+        else driverContext.managedAccountHome = undefined;
+        if (text) {
+          const safeText = text
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;");
+          driverContext.handoffSummary += `\n<conversation_handoff_context>\nassistant partial: ${safeText}\n</conversation_handoff_context>`;
+        }
+        external = undefined;
+        switches++;
+        yield {
+          type: "account.switched",
+          runId: run.runId,
+          timestamp: now(),
+          engineId: engine,
+          fromAccountId: fromId,
+          fromAccountLabel: from?.label ?? fromId,
+          toAccountId: next.id,
+          toAccountLabel: next.label ?? next.id,
+          reason: "rate_limit",
+          message: `已切换至 ${next.label ?? next.id} 继续。`,
+        };
+      }
+    }
+    async function* events() {
+      const bridge = options.mcpRunBridge;
+      if (!bridge) {
+        yield* runWithSwitch(context);
+        return;
+      }
+      const channel = new AsyncPushChannel<StreamEvent>();
+      const mcpStarts = new Map<string, number>();
+      const tools = await createCanvasMcpTools(
+        options,
+        run,
+        attachments.files,
+        (event) => {
+          if (event.type === "tool.started") {
+            toolSideEffectObserved = true;
+            mcpStarts.set(
+              event.toolName,
+              (mcpStarts.get(event.toolName) ?? 0) + 1,
+            );
+          }
+          channel.push(event);
+        },
+        now,
+      );
+      const abort = () => channel.close();
+      let producer: Promise<void> | undefined;
+      try {
+        const token = bridge.registerRun({ runId: run.runId, signal, tools });
+        signal.addEventListener("abort", abort, { once: true });
+        const driverContext = {
+          ...context,
+          canvasMcp: {
+            url: `http://127.0.0.1:${options.env.port}/api/mcp/canvas`,
+            token,
+            systemPrompt: ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT,
+            consumeToolStart(name: string) {
+              const count = mcpStarts.get(name) ?? 0;
+              if (!count) return false;
+              mcpStarts.set(name, count - 1);
+              return true;
+            },
+          },
+        };
+        producer = (async () => {
+          try {
+            for await (const event of runWithSwitch(driverContext)) {
+              channel.push(event);
+              if (isTerminalEvent(event) || signal.aborted) break;
+            }
+            channel.close();
+          } catch (error) {
+            channel.close({ error });
+          } finally {
+            bridge.revoke(run.runId);
+          }
+        })();
+        yield* channel;
+        signal.throwIfAborted();
+      } finally {
+        bridge.revoke(run.runId);
+        signal.removeEventListener("abort", abort);
+        channel.close();
+        await producer;
+        await tools.dispose();
+      }
+    }
+    return {
+      events: events(),
+      complete: () =>
+        complete(
+          external ?? (externalSessionId ? { externalSessionId } : undefined),
+          model,
+        ),
+      cleanup: async () => {
+        try {
+          await processes.terminateRun(run.runId);
+        } finally {
+          try {
+            await attachments.cleanup();
+          } finally {
+            releaseAccount?.();
+          }
+        }
+      },
+    };
+  }
 
   const service = {
     cancelRun(runId: string): RunCancelResponse | null {
@@ -276,11 +717,20 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
         userId?: string;
       },
     ): RunCreateResponse {
+      const agentEngine = resolveEngine(input.agentEngine);
+      if (
+        agentEngine !== "builtin" &&
+        (!registry.get(agentEngine) ||
+          !options.runnerConfigStore?.getState().runners[agentEngine]?.enabled)
+      ) {
+        throw new AgentRunnerDisabledError();
+      }
       const runId = runIdFactory();
       const { accessToken: _ignoredAccessToken, ...runInput } = input;
 
       runs.set(runId, {
         ...runInput,
+        agentEngine,
         ...(runOptions?.accessToken
           ? { accessToken: runOptions.accessToken }
           : {}),
@@ -308,6 +758,8 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
       };
     },
 
+    resolveEngine,
+
     hasRun(runId: string) {
       return Boolean(findRun(runId));
     },
@@ -331,7 +783,6 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
       const settlementService = streamOptions?.deferSettlement
         ? undefined
         : options.agentRunMetadataService;
-      const rlog = createPipelineLogger("runtime", { runId });
       const signal = run.controller.signal;
       const cancelEvent = () => {
         run.status = "canceled";
@@ -349,7 +800,16 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
       };
       const failRun = async (error: unknown) => {
         const event = markFailed(error);
-        await updatePersistedRunFailure(settlementService, run, now, error);
+        await updatePersistedRunFailure(
+          settlementService,
+          run,
+          now,
+          error,
+        ).catch((persistError) =>
+          structuredLogger.error("agent_runtime_failure_persist_failed", {
+            error: persistError,
+          }),
+        );
         return event;
       };
       if (signal.aborted) {
@@ -368,420 +828,33 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
         return;
       }
 
-      let persistence: Awaited<
-        ReturnType<NonNullable<AgentPersistenceService["getPersistence"]>>
-      > | null = null;
       try {
-        persistence =
-          run.threadId && options.agentPersistenceService
-            ? await options.agentPersistenceService.getPersistence()
-            : null;
-        rlog.lap("persistence_init");
-      } catch (error) {
-        yield await failRun(error);
-        return;
-      }
-
-      if (run.threadId && !persistence) {
-        yield await failRun(
-          new Error(
-            "Local persistence is required for persisted agent threads.",
-          ),
-        );
-        return;
-      }
-
-      const mentionedImageModels = run.mentions
-        ?.filter((mention) => mention.mentionType === "image-model")
-        .map(({ id }) => id);
-      const {
-        submitImageJob,
-        submitVideoJob,
-        persistImage,
-        dispose: disposeMediaTasks,
-      } = options.createMediaTasks?.({
-        runId: run.runId,
-        signal: run.controller.signal,
-        mentionedImageModels,
-        imageGenerationPreference: run.imageGenerationPreference,
-        videoGenerationPreference: run.videoGenerationPreference,
-        ...(run.accessToken ? { accessToken: run.accessToken } : {}),
-        ...(run.userId ? { userId: run.userId } : {}),
-        ...(run.canvasId ? { canvasId: run.canvasId } : {}),
-        ...(run.canvasVisibleBounds
-          ? { canvasVisibleBounds: run.canvasVisibleBounds }
-          : {}),
-        ...(run.sessionId ? { sessionId: run.sessionId } : {}),
-      }) ?? {};
-
-      // Load workspace skills (user-installed skills from DB).
-      // Done before backend creation so we know whether to add the
-      // /workspace-skills/ Store route.
-      let workspaceSkills: WorkspaceSkillEntry[] = [];
-      if (run.canvasId && run.accessToken && options.createUserClient) {
+        const { events, complete, cleanup } = await startRunner(run, now);
         try {
-          const wsClient = options.createUserClient(
-            run.accessToken,
-          ) as LocalClient;
-          workspaceSkills = await loadWorkspaceSkills(wsClient, run.canvasId);
-          rlog.lap("workspace_skills_loaded", {
-            count: workspaceSkills.length,
-          });
-        } catch (err) {
-          // Non-fatal: agent runs without workspace skills
-          structuredLogger.warn("runtime_workspace_skills_load_failed", {
-            error: err,
-          });
+          for await (const event of events) {
+            if (event.type !== "run.canceled") signal.throwIfAborted();
+            if (event.type === "run.completed") await complete();
+            run.status = mapEventToStatus(event);
+            const synchronizedEvent = await syncPersistedRunFromEvent(
+              settlementService,
+              run,
+              event,
+              now,
+            );
+            yield synchronizedEvent;
+            if (!isTerminalEvent(event) && options.eventDelayMs) {
+              await delay(options.eventDelayMs, undefined, { signal });
+            }
+          }
+        } finally {
+          await cleanup();
         }
-      }
-
-      // Every backend route is read-only to the agent; media jobs persist separately.
-      const backendResult = createAgentBackend(options.env, run.canvasId, {
-        hasWorkspaceSkills: workspaceSkills.length > 0,
-      });
-
-      let agent: ZoraAgent | undefined;
-      try {
+      } catch (error) {
         if (signal.aborted) {
           yield await cancelEvent();
           return;
         }
-        try {
-          const resolvedModel = run.modelOverride
-            ? createDefaultModelSpecifier({
-                ...options.env,
-                agentModel: run.modelOverride,
-              })
-            : options.model;
-
-          // Pre-write workspace skill SKILL.md files AND associated files
-          // (scripts/, references/, assets/) into the Store so the agent can
-          // read_file them via the /workspace-skills/ route.
-          const store = persistence?.store;
-          if (workspaceSkills.length > 0 && store && run.canvasId) {
-            const storeNamespace = [
-              "projects",
-              run.canvasId,
-              "workspace-skills",
-            ];
-            const now_ = new Date().toISOString();
-
-            const writeOps: PutOperation[] = [];
-            for (const skill of workspaceSkills) {
-              // Write SKILL.md
-              writeOps.push({
-                namespace: storeNamespace,
-                key: `/${skill.name}/SKILL.md`,
-                value: {
-                  content: skill.content.split("\n"),
-                  created_at: now_,
-                  modified_at: now_,
-                },
-              });
-              // Write associated files (scripts/, references/, assets/)
-              for (const file of skill.files) {
-                writeOps.push({
-                  namespace: storeNamespace,
-                  key: `/${skill.name}/${file.path}`,
-                  value: {
-                    content: file.content.split("\n"),
-                    created_at: now_,
-                    modified_at: now_,
-                  },
-                });
-              }
-            }
-
-            await store.batch(writeOps);
-            const totalFiles = workspaceSkills.reduce(
-              (sum, s) => sum + s.files.length,
-              0,
-            );
-            rlog.lap("workspace_skills_stored", {
-              count: workspaceSkills.length,
-              files: totalFiles,
-            });
-          }
-
-          agent = resolvedAgentFactory({
-            backendResult,
-            webImageProxyRegistry: options.webImageProxyRegistry,
-            webImagePersistService: options.webImagePersistService,
-            ...(run.canvasId ? { canvasId: run.canvasId } : {}),
-            ...(persistence ? { checkpointer: persistence.checkpointer } : {}),
-            env: options.env,
-            ...(options.createUserClient
-              ? { createUserClient: options.createUserClient }
-              : {}),
-            ...(resolvedModel ? { model: resolvedModel } : {}),
-            ...(run.thinkingEffort
-              ? { thinkingEffort: run.thinkingEffort }
-              : {}),
-            mediaPreferences: {
-              mentionedImageModels,
-              imageGenerationPreference: run.imageGenerationPreference,
-              videoGenerationPreference: run.videoGenerationPreference,
-            },
-            ...(persistImage ? { persistImage } : {}),
-            ...(submitImageJob ? { submitImageJob } : {}),
-            ...(submitVideoJob ? { submitVideoJob } : {}),
-            ...(persistence ? { store: persistence.store } : {}),
-            ...(workspaceSkills.length > 0 ? { workspaceSkills } : {}),
-          });
-          rlog.lap("agent_factory_done");
-        } catch (error) {
-          yield await failRun(error);
-          return;
-        }
-
-        let stream: AsyncIterable<unknown>;
-        try {
-          const attachments = run.attachments ?? [];
-          const hasAttachments = attachments.length > 0;
-          let userMessage: HumanMessage;
-          let orderedUserAttachments: Array<{
-            assetId: string;
-            dataUri: string;
-            name?: string;
-          }> = [];
-
-          if (hasAttachments) {
-            // Pixels stay in runtime config for vision/tool resolution, outside graph state.
-            const downloaded = await Promise.all(
-              attachments.map(async (a) => {
-                try {
-                  let b64: string;
-                  let declaredMime = normalizeImageMimeType(a.mimeType);
-                  let detectedMime: string | null;
-                  let responseMime: string | null = null;
-
-                  // Handle data URIs directly (canvas-ref images) — no fetch needed
-                  const dataUriMatch = a.url.match(
-                    /^data:([^;]+);base64,(.+)$/,
-                  );
-                  if (dataUriMatch) {
-                    const [, matchedMime, matchedData] = dataUriMatch;
-                    if (!matchedMime || !matchedData) {
-                      throw new Error("Invalid image data URI");
-                    }
-                    const bytes = Buffer.from(matchedData, "base64");
-                    detectedMime = await detectImageMimeType(bytes);
-                    declaredMime =
-                      normalizeImageMimeType(matchedMime) ?? declaredMime;
-                    b64 = matchedData;
-                  } else {
-                    const res = await fetch(a.url, { signal });
-                    if (!res.ok)
-                      throw new Error("Image attachment could not be loaded");
-                    const buf = Buffer.from(await res.arrayBuffer());
-                    detectedMime = await detectImageMimeType(buf);
-                    responseMime = normalizeImageMimeType(
-                      res.headers.get("content-type"),
-                    );
-                    b64 = buf.toString("base64");
-                  }
-
-                  const mime =
-                    detectedMime ?? responseMime ?? declaredMime ?? "image/png";
-                  if (
-                    declaredMime &&
-                    detectedMime &&
-                    detectedMime !== declaredMime
-                  ) {
-                    structuredLogger.warn("agent_attachment_mime_corrected", {
-                      assetId: a.assetId,
-                      declaredMimeType: declaredMime,
-                      detectedMimeType: detectedMime,
-                    });
-                  }
-
-                  return {
-                    assetId: a.assetId,
-                    mimeType: mime,
-                    base64: b64,
-                  };
-                } catch (error) {
-                  signal.throwIfAborted();
-                  structuredLogger.warn("agent_attachment_load_failed", {
-                    assetId: a.assetId,
-                    error,
-                  });
-                  // Some remote URLs are reachable by the provider but not this server.
-                  return null;
-                }
-              }),
-            );
-
-            // Build XML text tags for LLM to reference by assetId. The actual
-            // pixels are injected by imageVision middleware for this request
-            // only, so they never enter the graph checkpoint.
-            const { text: enrichedPrompt } = buildUserMessage(
-              run.prompt,
-              attachments.map((attachment, index) => ({
-                ...attachment,
-                mimeType: downloaded[index]?.mimeType ?? attachment.mimeType,
-              })),
-              run.mentions,
-            );
-
-            orderedUserAttachments = attachments.map(
-              ({ assetId, url, name }, index) => {
-                const image = downloaded[index];
-                return {
-                  assetId,
-                  dataUri: image
-                    ? `data:${image.mimeType};base64,${image.base64}`
-                    : url,
-                  ...(name ? { name } : {}),
-                };
-              },
-            );
-
-            userMessage = new HumanMessage({
-              content: enrichedPrompt,
-            });
-          } else {
-            const { text: enrichedPrompt } = buildUserMessage(
-              run.prompt,
-              [],
-              run.mentions,
-            );
-            userMessage = new HumanMessage(enrichedPrompt);
-          }
-
-          rlog.lap("stream_call_start");
-          signal.throwIfAborted();
-          stream = agent.streamEvents(
-            {
-              messages: [userMessage],
-            },
-            {
-              ...(run.threadId ||
-              run.sessionId ||
-              run.canvasId ||
-              run.accessToken ||
-              run.userId ||
-              run.imageGenerationPreference ||
-              run.videoGenerationPreference ||
-              orderedUserAttachments.length > 0
-                ? {
-                    configurable: {
-                      ...(run.imageGenerationPreference
-                        ? {
-                            imageGenerationPreference:
-                              run.imageGenerationPreference,
-                          }
-                        : {}),
-                      ...(run.videoGenerationPreference
-                        ? {
-                            videoGenerationPreference:
-                              run.videoGenerationPreference,
-                          }
-                        : {}),
-                      ...(run.threadId ? { thread_id: run.threadId } : {}),
-                      ...(run.canvasId ? { canvas_id: run.canvasId } : {}),
-                      ...(run.sessionId ? { session_id: run.sessionId } : {}),
-                      ...(run.accessToken
-                        ? { access_token: run.accessToken }
-                        : {}),
-                      ...(run.userId ? { user_id: run.userId } : {}),
-                      ...(orderedUserAttachments.length > 0
-                        ? {
-                            user_attachments: orderedUserAttachments,
-                            user_attachment_map: Object.fromEntries(
-                              orderedUserAttachments.map(
-                                ({ assetId, dataUri }) => [assetId, dataUri],
-                              ),
-                            ),
-                          }
-                        : {}),
-                      ...(options.createUserClient
-                        ? { createUserClient: options.createUserClient }
-                        : {}),
-                    },
-                  }
-                : {}),
-              signal: run.controller.signal,
-              version: "v2",
-            },
-          );
-          rlog.lap("stream_call_returned");
-        } catch (error) {
-          if (signal.aborted) {
-            yield await cancelEvent();
-            return;
-          }
-          yield await failRun(error);
-          return;
-        }
-
-        try {
-          for await (const event of adaptDeepAgentStream({
-            conversationId: run.conversationId,
-            now,
-            runId,
-            sessionId: run.sessionId,
-            signal: run.controller.signal,
-            stream,
-          })) {
-            run.status = mapEventToStatus(event);
-            let synchronizedEvent: StreamEvent;
-            try {
-              synchronizedEvent = await syncPersistedRunFromEvent(
-                settlementService,
-                run,
-                event,
-                now,
-              );
-            } catch (error) {
-              yield markFailed(error);
-              return;
-            }
-            yield synchronizedEvent;
-
-            if (!isTerminalEvent(event) && options.eventDelayMs) {
-              try {
-                await delay(options.eventDelayMs, undefined, {
-                  signal: run.controller.signal,
-                });
-              } catch {
-                yield await cancelEvent();
-                return;
-              }
-            }
-          }
-        } catch (streamError) {
-          // Catch DB / checkpoint errors that bubble up from the LangGraph stream
-          // (e.g. unavailable local persistence).
-          // Instead of crashing the process, yield a clean failure event.
-          structuredLogger.error("agent_runtime_stream_failed", {
-            error: streamError,
-          });
-          const failedEvent = markFailed(streamError);
-          await updatePersistedRunFailure(
-            settlementService,
-            run,
-            now,
-            streamError,
-          ).catch((persistErr) =>
-            structuredLogger.error("agent_runtime_failure_persist_failed", {
-              error: persistErr,
-            }),
-          );
-          yield failedEvent;
-          return;
-        }
-      } finally {
-        disposeMediaTasks?.();
-        agent?.dispose?.();
-        if (backendResult.sandboxDir) {
-          rm(backendResult.sandboxDir, { recursive: true, force: true }).catch(
-            (err) =>
-              structuredLogger.warn("agent_sandbox_cleanup_failed", {
-                error: err,
-              }),
-          );
-        }
+        yield await failRun(error);
       }
     },
   };
@@ -824,20 +897,22 @@ export function createAgentRunService(options: CreateAgentRuntimeOptions) {
       }
     },
     dispose() {
+      options.pendingQuestions?.dispose();
       clearInterval(cleanupTimer);
       cleanupTimer = undefined;
       for (const run of runs.values()) run.controller.abort();
       runs.clear();
       recent.clear();
     },
+    async closeRunners() {
+      unsubscribeRunners?.();
+      try {
+        await registry.dispose();
+      } finally {
+        await processes.terminateAll();
+      }
+    },
   };
-}
-
-function normalizeImageMimeType(
-  value: string | null | undefined,
-): string | null {
-  const mime = value?.split(";", 1)[0]?.trim().toLowerCase();
-  return mime && /^image\/[a-z0-9.+-]+$/.test(mime) ? mime : null;
 }
 
 function isTerminalEvent(event: StreamEvent) {
@@ -866,8 +941,9 @@ function toFailedEvent(
   now: () => string,
   error: unknown,
 ): StreamEvent {
-  const message = sanitizeErrorForClient(error);
-  const errorCode = classifyRunError(error);
+  const disabled = error instanceof AgentRunnerDisabledError;
+  const message = disabled ? error.message : sanitizeErrorForClient(error);
+  const errorCode = disabled ? error.code : classifyRunError(error);
   structuredLogger.error("agent_run_failed", {
     runId,
     error: message,

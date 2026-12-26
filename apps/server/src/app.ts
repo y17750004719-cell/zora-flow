@@ -2,11 +2,44 @@ import multipart from "@fastify/multipart";
 import websocket from "@fastify/websocket";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import { createAgentCatalog } from "./agent-registry/catalog.js";
+import { createAgentDetector } from "./agent-registry/detector.js";
+import { createAgentIcons } from "./agent-registry/icons.js";
+import {
+  createAgentInstaller,
+  platformKey,
+} from "./agent-registry/installer.js";
+import { AccountActivity } from "./agent/accounts/account-activity.js";
+import {
+  cleanupStaleStagingDirectories,
+  getManagedAccountDirectory,
+  resolveAccountEnv,
+} from "./agent/accounts/account-dirs.js";
+import { createAccountStatusReader } from "./agent/accounts/account-status.js";
+import { resolveClaudeRuntimeEnv } from "./agent/accounts/claude-auth.js";
+import { logoutManagedCodex } from "./agent/accounts/codex-login.js";
+import { readCodexAccountIdentity } from "./agent/accounts/codex-status.js";
+import { createLoginManager } from "./agent/accounts/login-manager.js";
+import { createStagedAccountLoginOpener } from "./agent/accounts/staged-account-login.js";
+import { createUsageCredentialStore } from "./agent/accounts/usage-providers/credential-store.js";
+import { createUsageRegistry } from "./agent/accounts/usage-providers/registry.js";
 import { createMediaTaskAdapterFactory } from "./agent/media-task-adapter.js";
+import { PendingQuestionRegistry } from "./agent/pending-question-registry.js";
+import { createAcpAuthService } from "./agent/runners/acp/auth.js";
+import { createAcpRun } from "./agent/runners/acp/index.js";
+import { createSafeWorkspaces } from "./agent/runners/acp/safe-workspaces.js";
+import { createCodexRunner } from "./agent/runners/codex/index.js";
+import { resolveCodexBinary } from "./agent/runners/codex/probe.js";
+import { buildSanitizedCodexEnv } from "./agent/runners/codex/sandbox.js";
 import { clearVisionSupportCache } from "./agent/visual-critic.js";
 import { readImageToolAsset } from "./features/jobs/image-erase.js";
 import { createSkillService } from "./features/skills/skill-service.js";
+import { registerAgentCenterRoutes } from "./http/agent-center.js";
+import { registerAgentRunnerRoutes } from "./http/agent-runners.js";
 import { registerMidjourneyRoutes } from "./http/midjourney.js";
+import { registerProviderAccountRoutes } from "./http/provider-accounts.js";
+import { registerCanvasMcpServer } from "./mcp/canvas-mcp-server.js";
+import { McpRunBridgeRegistry } from "./mcp/mcp-run-bridge.js";
 import { resolveConnectionFetch } from "./net/outbound-proxy.js";
 
 import {
@@ -18,9 +51,15 @@ import {
   type AgentPersistenceService,
   createAgentPersistenceService,
 } from "./agent/persistence/index.js";
+import { ActiveProcessRegistry } from "./agent/process-registry.js";
+import type { ExternalAgentRunner } from "./agent/runners/types.js";
 import { createAgentRunService } from "./agent/runtime.js";
 import { LOCAL_WORKSPACE_ID } from "./config/constants.js";
 import { type ServerEnv, loadServerEnv } from "./config/env.js";
+import {
+  type RuntimeAgentRunnerConfigStore,
+  createRuntimeAgentRunnerConfigStore,
+} from "./config/runtime-agent-runner-config.js";
 import type { RuntimeProviderConfigStore } from "./config/runtime-provider-config.js";
 import {
   type AuthenticatedUser,
@@ -96,6 +135,9 @@ import { CanvasEventBuffer } from "./ws/event-buffer.js";
 import { registerWsRoute } from "./ws/handler.js";
 
 export type BuildAppOptions = {
+  processRegistry?: ActiveProcessRegistry;
+  runnerConfigStore?: RuntimeAgentRunnerConfigStore;
+  externalRunners?: readonly ExternalAgentRunner[];
   agentFactory?: ZoraAgentFactory;
   agentModel?: BaseLanguageModel | string;
   agentPersistenceService?: AgentPersistenceService;
@@ -124,6 +166,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Register generation providers (shared with worker.ts)
   registerAllProviders(env);
 
+  const pendingQuestions = new PendingQuestionRegistry();
   const app = Fastify({
     logger: { level: "info" },
   });
@@ -134,6 +177,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     await instance.register(websocket);
     await registerWsRoute(instance, {
       agentRuns,
+      pendingQuestions,
+      resolveAgentEngine: agentRuns.resolveEngine,
       agentRunMetadataService,
       auth,
       chatService,
@@ -215,10 +260,42 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const connectionManager =
     options.connectionManager ?? new ConnectionManager();
   const eventBuffer = new CanvasEventBuffer();
+  const runnerConfigStore =
+    options.runnerConfigStore ??
+    createRuntimeAgentRunnerConfigStore(env.dataRoot);
+  const accountActivity = new AccountActivity();
+  const loginProcesses = new ActiveProcessRegistry();
+  const statuses = createAccountStatusReader({
+    dataRoot: env.dataRoot,
+    codexIdentity: (home) =>
+      readCodexAccountIdentity(
+        env.dataRoot,
+        runnerConfigStore.getState().runners.codex,
+        home,
+      ),
+  });
+  const loginManager = createLoginManager(
+    createStagedAccountLoginOpener({
+      dataRoot: env.dataRoot,
+      store: runnerConfigStore,
+      activity: accountActivity,
+      statuses,
+      processes: loginProcesses,
+    }),
+  );
+  app.addHook("onReady", async () => {
+    await runnerConfigStore.initialize();
+    await cleanupStaleStagingDirectories(env.dataRoot);
+  });
   const cleanupTimer = setInterval(() => eventBuffer.cleanup(), 5 * 60 * 1000);
   app.addHook("onClose", async () => {
+    pendingQuestions.dispose();
     clearInterval(cleanupTimer);
     agentRuns.dispose();
+    await agentRuns.closeRunners();
+    await loginManager.close();
+    await loginProcesses.terminateAll();
+    await cleanupStaleStagingDirectories(env.dataRoot);
   });
   registerTrashRoutes(app, { auth, getAdminClient });
   const webImagePersistService = new WebImagePersistService(
@@ -226,7 +303,145 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     uploadService,
     LOCAL_WORKSPACE_ID,
   );
+  const mcpRunBridge = new McpRunBridgeRegistry();
+  const externalRunners = options.externalRunners ?? [
+    createCodexRunner(env.dataRoot),
+  ];
+  const codexRunner = externalRunners.find((runner) => runner.id === "codex");
+  const catalog = createAgentCatalog(env.dataRoot);
+  const detector = createAgentDetector(env.dataRoot);
+  const detectInstalled = async () => {
+    const config = runnerConfigStore.getState();
+    if (config.agents.codex?.explicitlyDisabled) return;
+    const path = await resolveCodexBinary(config.runners.codex).catch(
+      () => null,
+    );
+    runnerConfigStore.setCodexDetected(Boolean(path));
+  };
+  const installer = createAgentInstaller(env.dataRoot, {
+    getCatalog: () => catalog.getCatalog(),
+    store: runnerConfigStore,
+  });
+  const resolveAcpLaunch = async (id: string) => {
+    const state = runnerConfigStore.getState();
+    const config = state.agents[id];
+    if (!config?.enabled) throw new Error("Agent is disabled");
+    const item = (await catalog.getCatalog()).find((entry) => entry.id === id);
+    if (!item) throw new Error("Agent is absent from the registry");
+    const detected = (await detector.detect([item], state.agents, true))[0];
+    const source =
+      detected?.sources.find((entry) => entry.source === "managed") ??
+      detected?.sources.find((entry) => entry.source === "system");
+    if (!source?.executablePath)
+      throw new Error("Agent executable unavailable");
+    return {
+      command: source.executablePath,
+      args:
+        source.source === "managed"
+          ? (config.managedInstall?.args ?? [])
+          : (item.distribution.binary?.[platformKey()]?.args ??
+            item.distribution.npx?.args ??
+            (id === "opencode" || id === "antigravity-acp" ? ["acp"] : [])),
+    };
+  };
+  const acpAuth = createAcpAuthService(
+    resolveAcpLaunch,
+    loginProcesses,
+    async (id, accountId) => {
+      const provider =
+        id === "claude-acp"
+          ? "claude"
+          : id === "antigravity-acp"
+            ? "antigravity"
+            : id;
+      const account = (
+        runnerConfigStore.getState().agents[provider] ??
+        runnerConfigStore.getState().agents[id]
+      )?.accounts.find((entry) => entry.id === accountId);
+      if (!account) throw new Error("Account not found");
+      const home =
+        account.kind === "managed"
+          ? await getManagedAccountDirectory(env.dataRoot, provider, accountId)
+          : undefined;
+      return provider === "claude"
+        ? resolveClaudeRuntimeEnv(buildSanitizedCodexEnv(), home)
+        : resolveAccountEnv(buildSanitizedCodexEnv(), provider, home);
+    },
+  );
+  app.addHook("onClose", async () => acpAuth.dispose());
+  registerAgentCenterRoutes(app, {
+    auth,
+    store: runnerConfigStore,
+    catalog,
+    detector,
+    installer,
+    icons: createAgentIcons(env.dataRoot),
+    acpAuth,
+  });
+  registerAgentRunnerRoutes(app, {
+    auth,
+    store: runnerConfigStore,
+    runners: externalRunners,
+    detectInstalled,
+    dataRoot: env.dataRoot,
+  });
+  const secrets = createUsageCredentialStore(env.dataRoot);
+  const usage = createUsageRegistry({
+    store: runnerConfigStore,
+    secrets,
+    deepseekConnectionKey: () =>
+      options.providerSettingsStore
+        ?.getConnections()
+        .find((entry) => entry.connectionId === "deepseek-official")?.apiKey,
+  });
+  registerProviderAccountRoutes(app, {
+    auth,
+    dataRoot: env.dataRoot,
+    store: runnerConfigStore,
+    activity: accountActivity,
+    statuses,
+    login: loginManager,
+    secrets,
+    usage,
+    logoutCodex: (accountId) =>
+      logoutManagedCodex(
+        env.dataRoot,
+        runnerConfigStore.getState().runners.codex,
+        accountId,
+        loginProcesses,
+      ),
+    invalidateCodexProbe: () => codexRunner?.invalidateAccountProbe?.(),
+  });
   const agentRuns = createAgentRunService({
+    pendingQuestions,
+    mcpRunBridge,
+    runnerConfigStore,
+    accountActivity,
+    accountStatuses: statuses,
+    ...(options.processRegistry
+      ? { processRegistry: options.processRegistry }
+      : {}),
+    chatService,
+    threadService,
+    externalRunners,
+    createDynamicRunner: (id) => {
+      const agent = runnerConfigStore.getState().agents[id];
+      if (!agent?.enabled || id === "builtin" || id === "codex")
+        return undefined;
+      const workspaces = createSafeWorkspaces();
+      return {
+        id,
+        revision: JSON.stringify([
+          agent.enabled,
+          agent.binaryPath,
+          agent.managedInstall,
+          agent.permissionMode,
+          agent.workspaceDir,
+        ]),
+        dispose: () => workspaces.dispose(),
+        run: createAcpRun(id, () => resolveAcpLaunch(id), workspaces),
+      };
+    },
     webImageProxyRegistry,
     webImagePersistService,
     agentPersistenceService,
@@ -254,6 +469,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   app.addHook("onRequest", async (request, reply) => {
+    if (request.routeOptions.url === "/api/mcp/canvas") return;
     const corsResult = evaluateCors(request, env.webOrigin);
 
     if (!corsResult.allowed) {
@@ -327,7 +543,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       onChange,
     });
   }
+  registerCanvasMcpServer(app, mcpRunBridge);
   void registerRunRoutes(app, agentRuns, {
+    pendingQuestions,
+    resolveAgentEngine: agentRuns.resolveEngine,
     agentRunMetadataService,
     auth,
     settingsService,

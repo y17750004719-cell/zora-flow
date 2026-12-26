@@ -1,13 +1,16 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { z } from "zod";
 import { isZodError, requireAuth, sendDomainError } from "./route-helpers.js";
 
 import {
+  agentEngineIdSchema,
   chatMessageCreateRequestSchema,
   messageCreateResponseSchema,
   messageListResponseSchema,
   sessionCreateResponseSchema,
   sessionListResponseSchema,
   sessionStatsSchema,
+  thinkingEffortSchema,
 } from "@zora/shared";
 
 import type { RequestAuthenticator } from "../database/user.js";
@@ -78,12 +81,35 @@ export async function registerChatRoutes(
         const user = await requireAuth(options.auth, request, reply);
         if (!user) return reply;
 
-        const body = request.body as { title?: string } | undefined;
-        if (body?.title) {
+        const { title, ...binding } = z
+          .object({
+            title: z.string().optional(),
+            agentAccountId: z.string().min(1).nullish(),
+            agentEngine: z
+              .custom<import("@zora/shared").AgentEngineId>(
+                (value) => agentEngineIdSchema.safeParse(value).success,
+              )
+              .optional(),
+            agentModel: z.string().min(1).nullish(),
+            reasoningEffort: z
+              .custom<import("@zora/shared").ThinkingEffort>(
+                (value) => thinkingEffortSchema.safeParse(value).success,
+              )
+              .nullish(),
+          })
+          .parse(request.body ?? {});
+        if (Object.keys(binding).length) {
+          await options.chatService.updateSessionAgentBinding(
+            user,
+            request.params.sessionId,
+            binding,
+          );
+        }
+        if (title) {
           await options.chatService.updateSessionTitle(
             user,
             request.params.sessionId,
-            body.title,
+            title,
           );
         }
 

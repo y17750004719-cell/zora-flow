@@ -150,7 +150,7 @@ export function getSqlite(root: string): Database.Database {
   const version = db
     .prepare("SELECT max(version) AS version FROM schema_migrations")
     .get() as { version: number | null };
-  if (version.version && version.version > 2) {
+  if (version.version && version.version > 4) {
     db.close();
     throw new Error("Database schema is newer than this application");
   }
@@ -197,6 +197,10 @@ export function getSqlite(root: string): Database.Database {
       ON chat_messages(session_id, created_at, id)`);
     db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (2)").run();
   }).immediate();
+  // JSON documents can omit the new session binding fields.
+  db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (3)").run();
+  // Session bindings are JSON-backed, so existing rows need no rewrite.
+  db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (4)").run();
   connections.set(location, db);
   return db;
 }

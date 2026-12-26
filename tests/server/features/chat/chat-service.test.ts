@@ -11,6 +11,7 @@ import { createRepositoryClient } from "../../../../apps/server/src/database/rep
 import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
 import type { AuthenticatedUser } from "../../../../apps/server/src/database/user.js";
 import { createChatService } from "../../../../apps/server/src/features/chat/chat-service.js";
+import { createThreadService } from "../../../../apps/server/src/features/chat/thread-service.js";
 import { WebImageProxyRegistry } from "../../../../apps/server/src/features/web-images/proxy-token-registry.js";
 
 const user: AuthenticatedUser = {
@@ -379,6 +380,67 @@ it("settles agent metadata and the assistant message together across write and r
       status: "completed",
       assistant_message_id: null,
     });
+  } finally {
+    closeSqlite(root);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("persists an owned session binding and hides external identifiers from summaries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zora-session-binding-"));
+  const database = new FileDatabase(root);
+  const client = createRepositoryClient(
+    { port: 0, localStorageRoot: database.storageRoot },
+    database,
+  );
+  const threadService = createThreadService({
+    createUserClient: () => client,
+    threadIdFactory: () => "thread",
+  });
+  const service = createChatService({
+    createUserClient: () => client,
+    threadService,
+  });
+  try {
+    await database.transaction(
+      (state) => {
+        tableRows(state, "projects").push({ id: "project" });
+        tableRows(state, "canvases").push({
+          id: "canvas",
+          project_id: "project",
+        });
+      },
+      ["projects", "canvases"],
+    );
+    const session = await service.createSession(user, "canvas");
+    expect(session.agentEngine).toBeUndefined();
+    await expect(
+      service.updateSessionAgentBinding({ ...user, id: "other" }, session.id, {
+        agentEngine: "codex",
+      }),
+    ).rejects.toMatchObject({ code: "session_not_found" });
+    await service.updateSessionAgentBinding(user, session.id, {
+      agentEngine: "codex",
+      externalSessionId: "external-1",
+      agentModel: "model-1",
+      reasoningEffort: "high",
+    });
+    expect(
+      await threadService.resolveOwnedSessionThread(user, session.id),
+    ).toMatchObject({
+      threadId: "thread",
+      agentEngine: "codex",
+      externalSessionId: "external-1",
+      agentModel: "model-1",
+      reasoningEffort: "high",
+    });
+    const [summary] = await service.listSessions(user, "canvas");
+    expect(summary).toMatchObject({
+      agentEngine: "codex",
+      agentModel: "model-1",
+      reasoningEffort: "high",
+    });
+    expect(summary).not.toHaveProperty("externalSessionId");
   } finally {
     closeSqlite(root);
     await rm(root, { recursive: true, force: true });
