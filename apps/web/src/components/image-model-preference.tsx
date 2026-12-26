@@ -103,6 +103,7 @@ export function ImageModelPreferencePopover({
 
   return createPortal(
     <dialog
+      data-native-chat-portal="true"
       ref={popoverRef}
       open
       aria-label="设置偏好"
@@ -132,10 +133,10 @@ export function ImageModelPreferencePopover({
             自动
             <span
               aria-hidden="true"
-              className={`inline-flex h-5 w-9 items-center rounded-full p-1 transition-colors ${automatic ? "bg-primary" : "bg-muted"}`}
+              className={`inline-flex h-5 w-9 items-center rounded-full p-1 transition-colors ${automatic ? "bg-foreground" : "bg-muted"}`}
             >
               <span
-                className={`size-3 rounded-full shadow-sm transition-transform motion-reduce:transition-none ${automatic ? "translate-x-4 bg-primary-foreground" : "bg-foreground"}`}
+                className={`size-3 rounded-full shadow-sm transition-transform motion-reduce:transition-none ${automatic ? "translate-x-4 bg-background" : "bg-foreground"}`}
               />
             </span>
           </button>
@@ -155,6 +156,12 @@ export function ImageModelPreferencePopover({
         {automatic && (
           <p className="mb-3 text-xs text-muted-foreground">
             由 Agent 按本轮任务和素材选择模型及参数，已保存的手动偏好不会更改。
+          </p>
+        )}
+        {!automatic && activeTab === "image" && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            已锁定此模型，未说明时沿用下方默认参数；对话中提出透明背景、比例、清晰度等要求时，Agent
+            可按需单次调整。
           </p>
         )}
         {activeTab === "image" ? (

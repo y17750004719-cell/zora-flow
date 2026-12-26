@@ -52,9 +52,9 @@ export const MediaErrorCard = memo(function MediaErrorCard({
   error,
 }: { isVideoTool: boolean; error: string }) {
   return (
-    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+    <div className="rounded-xl border border-border bg-muted/30 p-3">
       <div className="flex items-start gap-2.5">
-        <div className="mt-0.5 shrink-0 rounded-lg bg-destructive/10 p-1.5 text-destructive">
+        <div className="mt-0.5 shrink-0 rounded-lg bg-foreground/10 p-1.5 text-muted-foreground">
           {isVideoTool ? (
             <Video className="h-4 w-4" />
           ) : (
@@ -146,7 +146,7 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
           aria-expanded={hasDetails ? expanded : undefined}
           aria-controls={hasDetails ? detailsId : undefined}
           onClick={onOpenPanel}
-          className="block max-h-[280px] w-full overflow-hidden bg-muted p-0 text-left"
+          className="block max-h-[280px] w-full overflow-hidden chat-transparency-checkerboard p-0 text-left"
           style={{ aspectRatio: actualRatio.replace(":", " / ") }}
         >
           <img

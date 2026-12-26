@@ -20,6 +20,7 @@ import {
   normalizeAgentModelValue,
   useAgentModel,
 } from "../hooks/use-agent-model";
+import { useAgentRunners } from "../hooks/use-agent-runners";
 import { useBreakpoint } from "../hooks/use-breakpoint";
 import { useChatSessions } from "../hooks/use-chat-sessions";
 import { useChatSidebarReconnect } from "../hooks/use-chat-sidebar-reconnect";
@@ -36,6 +37,7 @@ import type { ReadyAttachment } from "../hooks/use-image-attachments";
 import { useImageModelPreference } from "../hooks/use-image-model-preference";
 import { useJobFallbackPolling } from "../hooks/use-job-fallback-polling";
 import { useMessageQueue } from "../hooks/use-message-queue";
+import { usePendingQuestion } from "../hooks/use-pending-question";
 import { useSessionStats } from "../hooks/use-session-stats";
 import { useSidebarResize } from "../hooks/use-sidebar-resize";
 import {
@@ -154,6 +156,7 @@ export function ChatSidebar({
     onSessionChange,
   });
   const messageQueue = useMessageQueue(`${canvasId}:${activeSessionId ?? ""}`);
+  const pendingQuestion = usePendingQuestion(activeSessionId, accessToken, ws);
   const { stats: sessionStats, applyEvent: applyStatsEvent } = useSessionStats(
     activeSessionId,
     accessToken,
@@ -167,6 +170,10 @@ export function ChatSidebar({
 
   const initialPromptSent = useRef(false);
   const [initialSendIssue, setInitialSendIssue] = useState<string | null>(null);
+  const [billingError, setBillingError] = useState<{
+    message: string;
+    detail?: string;
+  } | null>(null);
   const [initialCatalogTimedOut, setInitialCatalogTimedOut] = useState(false);
   const initialPayloadRef = useRef<{
     attachments: ReadyAttachment[];
@@ -249,6 +256,7 @@ export function ChatSidebar({
     activeVideoGenerationPreference,
   );
 
+  const agentModelDirectory = useAgentModel();
   const {
     model: selectedAgentModel,
     activeModel,
@@ -257,12 +265,38 @@ export function ChatSidebar({
     validateModel,
     catalogStatus: agentCatalogStatus,
     retryCatalog: retryAgentCatalog,
-  } = useAgentModel();
-  const agentModelRef = useLatestRef(activeModel);
-  const [thinkingEffort, setThinkingEffort] = useThinkingEffort();
-  const activeModelInfo = models?.find(
-    (entry) => entry.id === (activeModel ?? defaultModel),
+  } = agentModelDirectory;
+  const activeSession = sessions.find(({ id }) => id === activeSessionId);
+  const agentRunners = useAgentRunners(accessToken, activeSession);
+  const [defaultThinkingEffort] = useThinkingEffort(
+    agentRunners.overview?.defaultReasoningEffort,
   );
+  const engine = agentRunners.selectedEngine;
+  const externalAgent = agentRunners.enabledAgents.find(
+    ({ id }) => id === engine,
+  );
+  const builtinModel =
+    agentRunners.builtinModel === undefined
+      ? activeModel
+      : validateModel(agentRunners.builtinModel);
+  const agentModelRef = useLatestRef(builtinModel);
+  const activeModelInfo =
+    engine === "builtin"
+      ? models?.find(({ id }) => id === (builtinModel ?? defaultModel))
+      : agentRunners.allExternalModels[engine]?.find(
+          ({ id }) => id === agentRunners.externalModel,
+        );
+  const thinkingEffort =
+    agentRunners.sessionThinkingEffort ??
+    (engine === "codex"
+      ? agentRunners.codex?.config.defaultReasoningEffort
+      : externalAgent?.config.defaultReasoningEffort) ??
+    defaultThinkingEffort;
+  const runnerRequestRef = useLatestRef({
+    engine,
+    model: agentRunners.externalModel,
+    effort: effectiveThinkingEffort(thinkingEffort, activeModelInfo),
+  });
   const thinkingEffortRef = useLatestRef({
     selected: thinkingEffort,
     models,
@@ -271,6 +305,60 @@ export function ChatSidebar({
   const validateModelRef = useLatestRef(validateModel);
 
   const { toast: showToast } = useToast();
+  useEffect(() => {
+    if (agentRunners.disabledSessionEngine) {
+      showToast(
+        `${agentRunners.requestedEngineName} 已停用，已切回 Zora 内置。`,
+        "info",
+        {
+          id: `agent-disabled-${activeSessionId ?? "new"}`,
+        },
+      );
+    }
+  }, [
+    activeSessionId,
+    agentRunners.disabledSessionEngine,
+    agentRunners.requestedEngineName,
+    showToast,
+  ]);
+  const availableAlternates =
+    agentRunners.accountProvider?.accounts.filter(
+      (account) =>
+        account.id !== agentRunners.selectedAccount &&
+        !account.paused &&
+        agentRunners.accountProvider?.accountStatuses?.[account.id]?.loggedIn &&
+        ![
+          agentRunners.accountProvider?.accountStatuses?.[account.id]
+            ?.rateLimits?.primary,
+          agentRunners.accountProvider?.accountStatuses?.[account.id]
+            ?.rateLimits?.secondary,
+        ].some((window) => window && window.usedPercent >= 100),
+    ) ?? [];
+  const alternate = availableAlternates[0];
+  const alternateAccount = alternate
+    ? {
+        id: alternate.id,
+        label:
+          alternate.label ??
+          agentRunners.accountProvider?.accountStatuses?.[alternate.id]
+            ?.email ??
+          (alternate.id === "system" ? "系统默认" : alternate.id),
+      }
+    : undefined;
+  const resolveAlternateAccount = (id: string) => {
+    const account = availableAlternates.find((item) => item.id === id);
+    if (!account) return undefined;
+    return {
+      id,
+      label:
+        account.label ??
+        agentRunners.accountProvider?.accountStatuses?.[id]?.email ??
+        (id === "system" ? "系统默认" : id),
+    };
+  };
+  const switchToBuiltin = useCallback(() => {
+    agentRunners.selectEngine("builtin");
+  }, [agentRunners.selectEngine]);
   const failureBurstRef = useRef({ count: 0, startedAt: 0 });
 
   const updateJobTool = useCallback(
@@ -431,11 +519,22 @@ export function ChatSidebar({
   }, [activeSessionId, messages, startPolling]);
   const handleStreamEvent = useCallback(
     (event: StreamEvent, sessionId: string) => {
+      pendingQuestion.handleEvent(event);
+      if (event.type === "billing.error")
+        setBillingError({
+          message: event.message,
+          detail: JSON.stringify(event, null, 2),
+        });
       checkForTimedOutJobs(event, sessionId);
       applyStatsEvent(event, sessionId);
       onStreamEvent?.(event);
     },
-    [checkForTimedOutJobs, onStreamEvent, applyStatsEvent],
+    [
+      checkForTimedOutJobs,
+      onStreamEvent,
+      applyStatsEvent,
+      pendingQuestion.handleEvent,
+    ],
   );
   const handleImageGenerated = useCallback(
     async (artifact: ImageArtifact) => {
@@ -474,6 +573,10 @@ export function ChatSidebar({
     activeSessionIdRef,
     activeVideoGenerationPreferenceRef,
     agentModelRef,
+    runnerRequestRef,
+    switchToBuiltin,
+    alternateAccount,
+    resolveAlternateAccount,
     thinkingEffortRef,
     applyStreamEvent,
     autoTitleSession,
@@ -626,6 +729,7 @@ export function ChatSidebar({
   ]);
 
   const stopResumedRun = useChatSidebarReconnect({
+    onPendingQuestions: pendingQuestion.sync,
     getActiveSend,
     onRunFailed: handleResumedRunFailure,
     activeSessionIdRef,
@@ -645,8 +749,43 @@ export function ChatSidebar({
     ws,
   });
 
+  // Retry reuses the nearest preceding user text through the existing send path.
+  const handleRetryMessage = (messageId: string) => {
+    const index = messages.findIndex((message) => message.id === messageId);
+    const previous = index > 0 ? messages[index - 1] : undefined;
+    const text = previous?.contentBlocks
+      .filter((block) => block.type === "text")
+      .map((block) => block.text)
+      .join("\n")
+      .trim();
+    if (previous?.role === "user" && text && !streaming) {
+      const attachments = previous.contentBlocks.flatMap((block) =>
+        block.type === "image" && block.source !== "generated"
+          ? [
+              {
+                assetId: block.assetId,
+                url: block.url,
+                mimeType: block.mimeType,
+                name: block.name,
+                source: block.source,
+              },
+            ]
+          : [],
+      );
+      const mentions = previous.contentBlocks.flatMap((block) =>
+        block.type === "mention" ? [block] : [],
+      );
+      void handleSend(text, attachments, {}, mentions);
+    }
+  };
+  const interruptAndSendQueued = (id: string) => {
+    messageQueue.moveToFront(id);
+    if (!stopActiveSend()) stopResumedRun();
+  };
   const panelContent = (
     <ChatSidebarPanel
+      pendingQuestion={pendingQuestion.question}
+      onQuestionAnswer={pendingQuestion.answer}
       addedWebImages={addedWebImages}
       onAddWebImageToCanvas={onAddWebImageToCanvas}
       queueRecovery={queueRecovery}
@@ -667,9 +806,11 @@ export function ChatSidebar({
       connected={ws.connected}
       inputRef={chatInputRef}
       attachments={imageAttachments}
+      agentRunners={agentRunners}
+      agentModelDirectory={agentModelDirectory}
       activeModelInfo={activeModelInfo}
       thinkingEffort={effectiveThinkingEffort(thinkingEffort, activeModelInfo)}
-      onThinkingEffortChange={setThinkingEffort}
+      onThinkingEffortChange={agentRunners.selectEffort}
       onReorderAttachments={reorderAttachments}
       onRestoreAttachments={restoreComposerAttachments}
       highlightedAttachment={highlightedAttachment}
@@ -696,6 +837,9 @@ export function ChatSidebar({
       initialSendIssue={initialSendIssue}
       onRetryInitialSend={retryInitialSend}
       onSendInitialWithDefault={sendInitialWithDefault}
+      billingError={billingError}
+      onRetryMessage={handleRetryMessage}
+      onInterruptAndSendQueued={interruptAndSendQueued}
     />
   );
 

@@ -28,6 +28,7 @@ export function useChatSidebarReconnect({
   onCanvasSync,
   onImageGenerated,
   onStreamEvent,
+  onPendingQuestions,
   onVideoGenerated,
   reloadMessages,
   messagesLoading,
@@ -50,6 +51,11 @@ export function useChatSidebarReconnect({
   onCanvasSync: (() => void) | undefined;
   onImageGenerated: ((artifact: ImageArtifact) => void) | undefined;
   onStreamEvent: ((event: StreamEvent, sessionId: string) => void) | undefined;
+  onPendingQuestions?: (
+    pending: unknown,
+    runId: unknown,
+    sessionId: string,
+  ) => void;
   onVideoGenerated: ((artifact: VideoArtifact) => void) | undefined;
   reloadMessages: (sessionId: string, messageId?: string) => Promise<void>;
   messagesLoading?: boolean;
@@ -100,6 +106,11 @@ export function useChatSidebarReconnect({
         canvasId,
         (ack) => {
           if (resumeScope.current !== scope) return;
+          onPendingQuestions?.(
+            ack.payload.pendingQuestions,
+            ack.payload.activeRunId,
+            sessionId,
+          );
           if (ack.payload.gap) void reloadMessages(sessionId);
           const currentSend = getActiveSend?.();
           if (currentSend || localSend) {
@@ -238,6 +249,7 @@ export function useChatSidebarReconnect({
     onCanvasSync,
     onImageGenerated,
     onStreamEvent,
+    onPendingQuestions,
     onVideoGenerated,
     reloadMessages,
     messagesLoading,

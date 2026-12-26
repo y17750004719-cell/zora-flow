@@ -47,7 +47,7 @@ describe("compact tool calls", () => {
     expect(screen.queryByLabelText("图片生成中")).not.toBeInTheDocument();
   });
 
-  it("stops the spinner on completion and uses red tool text for failures without status badges", () => {
+  it("stops the spinner on completion and uses neutral tool text for failures without status badges", () => {
     const { container, rerender } = render(
       <ToolBlockView
         block={{ ...command, toolName: "read_file", status: "running" }}
@@ -72,7 +72,7 @@ describe("compact tool calls", () => {
       />,
     );
     expect(screen.getByRole("button", { name: /失败/ })).toHaveClass(
-      "text-destructive",
+      "text-muted-foreground",
     );
     expect(container.querySelector(".lucide-wrench")).toBeInTheDocument();
     expect(container.querySelector(".lucide-check, .lucide-x")).toBeNull();

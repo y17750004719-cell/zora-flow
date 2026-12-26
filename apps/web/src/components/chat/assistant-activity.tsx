@@ -1,130 +1,138 @@
 "use client";
 
-import type { ActivityMeta, ThinkingBlock, ToolBlock } from "@zora/shared";
-import {
-  AgentActivity,
-  AgentActivityContent,
-  AgentActivityHeader,
-  AgentActivityTitle,
-} from "../ui/motif/agent-activity";
-import { ThinkingBlockView } from "./thinking-block-view";
+import type { ThinkingBlock, ToolBlock } from "@zora/shared";
+import { ChevronRight, ListTree, LoaderCircle } from "lucide-react";
+import { useState } from "react";
+import { NativeChatQuestionReceipt } from "./native-chat-question-receipt";
+import { NativeChatReasoningRow } from "./native-chat-reasoning-row";
+import { NativeChatToolLine } from "./native-chat-tool-line";
+import { summarizeToolRun } from "./native-chat-tool-summary";
 import { ToolBlockView } from "./tool-block-view";
-import { isToolFailure } from "./utils";
 
 export type ActivityStep = ThinkingBlock | ToolBlock;
 export const canceledNotice = "已停止生成。";
+const mediaTools = [
+  "generate_image",
+  "generate_video",
+  "image_search",
+  "link_preview",
+];
 
 export function AssistantActivity({
   steps = [],
-  running,
-  activityMeta,
-  startedAt,
-  label,
   accessToken,
 }: {
   steps?: ActivityStep[];
   running: boolean;
-  activityMeta?: ActivityMeta | undefined;
-  startedAt?: number | undefined;
-  label?: string | undefined;
   accessToken?: string | undefined;
 }) {
-  const last = steps.at(-1);
-  const failures = steps.filter(
-    (step) =>
-      step.type === "tool" &&
-      step.status === "completed" &&
-      step.output?.jobPending !== true &&
-      isToolFailure(step),
-  ).length;
-  let firstStart = Number.POSITIVE_INFINITY;
-  let lastEnd = Number.NEGATIVE_INFINITY;
+  const groups: (ThinkingBlock | ToolBlock | ToolBlock[])[] = [];
   for (const step of steps) {
-    if (step.startedAt !== undefined) {
-      firstStart = Math.min(firstStart, step.startedAt);
-      if (step.durationMs !== undefined) {
-        lastEnd = Math.max(lastEnd, step.startedAt + step.durationMs);
-      }
-    }
-    if ("completedAt" in step && step.completedAt !== undefined) {
-      lastEnd = Math.max(lastEnd, step.completedAt);
+    if (step.type === "thinking") groups.push(step);
+    else if (step.toolName === "ask_user") groups.push(step);
+    else {
+      const last = groups.at(-1);
+      if (Array.isArray(last)) last.push(step);
+      else groups.push([step]);
     }
   }
-  const start = Number.isFinite(firstStart)
-    ? firstStart
-    : (startedAt ?? activityMeta?.startedAt);
-  const duration =
-    Number.isFinite(lastEnd) && start !== undefined
-      ? Math.max(0, lastEnd - start)
-      : activityMeta?.durationMs;
-  const status =
-    activityMeta?.status === "failed" || activityMeta?.status === "canceled"
-      ? activityMeta.status
-      : running
-        ? "running"
-        : "done";
   return (
     <>
-      <AgentActivity
-        running={running}
-        startedAt={start}
-        duration={duration === undefined ? undefined : duration / 1000}
-        status={status}
-      >
-        <AgentActivityHeader>
-          <AgentActivityTitle
-            label={label ?? (last?.type === "tool" ? "正在调用工具" : "思考中")}
+      {groups.map((group, index) => {
+        if (!Array.isArray(group)) {
+          if (group.type === "tool")
+            return (
+              <NativeChatQuestionReceipt key={group.toolCallId} block={group} />
+            );
+          return (
+            <NativeChatReasoningRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: stream order is stable.
+              key={`thinking-${index}`}
+              text={group.thinking}
+              {...(group.durationMs === undefined
+                ? {}
+                : { durationMs: group.durationMs })}
+            />
+          );
+        }
+        return (
+          <ToolGroup
+            key={group[0]?.toolCallId}
+            group={group}
+            accessToken={accessToken}
           />
-          {failures > 0 && (
-            <span className="text-destructive">{failures} 次失败</span>
-          )}
-        </AgentActivityHeader>
-        {steps.length > 0 && (
-          <AgentActivityContent>
-            {steps.map((step, index) =>
-              step.type === "thinking" ? (
-                <ThinkingBlockView
-                  // biome-ignore lint/suspicious/noArrayIndexKey: thinking steps keep their stream order.
-                  key={`thinking-${index}`}
-                  thinking={step.thinking}
-                  streaming={running && index === steps.length - 1}
-                  collapsible={steps.length > 1}
-                  defaultOpen={!running || index === steps.length - 1}
-                  startedAt={step.startedAt}
-                  duration={
-                    step.durationMs === undefined
-                      ? undefined
-                      : step.durationMs / 1000
-                  }
-                />
-              ) : (
-                <ToolBlockView
-                  key={step.toolCallId}
-                  block={step}
-                  showPreview={false}
-                  {...(accessToken ? { accessToken } : {})}
-                />
-              ),
-            )}
-          </AgentActivityContent>
+        );
+      })}
+    </>
+  );
+}
+
+function ToolGroup({
+  group,
+  accessToken,
+}: { group: ToolBlock[]; accessToken?: string | undefined }) {
+  const [expanded, setExpanded] = useState(false);
+  const summary = summarizeToolRun(group);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-label={`${summary.label}${summary.failures ? ` ${summary.failures} 次失败` : ""}`}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="group/tool-run flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-foreground/[0.05]"
+      >
+        {group.some((step) => step.status === "running") ? (
+          <LoaderCircle className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+        ) : (
+          <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-      </AgentActivity>
-      {steps.flatMap((step) =>
-        step.type === "tool" &&
-        (step.toolName === "generate_image" ||
-          step.toolName === "generate_video" ||
-          step.toolName === "image_search" ||
-          step.toolName === "link_preview")
-          ? [
-              <ToolBlockView
+        <span className="shrink-0 font-medium text-foreground/90">
+          {summary.label}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {summary.detail}
+        </span>
+        {summary.failures > 0 && (
+          <span className="shrink-0 font-medium text-destructive">
+            {summary.failures} 次失败
+          </span>
+        )}
+        <ChevronRight
+          className={`size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+        />
+      </button>
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+      >
+        <div className="overflow-hidden">
+          <div
+            aria-hidden={!expanded}
+            inert={!expanded}
+            className="ml-2 mt-1 space-y-0.5 border-l border-border/45 pl-3"
+          >
+            {group.map((step) => (
+              <NativeChatToolLine
                 key={step.toolCallId}
                 block={step}
-                showSummary={false}
+                showPreview={!mediaTools.includes(step.toolName)}
                 {...(accessToken ? { accessToken } : {})}
-              />,
-            ]
-          : [],
-      )}
-    </>
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      {group
+        .filter((step) => mediaTools.includes(step.toolName))
+        .map((step) => (
+          <div key={`preview-${step.toolCallId}`} className="mt-2">
+            <ToolBlockView
+              block={step}
+              showSummary={false}
+              {...(accessToken ? { accessToken } : {})}
+            />
+          </div>
+        ))}
+    </div>
   );
 }

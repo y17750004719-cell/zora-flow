@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 
+import type { useAgentModel } from "@/hooks/use-agent-model";
+import type { useAgentRunners } from "@/hooks/use-agent-runners";
 import type {
   ContextStatus,
   DraftMessage,
@@ -27,7 +29,7 @@ import { useVideoModelPreference } from "../hooks/use-video-model-preference";
 import { buildChatDraft } from "../lib/chat-message-draft";
 import { AgentModelSelector } from "./agent-model-selector";
 import { ContextRing } from "./chat/context-ring";
-import { ThinkingEffortPopover } from "./chat/thinking-effort-popover";
+import { NativeChatReplyStrip } from "./chat/native-chat-reply-strip";
 import { ImageAttachmentBar } from "./image-attachment-bar";
 import { ImageModelPreferencePopover } from "./image-model-preference";
 import { RichTextInput, type RichTextInputHandle } from "./rich-text-input";
@@ -42,7 +44,9 @@ type ChatInputProps = {
   contextStatus?: ContextStatus | undefined;
   sessionStats?: SessionStats | undefined;
   onSend: (message: string) => void;
-  activeModelInfo?: ModelInfo | undefined;
+  activeModelInfo?: ModelInfo | Pick<ModelInfo, "thinking"> | undefined;
+  agentModelDirectory?: ReturnType<typeof useAgentModel> | undefined;
+  agentRunners?: ReturnType<typeof useAgentRunners> | undefined;
   thinkingEffort?: ThinkingEffort | undefined;
   onThinkingEffortChange?: ((value: ThinkingEffort) => void) | undefined;
   onReorderAttachments?: ((from: number, to: number) => void) | undefined;
@@ -60,6 +64,9 @@ type ChatInputProps = {
   isUploading?: boolean;
   onAtQuery?: (query: string | null) => void;
   onSlashQuery?: (query: string | null) => void;
+  replyTarget?: { text: string; author: string } | undefined;
+  onCancelReply?: (() => void) | undefined;
+  composerCardRef?: React.RefObject<HTMLDivElement | null> | undefined;
 };
 
 export type ChatInputHandle = {
@@ -77,6 +84,7 @@ export type ChatInputHandle = {
   getInlineBlocks: () => import("@zora/shared").ContentBlock[];
   /** Clear the entire input (text and mentions) */
   clearInput: () => void;
+  insertQuote: (quote: { text: string; author: "user" | "assistant" }) => void;
 };
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -84,6 +92,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     {
       onSend,
       activeModelInfo,
+      agentRunners,
+      agentModelDirectory,
       thinkingEffort = "default",
       onThinkingEffortChange,
       onReorderAttachments,
@@ -103,6 +113,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       isUploading,
       onAtQuery,
       onSlashQuery,
+      replyTarget,
+      onCancelReply,
+      composerCardRef,
     },
     ref,
   ) {
@@ -160,18 +173,35 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       clearInput() {
         richTextInputRef.current?.clear();
       },
+      insertQuote(quote) {
+        const input = richTextInputRef.current;
+        if (!input) return;
+        const blocks = input.getInlineBlocks();
+        blocks.push({ type: "text", text: `\n> ${quote.text}\n\n` });
+        input.restoreDraft(blocks);
+        richTextInputRef.current?.focus();
+      },
     }));
 
     const handleSubmit = useCallback(() => {
-      const trimmed =
-        richTextInputRef.current?.getValue().trim() ?? value.trim();
-      const blocks = richTextInputRef.current?.getInlineBlocks() ?? [];
-      const hasInlineContent = blocks.some(
+      const editor = richTextInputRef.current;
+      const trimmed = editor?.getValue().trim() ?? value.trim();
+      const blocks = editor?.getInlineBlocks() ?? [];
+      const quotedBlocks = replyTarget
+        ? [
+            ...blocks,
+            {
+              type: "text" as const,
+              text: `\n\n回复${replyTarget.author}：\n> ${replyTarget.text}\n\n`,
+            },
+          ]
+        : blocks;
+      const hasInlineContent = quotedBlocks.some(
         (block) => block.type !== "text" || block.text.trim(),
       );
       const ready = getReadyAttachments(attachments ?? []);
       if (
-        (!trimmed && !hasInlineContent && !ready.length) ||
+        (!trimmed && !hasInlineContent && !ready.length && !replyTarget) ||
         disabled ||
         isUploading
       )
@@ -183,7 +213,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (streaming || (messageQueue && !messageQueue.isEmpty)) {
         if (!messageQueue) return;
         try {
-          messageQueue.enqueue(buildChatDraft(trimmed, blocks, ready));
+          messageQueue.enqueue(buildChatDraft(trimmed, quotedBlocks, ready));
         } catch (error) {
           toast(
             error instanceof Error ? error.message : "Unable to queue message",
@@ -193,9 +223,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }
         onQueued?.();
         toast("Message queued", "success");
-        richTextInputRef.current?.clear();
+        editor?.clear();
+        onCancelReply?.();
       } else {
-        onSend(trimmed);
+        if (replyTarget) editor?.restoreDraft(quotedBlocks);
+        onSend(editor?.getValue().trim() ?? trimmed);
+        onCancelReply?.();
       }
     }, [
       value,
@@ -207,6 +240,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       messageQueue,
       onQueued,
       toast,
+      replyTarget,
+      onCancelReply,
     ]);
 
     const handleKeyDown = useCallback(
@@ -296,11 +331,18 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     return (
       <div className="px-2 pb-2">
         <PromptInputShell
+          ref={composerCardRef}
           className="@container/chat-input min-h-[120px] flex-col justify-between gap-2 rounded-xl border-[0.5px] border-border bg-card p-2 transition-[border] focus-within:border-border"
           onDrop={handleDrop}
           onDragOver={handleDragOver}
         >
           <PromptInputHeader>
+            {replyTarget && onCancelReply ? (
+              <NativeChatReplyStrip
+                target={replyTarget}
+                onCancel={onCancelReply}
+              />
+            ) : null}
             {attachments?.length ? (
               <ImageAttachmentBar
                 attachments={attachments}
@@ -322,7 +364,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             }
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder='Start with an idea, or type "@" for resources, "/" for skills'
+            placeholder="输入想法，@ 引用画布资产，/ 调用技能"
             className="min-h-[48px]"
           />
           <PromptInputFooter className="@max-xs/chat-input:gap-1">
@@ -356,7 +398,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 </>
               )}
               {/* Agent model selector */}
-              <AgentModelSelector compact />
+              <AgentModelSelector
+                compact
+                runners={agentRunners}
+                directory={agentModelDirectory}
+                activeModelInfo={activeModelInfo}
+                thinkingEffort={thinkingEffort}
+                onThinkingEffortChange={onThinkingEffortChange}
+              />
               {/* Model preference button */}
               <div className="relative shrink-0">
                 <button
@@ -370,7 +419,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   className={`flex h-8 w-8 items-center justify-center rounded-full border-[0.5px] transition-colors ${
                     preference.mode === "manual" ||
                     videoPreference.mode === "manual"
-                      ? "border-accent bg-accent/20 text-accent-foreground"
+                      ? "border-foreground/35 bg-foreground/10 text-foreground"
                       : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
@@ -391,13 +440,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1 @max-xs/chat-input:gap-0.5">
-              {onThinkingEffortChange && (
-                <ThinkingEffortPopover
-                  capability={activeModelInfo?.thinking}
-                  value={thinkingEffort}
-                  onChange={onThinkingEffortChange}
-                />
-              )}
               <ContextRing status={contextStatus} stats={sessionStats} />
               {onStop && (
                 <button
@@ -405,7 +447,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   onClick={onStop}
                   aria-label="Stop current task"
                   title="Stop current task"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/80 active:bg-primary/90"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-foreground/85 active:bg-foreground/75"
                 >
                   <span
                     aria-hidden="true"
@@ -419,7 +461,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   onClick={handleSubmit}
                   aria-label={streaming ? "Queue message" : "Send message"}
                   disabled={disabled || !hasContent || isUploading}
-                  className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/80 active:bg-primary/90 disabled:opacity-20 disabled:cursor-not-allowed"
+                  className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-foreground/85 active:bg-foreground/75 disabled:opacity-20 disabled:cursor-not-allowed"
                 >
                   <svg
                     aria-hidden="true"
@@ -438,14 +480,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             </div>
           </PromptInputFooter>
         </PromptInputShell>
-        <p className="px-1 pt-1 text-[11px] text-muted-foreground">
-          Press <kbd>Enter</kbd> / <kbd>Tab</kbd> to{" "}
-          {streaming || (messageQueue && !messageQueue.isEmpty)
-            ? "queue"
-            : "send"}
-          {" · "}
-          <kbd>Shift+Enter</kbd> for a new line
-        </p>
       </div>
     );
   },

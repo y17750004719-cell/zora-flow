@@ -8,8 +8,9 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const picker = vi.hoisted(() => vi.fn((_props: unknown) => null));
 vi.mock("@/components/agent-model-selector", () => ({
-  AgentModelSelector: () => null,
+  AgentModelSelector: picker,
 }));
 vi.mock("@/components/image-model-preference", () => ({
   ImageModelPreferencePopover: () => null,
@@ -45,7 +46,7 @@ function setup(streaming = true, isUploading = false) {
 
 describe("ChatInput queue shortcuts", () => {
   it("keeps the 300px toolbar compact with attachment, thinking, Stop and Send controls", () => {
-    const { container } = render(
+    render(
       <div style={{ width: 300 }}>
         <ToastProvider>
           <ChatInput
@@ -73,25 +74,20 @@ describe("ChatInput queue shortcuts", () => {
     const input = screen.getByRole("textbox");
     input.textContent = "next question";
     fireEvent.input(input);
-    const effort = screen.getByRole("button", { name: "思考强度：高" });
-    const ring = screen.getByRole("button", { name: "上下文用量：暂无统计" });
-    expect(
-      container.querySelector('[class~="@container/chat-input"]'),
-    ).toContainElement(effort);
-    expect(effort).toHaveAttribute("title", "思考强度：高");
-    expect(effort).not.toHaveClass("border");
-    expect(effort).not.toHaveClass("border-border");
-    expect(effort).not.toHaveClass("bg-muted/60");
-    expect(effort).toHaveClass("hover:bg-muted", "hover:text-foreground");
-    expect(effort.querySelector("span")).toHaveClass(
-      "@max-xs/chat-input:hidden",
+    expect(screen.queryByRole("button", { name: /^思考强度/ })).toBeNull();
+    expect(picker.mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({
+        activeModelInfo: expect.objectContaining({ id: "gpt-5.2" }),
+        thinkingEffort: "default",
+        onThinkingEffortChange: expect.any(Function),
+      }),
     );
+    const ring = screen.getByRole("button", { name: "上下文用量：暂无统计" });
     expect(ring.parentElement).toHaveClass("@max-xs/chat-input:gap-0.5");
     expect(screen.getByTitle("Attach images")).toHaveClass("shrink-0");
     expect(
       screen.getByRole("button", { name: "设置偏好" }).parentElement,
     ).toHaveClass("shrink-0");
-    expect(effort.nextElementSibling).toBe(ring);
     expect(ring.nextElementSibling).toBe(
       screen.getByRole("button", { name: "Stop current task" }),
     );
@@ -100,14 +96,16 @@ describe("ChatInput queue shortcuts", () => {
     ).toBeInTheDocument();
   });
 
-  it("starts the stored effort at medium on the client and server", () => {
+  it("starts with the default effort on the client and server when storage is empty", () => {
     function Preference() {
       const [value] = useThinkingEffort();
       return <output>{value}</output>;
     }
-    expect(renderToString(<Preference />)).toContain("<output>medium</output>");
+    expect(renderToString(<Preference />)).toContain(
+      "<output>default</output>",
+    );
     render(<Preference />);
-    expect(screen.getByRole("status")).toHaveTextContent("medium");
+    expect(screen.getByRole("status")).toHaveTextContent("default");
   });
 
   it("uses the selected effort after a failed storage write even when the old value is readable", () => {
@@ -142,6 +140,28 @@ describe("ChatInput queue shortcuts", () => {
     }
   });
 
+  it("sends the quoted context and clears the reply target", () => {
+    const onSend = vi.fn();
+    const onCancelReply = vi.fn();
+    render(
+      <ToastProvider>
+        <ChatInput
+          onSend={onSend}
+          replyTarget={{ author: "助手", text: "引用内容" }}
+          onCancelReply={onCancelReply}
+        />
+      </ToastProvider>,
+    );
+    const input = screen.getByRole("textbox");
+    input.textContent = "我的回复";
+    fireEvent.input(input);
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(onSend).toHaveBeenCalledWith(
+      expect.stringContaining("回复助手：\n> 引用内容"),
+    );
+    expect(onCancelReply).toHaveBeenCalledOnce();
+  });
+
   it("keeps the context ring beside Send without submitting or changing the draft", async () => {
     const user = userEvent.setup();
     const { input, onSend } = setup(false);
@@ -157,7 +177,7 @@ describe("ChatInput queue shortcuts", () => {
   it.each(["Enter", "Tab"])("queues on %s while streaming", (key) => {
     const { input, onSend } = setup();
     fireEvent.keyDown(input, { key });
-    expect(screen.getByText(/to queue/)).toBeInTheDocument();
+    expect(screen.queryByText(/Press Enter \/ Tab to send/)).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("1");
     expect(input).toBeEmptyDOMElement();
     expect(onSend).not.toHaveBeenCalled();
@@ -166,7 +186,7 @@ describe("ChatInput queue shortcuts", () => {
   });
   it.each(["Enter", "Tab"])("sends immediately on %s when idle", (key) => {
     const { input, onSend } = setup(false);
-    expect(screen.getByText(/to send/)).toBeInTheDocument();
+    expect(screen.queryByText(/Press Enter \/ Tab to send/)).toBeNull();
     fireEvent.keyDown(input, { key });
     expect(onSend).toHaveBeenCalledWith("next question");
   });

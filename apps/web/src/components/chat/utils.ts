@@ -26,7 +26,11 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  ask_user: { label: "确认方案", icon: "tool" },
   image_search: { label: "搜索参考图", icon: "search" },
+  list_image_models: { label: "查看模型目录", icon: "search" },
+  list_skills: { label: "查看技能列表", icon: "search" },
+  read_skill: { label: "读取技能", icon: "search" },
   link_preview: { label: "链接预览", icon: "globe" },
   list_images: { label: "查找图片", icon: "search" },
   view_images: { label: "查看图片", icon: "eye" },

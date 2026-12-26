@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import {
   type StreamEvent,
   type ToolBlock,
+  accountSwitchNotice,
   compactionNotice,
   normalizeZoraError,
 } from "@zora/shared";
@@ -66,6 +67,30 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                     ],
                   },
             ),
+          );
+          break;
+        }
+        case "account.switched": {
+          update((prev) =>
+            prev.map((message) => {
+              if (
+                message.id !== assistantId ||
+                message.contentBlocks.some(
+                  (block) =>
+                    block.type === "system_notice" &&
+                    block.noticeType === "account_switched" &&
+                    block.timestamp === event.timestamp,
+                )
+              )
+                return message;
+              return {
+                ...message,
+                contentBlocks: [
+                  ...message.contentBlocks,
+                  accountSwitchNotice(event),
+                ],
+              };
+            }),
           );
           break;
         }

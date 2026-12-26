@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "../styles/native-chat.css";
 @source "../../../../addons";
 
 @custom-variant dark (&:is(.dark *));
@@ -500,4 +501,24 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Each quota menu portal needs its own neutral tokens, including item descendants. */
+:is([data-quota-overview], [data-status-bar-popover], [data-quota-options]) {
+    --accent: var(--muted);
+    --accent-foreground: var(--foreground);
+    --color-accent: var(--muted);
+    --color-accent-foreground: var(--foreground);
+}
+
+:is([data-quota-overview], [data-status-bar-popover])
+    :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"]):is(:hover, :focus, [data-highlighted], [data-popup-open], [data-open]) {
+    background-color: var(--muted);
+    color: var(--foreground);
+}
+
+:is([data-quota-overview], [data-status-bar-popover])
+    :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"]):focus-visible {
+    outline: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent);
+    outline-offset: -1px;
 }

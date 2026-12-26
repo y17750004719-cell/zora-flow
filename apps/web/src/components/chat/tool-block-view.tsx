@@ -196,7 +196,7 @@ export const ToolBlockView = React.memo(function ToolBlockView({
           aria-expanded={hasDetails ? expanded : undefined}
           aria-controls={hasDetails ? detailsId : undefined}
           title={summary}
-          className={`flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${failed ? "text-destructive" : "text-muted-foreground"}`}
+          className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors enabled:hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {!completed ? (
             <LoaderCircle

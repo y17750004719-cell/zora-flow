@@ -8,6 +8,7 @@ import {
 import { localMediaUrl } from "../lib/local-media-url";
 
 import type {
+  AgentEngineId,
   CanvasVisibleBounds,
   DraftMessage,
   ImageArtifact,
@@ -52,6 +53,9 @@ type SendFailure = {
   sessionId: string;
   persisted: boolean;
   queued: boolean;
+  codexFailure?: string;
+  fallbackAccountId?: string;
+  fallbackAccountLabel?: string;
 };
 
 export function useChatSidebarSend({
@@ -63,6 +67,10 @@ export function useChatSidebarSend({
   activeSessionIdRef,
   activeVideoGenerationPreferenceRef,
   agentModelRef,
+  runnerRequestRef,
+  switchToBuiltin,
+  alternateAccount,
+  resolveAlternateAccount,
   thinkingEffortRef,
   applyStreamEvent,
   autoTitleSession,
@@ -94,6 +102,19 @@ export function useChatSidebarSend({
     VideoGenerationPreference | undefined
   >;
   agentModelRef: RefObject<string | null>;
+  switchToBuiltin?: () => void;
+  alternateAccount?: { id: string; label: string } | undefined;
+  resolveAlternateAccount?:
+    | ((id: string) => { id: string; label: string } | undefined)
+    | undefined;
+  runnerRequestRef?: RefObject<
+    | {
+        engine: AgentEngineId;
+        model: string | undefined;
+        effort: ThinkingEffort;
+      }
+    | undefined
+  >;
   thinkingEffortRef?: RefObject<{
     selected: ThinkingEffort;
     models: readonly ModelInfo[];
@@ -149,20 +170,38 @@ export function useChatSidebarSend({
       mentionsOverride?: MessageMention[],
       queuedMessage?: QueuedMessage,
       retry?: SendFailure,
+      builtinFallback = false,
+      accountOverride?: string,
     ) => {
       const currentSessionId = retry?.sessionId ?? activeSessionIdRef.current;
       if (streaming || inFlight.current || !currentSessionId || !ws.connected)
         return;
-      const requestedModel = agentModelRef.current;
+      const runner = builtinFallback
+        ? {
+            engine: "builtin" as const,
+            model: undefined,
+            effort: "default" as const,
+          }
+        : runnerRequestRef?.current;
+      let codexFailure: string | undefined;
+      let fallbackAccountId: string | undefined;
+      let fallbackAccountLabel: string | undefined;
+      const requestedModel =
+        runner && runner.engine !== "builtin"
+          ? runner.model
+          : agentModelRef.current;
       const thinking = thinkingEffortRef?.current;
-      const effort = thinking
-        ? effectiveThinkingEffort(
-            thinking.selected,
-            thinking.models?.find(
-              ({ id }) => id === (requestedModel ?? thinking.defaultModel),
-            ),
-          )
-        : "default";
+      const effort =
+        runner && runner.engine !== "builtin"
+          ? runner.effort
+          : thinking
+            ? effectiveThinkingEffort(
+                thinking.selected,
+                thinking.models?.find(
+                  ({ id }) => id === (requestedModel ?? thinking.defaultModel),
+                ),
+              )
+            : "default";
       const attempt = new AbortController();
       const active: ActiveSend = {
         dispose: attempt,
@@ -360,10 +399,25 @@ export function useChatSidebarSend({
                   videoGenerationPreference: currentVideoGenerationPreference,
                 }
               : {}),
+            ...(runner ? { agentEngine: runner.engine } : {}),
+            ...(runner?.engine !== "builtin" && accountOverride
+              ? { agentAccountId: accountOverride }
+              : {}),
             ...(requestedModel ? { model: requestedModel } : {}),
             ...(effort !== "default" ? { thinkingEffort: effort } : {}),
           },
           (event) => {
+            if (
+              event.type === "run.failed" &&
+              (event.error.code === "agent_runner_rate_limited" ||
+                event.error.code === "agent_runner_overloaded")
+            ) {
+              codexFailure = event.error.message;
+              if (typeof event.error.details?.fallbackAccountId === "string")
+                fallbackAccountId = event.error.details.fallbackAccountId;
+              if (typeof event.error.details?.fallbackAccountLabel === "string")
+                fallbackAccountLabel = event.error.details.fallbackAccountLabel;
+            }
             if (!perf.gotFirstToken && event.type === "message.delta") {
               perf.gotFirstToken = true;
               clientLogger.debug("chat_first_token", {
@@ -453,12 +507,15 @@ export function useChatSidebarSend({
             sessionId: currentSessionId,
             persisted,
             queued,
+            ...(codexFailure ? { codexFailure } : {}),
+            ...(fallbackAccountId ? { fallbackAccountId } : {}),
+            ...(fallbackAccountLabel ? { fallbackAccountLabel } : {}),
           });
           if (queued) messageQueue?.updateStatus(message.id, "failed");
           showToast(
             error instanceof ChatSessionBusyError
               ? error.message
-              : "Message failed. Queue paused.",
+              : (codexFailure ?? "Message failed. Queue paused."),
             "error",
           );
         }
@@ -509,6 +566,7 @@ export function useChatSidebarSend({
       activeSessionIdRef,
       activeVideoGenerationPreferenceRef,
       agentModelRef,
+      runnerRequestRef,
       thinkingEffortRef,
       applyStreamEvent,
       autoTitleSession,
@@ -547,6 +605,76 @@ export function useChatSidebarSend({
       failure,
     );
   }, [failure, streaming, ws.connected, activeSessionIdRef, handleSend]);
+
+  const continueWithBuiltin = useCallback(() => {
+    if (
+      !failure?.codexFailure ||
+      streaming ||
+      inFlight.current ||
+      !ws.connected ||
+      activeSessionIdRef.current !== failure.sessionId
+    )
+      return;
+    const thinking = thinkingEffortRef?.current;
+    if (!agentModelRef.current && !thinking?.defaultModel) {
+      showToast("没有可用的 Zora 内置模型，请先在设置中配置。", "error");
+      return;
+    }
+    switchToBuiltin?.();
+    setFailure(null);
+    void handleSend(
+      failure.message.text,
+      undefined,
+      undefined,
+      undefined,
+      failure.message,
+      failure,
+      true,
+    );
+  }, [
+    activeSessionIdRef,
+    agentModelRef,
+    failure,
+    handleSend,
+    showToast,
+    streaming,
+    switchToBuiltin,
+    thinkingEffortRef,
+    ws.connected,
+  ]);
+
+  const chosenAlternate = failure?.fallbackAccountId
+    ? resolveAlternateAccount?.(failure.fallbackAccountId)
+    : alternateAccount;
+  const continueWithAccount = useCallback(() => {
+    if (
+      !failure?.codexFailure ||
+      !chosenAlternate ||
+      streaming ||
+      inFlight.current ||
+      !ws.connected ||
+      activeSessionIdRef.current !== failure.sessionId
+    )
+      return;
+    setFailure(null);
+    void handleSend(
+      failure.message.text,
+      undefined,
+      undefined,
+      undefined,
+      failure.message,
+      failure,
+      false,
+      chosenAlternate.id,
+    );
+  }, [
+    failure,
+    chosenAlternate,
+    streaming,
+    ws.connected,
+    activeSessionIdRef,
+    handleSend,
+  ]);
 
   const skipQueue = useCallback(() => {
     if (failure?.queued) messageQueue?.remove(failure.message.id);
@@ -611,6 +739,22 @@ export function useChatSidebarSend({
     getActiveSend,
     queueRecovery: {
       paused: Boolean(failure),
+      ...(failure?.codexFailure
+        ? {
+            codexFailure: failure.codexFailure,
+            continueWithBuiltin,
+            ...(chosenAlternate
+              ? {
+                  alternateAccountLabel:
+                    failure.fallbackAccountLabel ?? chosenAlternate.label,
+                  continueWithAccount,
+                }
+              : {}),
+            hasBuiltinModel: Boolean(
+              agentModelRef.current || thinkingEffortRef?.current?.defaultModel,
+            ),
+          }
+        : {}),
       retry: retryQueue,
       skip: skipQueue,
       clear: clearQueue,

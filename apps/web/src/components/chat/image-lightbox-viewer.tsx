@@ -276,7 +276,7 @@ export function ImageLightbox({
             src={src}
             alt={alt}
             draggable
-            className="pointer-events-auto max-h-[85vh] max-w-[90vw] object-contain select-none"
+            className="chat-transparency-checkerboard pointer-events-auto max-h-[85vh] max-w-[90vw] object-contain select-none"
             style={{
               transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale3d(${scale * flipX}, ${scale * flipY}, 1) rotate(${rotate}deg)`,
               transition: drag.current.dragging

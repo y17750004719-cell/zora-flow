@@ -69,6 +69,8 @@ const {
 }));
 
 vi.mock("@/lib/server-api", () => ({
+  listPendingQuestionsHttp: vi.fn(async () => []),
+  listSessionPendingQuestionsHttp: vi.fn(async () => []),
   createSession: createSessionMock,
   deleteSession: deleteSessionMock,
   fetchMessages: fetchMessagesMock,
@@ -293,27 +295,34 @@ describe("ChatSidebar", () => {
     );
   }
 
-  it.each([null, "default", "off"])(
-    "shows and sends medium when the four-level model's stored effort is %s",
-    async (stored) => {
+  it.each([
+    { stored: null, expected: "medium", label: "中" },
+    { stored: "default", expected: "medium", label: "中" },
+    { stored: "off", expected: "off", label: "关" },
+  ])(
+    "shows and sends $expected when the model's stored effort is $stored",
+    async ({ stored, expected, label }) => {
       if (stored) localStorage.setItem(effortKey, stored);
       const user = userEvent.setup();
       renderThinkingChat(fourLevelModel);
       await user.click(
-        await screen.findByRole("button", { name: "思考强度：中" }),
+        await screen.findByRole("button", {
+          name: new RegExp(`Zora 内置 · .* · ${label}$`),
+        }),
       );
-      const popup = within(screen.getByRole("dialog", { name: "思考强度" }));
-      expect(
-        popup.getAllByRole("button").map((button) => button.textContent),
-      ).toEqual(["", "低", "中", "高", "极高"]);
-      expect(popup.getByRole("slider")).toHaveAttribute("aria-valuetext", "中");
-      expect(popup.getByText("平衡推理深度与响应速度。")).toBeVisible();
-      await user.click(popup.getByRole("button", { name: "关闭思考强度" }));
+      const popup = within(
+        screen.getByRole("dialog", { name: "智能体与模型" }),
+      );
+      expect(popup.getByRole("slider")).toHaveAttribute(
+        "aria-valuetext",
+        label,
+      );
+      await user.keyboard("{Escape}");
       await typeAtEnd(screen.getByRole("textbox"), "test effort");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() =>
         expect(mockWs.startRun).toHaveBeenCalledWith(
-          expect.objectContaining({ thinkingEffort: "medium" }),
+          expect.objectContaining({ thinkingEffort: expected }),
           expect.any(Function),
         ),
       );
@@ -326,31 +335,31 @@ describe("ChatSidebar", () => {
       localStorage.setItem(effortKey, "xhigh");
       const user = userEvent.setup();
       renderThinkingChat(fourLevelModel, threeLevelModel);
-      await screen.findByRole("button", { name: "思考强度：极高" });
-      await user.click(screen.getByRole("button", { name: "Agent" }));
+      await screen.findByRole("button", { name: /Zora 内置 · .* · 超高$/ });
+      await user.click(screen.getByRole("button", { name: /^Zora 内置 ·/ }));
       await user.click(
-        screen.getByRole("button", { name: threeLevelModel.name }),
+        screen.getByRole("button", { name: new RegExp(threeLevelModel.name) }),
       );
       await user.click(
-        await screen.findByRole("button", { name: "思考强度：中" }),
+        await screen.findByRole("button", { name: /Zora 内置 · .* · 中$/ }),
       );
-      const popup = within(screen.getByRole("dialog", { name: "思考强度" }));
-      expect(
-        popup.getAllByRole("button").map((button) => button.textContent),
-      ).toEqual(["", "低", "中", "高"]);
+      const popup = within(
+        screen.getByRole("dialog", { name: "智能体与模型" }),
+      );
       const slider = popup.getByRole("slider");
       expect(slider).toHaveAttribute("aria-valuetext", "中");
       expect(localStorage.getItem(effortKey)).toBe("xhigh");
       if (sentEffort === "high") {
         fireEvent.keyDown(slider, { key: "End" });
-        expect(localStorage.getItem(effortKey)).toBe("high");
+        expect(localStorage.getItem(effortKey)).toBe("xhigh");
         expect(slider).toHaveAttribute("aria-valuetext", "高");
-        expect(popup.getByText("更深入推理，适合复杂步骤规划。")).toBeVisible();
       }
-      await user.click(popup.getByRole("button", { name: "关闭思考强度" }));
+      await user.keyboard("{Escape}");
       expect(
         screen.getByRole("button", {
-          name: `思考强度：${sentEffort === "high" ? "高" : "中"}`,
+          name: new RegExp(
+            `Zora 内置 · .* · ${sentEffort === "high" ? "高" : "中"}$`,
+          ),
         }),
       ).toBeInTheDocument();
       const input = screen.getByRole("textbox");
@@ -373,12 +382,16 @@ describe("ChatSidebar", () => {
     localStorage.setItem(effortKey, "xhigh");
     const user = userEvent.setup();
     renderThinkingChat(fourLevelModel, nonThinkingModel);
-    await screen.findByRole("button", { name: "思考强度：极高" });
-    await user.click(screen.getByRole("button", { name: "Agent" }));
+    await screen.findByRole("button", { name: /Zora 内置 · .* · 超高$/ });
+    await user.click(screen.getByRole("button", { name: /^Zora 内置 ·/ }));
     await user.click(
-      screen.getByRole("button", { name: nonThinkingModel.name }),
+      screen.getByRole("button", { name: new RegExp(nonThinkingModel.name) }),
     );
-    expect(screen.queryByRole("button", { name: /^思考强度：/ })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Zora 内置 · GPT-4.1" }),
+    );
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
     await typeAtEnd(screen.getByRole("textbox"), "no effort");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mockWs.startRun).toHaveBeenCalledOnce());
@@ -403,19 +416,16 @@ describe("ChatSidebar", () => {
       },
     });
     await user.click(
-      await screen.findByRole("button", { name: "思考强度：开启" }),
+      await screen.findByRole("button", { name: /Zora 内置 · .* · 开$/ }),
     );
-    const popup = within(screen.getByRole("dialog", { name: "思考强度" }));
-    expect(
-      popup.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["", "关闭", "开启"]);
+    const popup = within(screen.getByRole("dialog", { name: "智能体与模型" }));
     const slider = popup.getByRole("slider");
-    expect(slider).toHaveAttribute("aria-valuetext", "开启");
-    await user.click(popup.getByRole("button", { name: "关闭" }));
-    expect(slider).toHaveAttribute("aria-valuetext", "关闭");
-    await user.click(popup.getByRole("button", { name: "关闭思考强度" }));
+    expect(slider).toHaveAttribute("aria-valuetext", "开");
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveAttribute("aria-valuetext", "关");
+    await user.keyboard("{Escape}");
     expect(
-      screen.getByRole("button", { name: "思考强度：关闭" }),
+      screen.getByRole("button", { name: /Zora 内置 · .* · 关$/ }),
     ).toBeVisible();
     await typeAtEnd(screen.getByRole("textbox"), "toggle off");
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -441,7 +451,9 @@ describe("ChatSidebar", () => {
 
   async function expectLockedSnapshot() {
     if (!screen.queryByRole("button", { name: /^生成图片：image 1/ })) {
-      await userEvent.click(screen.getByRole("button", { name: /^已中断/ }));
+      await userEvent.click(
+        screen.getByRole("button", { name: /^生成图片(?: \d+ 次失败)?$/ }),
+      );
     }
     await userEvent.click(
       screen.getByRole("button", { name: /^生成图片：image 1/ }),
@@ -615,6 +627,7 @@ describe("ChatSidebar", () => {
     expect(
       screen.queryByText("Job timed out after 240s"),
     ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "生成图片" }));
     expect(
       screen.getByRole("button", { name: "生成图片：image 1，已完成" }),
     ).toBeVisible();
@@ -750,13 +763,15 @@ describe("ChatSidebar", () => {
         await waitFor(() => expect(mockWs.startRun).toHaveBeenCalledTimes(1));
     }
     expect(mockWs.startRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("2 messages queued")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "View Queue" }));
-    expect(screen.getByText("Queued Messages (2)")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close queue" }));
-    await waitFor(() =>
-      expect(screen.queryByText("Queued Messages (2)")).not.toBeInTheDocument(),
-    );
+    const queueToggle = screen.getByRole("button", { name: "待发送 (2)" });
+    fireEvent.click(queueToggle);
+    expect(
+      screen.getByRole("button", { name: "插队待发送消息 1" }),
+    ).toBeInTheDocument();
+    fireEvent.click(queueToggle);
+    expect(
+      screen.queryByRole("button", { name: "插队待发送消息 1" }),
+    ).not.toBeInTheDocument();
     for (const count of [2, 3]) {
       await act(async () => {
         for (const listener of listeners)
@@ -801,28 +816,32 @@ describe("ChatSidebar", () => {
     );
     await typeAtEnd(input, "after");
     fireEvent.keyDown(input, { key: "Tab" });
-    expect(screen.getByText("1 message queued")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "待发送 (1)" }),
+    ).toBeInTheDocument();
     await typeAtEnd(input, "keep this draft");
-    fireEvent.click(screen.getByRole("button", { name: "View Queue" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit queued message 1" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "待发送 (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑待发送消息 1" }));
     expect(input).toHaveTextContent("keep this draft");
-    expect(screen.getByText("1 message queued")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "待发送 (1)" }),
+    ).toBeInTheDocument();
     input.replaceChildren();
     fireEvent.input(input);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit queued message 1" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "编辑待发送消息 1" }));
     expect(input).toHaveFocus();
     expect(input).toHaveTextContent("before Polish");
     expect(attachmentCard("upload.png")).toBeInTheDocument();
     expect(
       input.querySelector('[data-mention-id="skill"]'),
     ).toBeInTheDocument();
-    expect(screen.queryByText("1 message queued")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "待发送 (1)" }),
+    ).not.toBeInTheDocument();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(screen.getByText("1 message queued")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "待发送 (1)" }),
+    ).toBeInTheDocument();
   });
 
   it.each([false, true])(
@@ -838,7 +857,9 @@ describe("ChatSidebar", () => {
         fireEvent.input(input);
         fireEvent.keyDown(input, { key: "Enter" });
       }
-      expect(screen.getByText("1 message queued")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "待发送 (1)" }),
+      ).toBeInTheDocument();
       fireEvent.click(screen.getByTitle("New Chat"));
       const dialog = await screen.findByRole("dialog");
       expect(dialog).toHaveTextContent("清空待发送队列");
@@ -850,10 +871,14 @@ describe("ChatSidebar", () => {
       );
       if (clear) {
         await waitFor(() => expect(createSessionMock).toHaveBeenCalled());
-        expect(screen.queryByText("1 message queued")).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: "待发送 (1)" }),
+        ).not.toBeInTheDocument();
       } else {
         expect(createSessionMock).not.toHaveBeenCalled();
-        expect(screen.getByText("1 message queued")).toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: "待发送 (1)" }),
+        ).toBeInTheDocument();
       }
     },
   );
@@ -1549,7 +1574,7 @@ describe("ChatSidebar", () => {
       </ToastProvider>,
     );
 
-    const input = await screen.findByPlaceholderText(/start with an idea/i);
+    const input = await screen.findByPlaceholderText(/输入想法/i);
     await userEvent.type(input, "hello loom{Enter}");
 
     await waitFor(() =>

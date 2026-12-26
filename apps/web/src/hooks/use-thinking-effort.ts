@@ -15,7 +15,7 @@ import {
 
 const key = "zora:agent-thinking-effort";
 const legacyKey = legacyStorageKey(key);
-const initialEffort = "medium";
+const initialEffort = "default";
 const listeners = new Set<() => void>();
 let selection: ThinkingEffort = initialEffort;
 let writeFailed = false;
@@ -54,9 +54,21 @@ function setThinkingEffort(value: ThinkingEffort) {
   for (const listener of listeners) listener();
 }
 
-export function useThinkingEffort() {
+export function useThinkingEffort(fallback?: ThinkingEffort) {
   return [
-    useSyncExternalStore<ThinkingEffort>(subscribe, read, () => initialEffort),
+    useSyncExternalStore<ThinkingEffort>(
+      subscribe,
+      () => {
+        if (
+          fallback &&
+          !writeFailed &&
+          !readMigratedStorageItem(key, legacyKey)
+        )
+          return fallback;
+        return read();
+      },
+      () => initialEffort,
+    ),
     setThinkingEffort,
   ] as const;
 }
@@ -65,16 +77,8 @@ export function selectableThinkingEfforts(
   capability?: ChatModelThinkingCapability,
 ): ThinkingEffort[] {
   if (!capability?.supported) return [];
-  if (capability.mode === "toggle")
+  if (capability.mode === "toggle" || capability.mode === "levels")
     return capability.efforts.filter((effort) => effort !== "default");
-  if (capability.mode === "levels")
-    return capability.efforts.filter(
-      (effort) =>
-        effort === "low" ||
-        effort === "medium" ||
-        effort === "high" ||
-        effort === "xhigh",
-    );
   return [];
 }
 
@@ -84,7 +88,9 @@ export function effectiveThinkingEffort(
 ): ThinkingEffort {
   const visible = selectableThinkingEfforts(model?.thinking);
   if (visible.includes(selected)) return selected;
-  if (visible.includes(initialEffort)) return initialEffort;
+  const modelDefault = model?.thinking?.defaultEffort;
+  if (modelDefault && visible.includes(modelDefault)) return modelDefault;
+  if (visible.includes("medium")) return "medium";
   if (visible.includes("on")) return "on";
   return visible[0] ?? "default";
 }

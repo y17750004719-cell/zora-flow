@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { ChatImage } from "./image-lightbox";
+import { NativeChatCodeBlock } from "./native-chat-code-block";
 import { isImageUrl } from "./utils";
 
 /**
@@ -14,7 +15,38 @@ import { isImageUrl } from "./utils";
  * shares the same reference — avoids re-creating the components map on
  * every render, which would force ReactMarkdown to remount its tree.
  */
+const chatCodeComponent = ({
+  className,
+  children,
+}: {
+  className?: string | undefined;
+  children?: React.ReactNode | undefined;
+}) => {
+  return (
+    <code className="rounded-[4px] bg-[var(--chat-inline-code-fill)] px-1 py-px text-[0.9em]">
+      {children}
+    </code>
+  );
+};
+const chatPreComponent = ({ children }: { children?: React.ReactNode }) => {
+  if (React.Children.count(children) !== 1 || !React.isValidElement(children))
+    return <pre className="overflow-x-auto">{children}</pre>;
+  const child = children as React.ReactElement<{
+    className?: string;
+    children?: React.ReactNode;
+  }>;
+  const language = child.props.className?.match(/language-(\w+)/)?.[1];
+  return (
+    <NativeChatCodeBlock
+      {...(language ? { language } : {})}
+      code={String(child.props.children ?? "").replace(/\n$/, "")}
+    />
+  );
+};
+
 const markdownComponents = {
+  code: chatCodeComponent,
+  pre: chatPreComponent,
   table({ children }) {
     return (
       <div className="max-w-full overflow-x-auto">

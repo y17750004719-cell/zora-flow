@@ -250,7 +250,7 @@ const AttachmentBody = ({
       {uploading && percent !== undefined ? (
         <span
           // Ratios would render 8px type at the 56px floor, so text keeps a minimum.
-          className="ml-auto pt-0.5 font-medium text-[max(10px,14.3cqw)] text-primary tabular-nums"
+          className="ml-auto pt-0.5 font-medium text-[max(10px,14.3cqw)] text-foreground tabular-nums"
         >
           {percent}%
         </span>

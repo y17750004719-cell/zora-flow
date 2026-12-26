@@ -11,10 +11,16 @@ const MessageGroup = React.memo(
     messages,
     isStreaming,
     accessToken,
+    isLatest,
+    onRetry,
+    onQuote,
   }: {
     messages: Message[];
     isStreaming: boolean;
     accessToken?: string;
+    isLatest: boolean;
+    onRetry?: () => void;
+    onQuote?: (text: string) => void;
   }) {
     const contentBlocks = useMemo(
       () =>
@@ -35,7 +41,11 @@ const MessageGroup = React.memo(
             isStreaming={isStreaming}
             {...(accessToken ? { accessToken } : {})}
             {...(last?.startTime != null ? { startTime: last.startTime } : {})}
+            {...(last?.createdAt ? { createdAt: last.createdAt } : {})}
             {...(last?.activityMeta ? { activityMeta: last.activityMeta } : {})}
+            isLatest={isLatest}
+            {...(onRetry ? { onRetry } : {})}
+            {...(onQuote ? { onQuote } : {})}
           />
         </MessageErrorBoundary>
       </div>
@@ -44,6 +54,9 @@ const MessageGroup = React.memo(
   (previous, next) =>
     previous.isStreaming === next.isStreaming &&
     previous.accessToken === next.accessToken &&
+    previous.isLatest === next.isLatest &&
+    previous.onQuote === next.onQuote &&
+    previous.onRetry === next.onRetry &&
     previous.messages.length === next.messages.length &&
     previous.messages.every(
       (message, index) => message === next.messages[index],
@@ -54,7 +67,15 @@ export function MessageThread({
   messages,
   streaming,
   accessToken,
-}: { messages: Message[]; streaming: boolean; accessToken?: string }) {
+  onRetryMessage,
+  onQuote,
+}: {
+  messages: Message[];
+  streaming: boolean;
+  accessToken?: string;
+  onRetryMessage?: (id: string) => void;
+  onQuote?: (text: string) => void;
+}) {
   const groups = useMemo(() => {
     const result: Message[][] = [];
     for (const message of messages) {
@@ -66,6 +87,9 @@ export function MessageThread({
     }
     return result;
   }, [messages]);
+  const latestAssistantId = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant")?.id;
 
   return groups.map((group, index) => {
     const first = group[0];
@@ -77,7 +101,13 @@ export function MessageThread({
         isStreaming={
           streaming && first.role === "assistant" && index === groups.length - 1
         }
+        isLatest={
+          first.role === "assistant" &&
+          group.some(({ id }) => id === latestAssistantId)
+        }
         {...(accessToken ? { accessToken } : {})}
+        {...(onRetryMessage ? { onRetry: () => onRetryMessage(first.id) } : {})}
+        {...(onQuote ? { onQuote } : {})}
       />
     );
   });

@@ -6,6 +6,10 @@ import {
 } from "@zora/shared";
 import type { SkillFilesResponse } from "@zora/shared";
 import {
+  type UserQuestionAnswerItem,
+  userQuestionRequestSchema,
+} from "@zora/shared";
+import {
   type GenerateCanvasTextRequest,
   generateCanvasTextResponseSchema,
   type layerCompositeRequestSchema,
@@ -144,6 +148,56 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function apiVoid(path: string, init?: RequestInit): Promise<void> {
   await apiResponse(path, init);
+}
+
+export async function listPendingQuestionsHttp(
+  accessToken: string,
+  runId: string,
+) {
+  const result = await apiRequest<{ pendingQuestions: unknown[] }>(
+    `/api/agent/runs/${encodeURIComponent(runId)}/questions/pending`,
+    { headers: authHeaders(accessToken) },
+  );
+  return result.pendingQuestions.map((question) =>
+    userQuestionRequestSchema.parse(question),
+  );
+}
+
+export async function listSessionPendingQuestionsHttp(
+  accessToken: string,
+  sessionId: string,
+) {
+  const result = await apiRequest<{ pendingQuestions: unknown[] }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/questions/pending`,
+    { headers: authHeaders(accessToken) },
+  );
+  return result.pendingQuestions.map((question) =>
+    userQuestionRequestSchema.parse(question),
+  );
+}
+
+export async function submitQuestionAnswerHttp(
+  accessToken: string,
+  payload: {
+    runId: string;
+    sessionId: string;
+    questionId: string;
+    action: "submit" | "cancel";
+    answers?: UserQuestionAnswerItem[];
+  },
+) {
+  return apiRequest<{ status: string }>(
+    `/api/agent/runs/${encodeURIComponent(payload.runId)}/questions/${encodeURIComponent(payload.questionId)}/answer`,
+    {
+      method: "POST",
+      headers: authJsonHeaders(accessToken),
+      body: JSON.stringify({
+        sessionId: payload.sessionId,
+        action: payload.action,
+        answers: payload.answers,
+      }),
+    },
+  );
 }
 
 export async function fetchViewer(

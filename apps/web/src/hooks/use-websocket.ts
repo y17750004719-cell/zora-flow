@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   RunCreateRequest,
   StreamEvent,
+  UserQuestionAnswerItem,
   WsCommandAck,
   WsRpcRequest,
 } from "@zora/shared";
@@ -32,6 +33,16 @@ export type WebSocketHandle = {
     onAck?: (ack: WsCommandAck) => void,
   ) => void;
   cancelRun: (runId: string, onAck?: AckCallback) => void;
+  answerQuestion?: (
+    payload: {
+      runId: string;
+      sessionId: string;
+      questionId: string;
+      action: "submit" | "cancel";
+      answers?: UserQuestionAnswerItem[];
+    },
+    onAck: AckCallback,
+  ) => boolean;
   onEvent: (cb: EventCallback) => () => void;
   registerRPC: (method: string, handler: RPCHandler) => () => void;
   resumeCanvas: (
@@ -145,6 +156,8 @@ export function useWebSocket(getToken: () => string | null): WebSocketHandle {
         let key = ack.action;
         if (ack.action === "agent.cancel")
           key = `agent.cancel:${ack.payload?.runId}`;
+        if (ack.action === "chat.question_answer")
+          key = `chat.question_answer:${ack.payload?.requestId}`;
         if (ack.action === "agent.run") {
           if (typeof ack.payload?.requestId === "string") {
             key = `agent.run:${ack.payload.requestId}`;
@@ -318,6 +331,24 @@ export function useWebSocket(getToken: () => string | null): WebSocketHandle {
     [sendCommand],
   );
 
+  const answerQuestion = useCallback<
+    NonNullable<WebSocketHandle["answerQuestion"]>
+  >(
+    (payload, onAck) => {
+      const requestId = crypto.randomUUID();
+      const key = `chat.question_answer:${requestId}`;
+      if (!sendCommand("chat.question_answer", payload, requestId))
+        return false;
+      const expire = setTimeout(() => ackListeners.current.delete(key), 5000);
+      ackListeners.current.set(key, (ack) => {
+        clearTimeout(expire);
+        onAck(ack);
+      });
+      return true;
+    },
+    [sendCommand],
+  );
+
   const recordSessionCursor = useCallback(
     (canvasId: string, sessionId: string, seq: number, generation: string) => {
       const key = JSON.stringify([canvasId, sessionId]);
@@ -386,6 +417,7 @@ export function useWebSocket(getToken: () => string | null): WebSocketHandle {
     connected,
     startRun,
     cancelRun,
+    answerQuestion,
     onEvent,
     registerRPC,
     resumeCanvas,

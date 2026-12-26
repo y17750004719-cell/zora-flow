@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import React, { useMemo } from "react";
 
 import type { ActivityMeta, ContentBlock } from "@zora/shared";
+import { Check, Copy } from "lucide-react";
 import {
   type ActivityStep,
   AssistantActivity,
@@ -12,7 +13,11 @@ import {
 import { ImagePill } from "./chat/image-lightbox";
 import { MarkdownRenderer } from "./chat/markdown-renderer";
 import { MentionPill } from "./chat/mention-pill";
-import { isToolFailure } from "./chat/utils";
+import { NativeChatMessageActions } from "./chat/native-chat-message-actions";
+import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
+import { NativeChatTurnStatus } from "./chat/native-chat-turn-status";
+import { ZoraLogo } from "./icons/zora-logo";
+import { ZoraLogoAnimated } from "./icons/zora-logo-animated";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -24,7 +29,11 @@ type ChatMessageProps = {
   isStreaming?: boolean;
   accessToken?: string;
   startTime?: number; // Unix timestamp when run.started
+  createdAt?: string;
   activityMeta?: ActivityMeta;
+  isLatest?: boolean;
+  onRetry?: () => void;
+  onQuote?: (text: string) => void;
 };
 
 /**
@@ -35,7 +44,7 @@ type ChatMessageProps = {
  * actively-streaming message receives new contentBlocks arrays; all prior
  * messages keep the same reference and skip rendering entirely.
  *
- * Sub-components (MarkdownRenderer, ToolBlockView, ThinkingBlockView) are
+ * Sub-components are
  * each independently memoized for fine-grained update control.
  */
 export const ChatMessage = React.memo(
@@ -45,7 +54,11 @@ export const ChatMessage = React.memo(
     isStreaming,
     accessToken,
     startTime,
+    createdAt,
     activityMeta,
+    isLatest,
+    onRetry,
+    onQuote,
   }: ChatMessageProps) {
     const isUser = role === "user";
 
@@ -64,7 +77,11 @@ export const ChatMessage = React.memo(
         isStreaming={isStreaming ?? false}
         {...(accessToken ? { accessToken } : {})}
         {...(startTime != null ? { startTime } : {})}
+        {...(createdAt ? { createdAt } : {})}
         {...(activityMeta ? { activityMeta } : {})}
+        {...(isLatest ? { isLatest } : {})}
+        {...(onRetry ? { onRetry } : {})}
+        {...(onQuote ? { onQuote } : {})}
       />
     );
   },
@@ -77,7 +94,11 @@ export const ChatMessage = React.memo(
       prev.isStreaming === next.isStreaming &&
       prev.accessToken === next.accessToken &&
       prev.startTime === next.startTime &&
-      prev.activityMeta === next.activityMeta
+      prev.createdAt === next.createdAt &&
+      prev.activityMeta === next.activityMeta &&
+      prev.isLatest === next.isLatest &&
+      prev.onRetry === next.onRetry &&
+      prev.onQuote === next.onQuote
     );
   },
 );
@@ -93,16 +114,18 @@ const UserMessage = React.memo(function UserMessage({
   contentBlocks: ContentBlock[];
   accessToken?: string;
 }) {
+  const [copied, setCopied] = React.useState(false);
   const attachments = contentBlocks.filter((block) => block.type === "image");
   const editorBlocks = contentBlocks.filter(
     (block) => block.type === "text" || block.type === "mention",
   );
   return (
     <motion.div
-      initial={{ opacity: 0, x: 12 }}
-      animate={{ opacity: 1, x: 0 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="flex w-full flex-col items-end gap-2 pl-10"
+      data-message-role="user"
+      className="group/message flex w-full flex-col items-end gap-2 pl-10"
     >
       {attachments.length > 0 && (
         <div className="flex max-w-full flex-wrap justify-end gap-1.5">
@@ -121,19 +144,48 @@ const UserMessage = React.memo(function UserMessage({
         </div>
       )}
       {editorBlocks.length > 0 && (
-        <div className="inline-block max-w-full cursor-text select-text rounded-xl bg-muted px-3 py-2.5 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-foreground [word-break:break-word]">
-          {editorBlocks.map((block) => {
-            if (block.type === "text") return block.text;
-            if (block.type === "mention")
-              return (
-                <MentionPill
-                  key={`mention-${block.id}`}
-                  mention={block}
-                  {...(accessToken ? { accessToken } : {})}
-                />
+        <div className="flex flex-row-reverse items-center gap-1">
+          <div className="inline-block max-w-full cursor-text select-text rounded-xl bg-muted px-3 py-2.5 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-foreground [word-break:break-word]">
+            {editorBlocks.map((block) => {
+              if (block.type === "text") return block.text;
+              if (block.type === "mention")
+                return (
+                  <MentionPill
+                    key={`mention-${block.id}`}
+                    mention={block}
+                    {...(accessToken ? { accessToken } : {})}
+                  />
+                );
+              return null;
+            })}
+          </div>
+          <button
+            type="button"
+            aria-label={copied ? "已复制" : "复制用户消息"}
+            title={copied ? "已复制" : "复制"}
+            className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/[0.08] group-hover/message:opacity-100 focus:opacity-100"
+            onClick={() => {
+              void navigator.clipboard.writeText(
+                editorBlocks
+                  .map((block) =>
+                    block.type === "text"
+                      ? block.text
+                      : block.type === "mention"
+                        ? `@${block.label}`
+                        : "",
+                  )
+                  .join(""),
               );
-            return null;
-          })}
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? (
+              <Check className="size-3.5" />
+            ) : (
+              <Copy className="size-3.5" />
+            )}
+          </button>
         </div>
       )}
     </motion.div>
@@ -149,13 +201,21 @@ const AssistantMessage = React.memo(function AssistantMessage({
   isStreaming,
   accessToken,
   startTime,
+  createdAt,
   activityMeta,
+  isLatest,
+  onRetry,
+  onQuote,
 }: {
   contentBlocks: ContentBlock[];
   isStreaming: boolean;
   accessToken?: string;
   startTime?: number;
+  createdAt?: string;
   activityMeta?: ActivityMeta;
+  isLatest?: boolean;
+  onRetry?: () => void;
+  onQuote?: (text: string) => void;
 }) {
   // Find the last text block index for streaming cursor placement
   const lastTextIdx = useMemo(() => {
@@ -219,69 +279,103 @@ const AssistantMessage = React.memo(function AssistantMessage({
       ? { status: "canceled" as const }
       : undefined);
 
+  const timedSteps = contentBlocks.filter(
+    (block): block is ActivityStep =>
+      block.type === "tool" || block.type === "thinking",
+  );
+  const firstStart = Math.min(
+    ...timedSteps.map((step) => step.startedAt ?? Number.POSITIVE_INFINITY),
+  );
+  const lastEnd = Math.max(
+    ...timedSteps.map((step) =>
+      Math.max(
+        step.startedAt !== undefined && step.durationMs !== undefined
+          ? step.startedAt + step.durationMs
+          : Number.NEGATIVE_INFINITY,
+        "completedAt" in step
+          ? (step.completedAt ?? Number.NEGATIVE_INFINITY)
+          : Number.NEGATIVE_INFINITY,
+      ),
+    ),
+  );
+  const durationMs =
+    terminalMeta?.durationMs ??
+    (Number.isFinite(firstStart) && Number.isFinite(lastEnd)
+      ? Math.max(0, lastEnd - firstStart)
+      : undefined);
+
   return (
     <motion.div
-      initial={{ opacity: 0, x: -12 }}
-      animate={{ opacity: 1, x: 0 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="flex w-full min-w-0 flex-col gap-2 pr-10"
+      data-message-role="assistant"
+      className="group/message flex w-full min-w-0 flex-col gap-2.5 pr-2"
     >
+      {!(
+        contentBlocks.some((block) => block.type === "system_notice") &&
+        !contentBlocks.some(
+          (block) =>
+            block.type === "text" ||
+            block.type === "thinking" ||
+            block.type === "tool",
+        ) &&
+        !isStreaming
+      ) && (
+        <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+          <span
+            data-assistant-avatar
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10"
+          >
+            {isStreaming && !terminalMeta?.status ? (
+              <ZoraLogoAnimated className="size-4 text-foreground/75" />
+            ) : (
+              <ZoraLogo className="size-4 text-foreground/75" />
+            )}
+          </span>
+          {isStreaming && !terminalMeta?.status ? (
+            <NativeChatTurnStatus
+              status="running"
+              {...(startTime === undefined ? {} : { startedAt: startTime })}
+            />
+          ) : durationMs !== undefined ||
+            terminalMeta?.status === "canceled" ||
+            terminalMeta?.status === "failed" ? (
+            <NativeChatTurnStatus
+              status={
+                terminalMeta?.status === "canceled" ||
+                terminalMeta?.status === "failed"
+                  ? terminalMeta.status
+                  : "done"
+              }
+              {...(durationMs === undefined ? {} : { durationMs })}
+            />
+          ) : null}
+        </div>
+      )}
       {blocksWithKeys.map(({ block, key, index: idx, steps }, position) => {
         if (steps) {
-          const interrupted = steps.some(
-            (step) =>
-              step.type === "tool" &&
-              ((terminalMeta?.status === "canceled" &&
-                (step.status === "running" ||
-                  step.outputSummary === canceledNotice)) ||
-                (terminalMeta?.status === "failed" &&
-                  (step.status === "running" || isToolFailure(step)))),
-          );
-          const running =
-            isStreaming &&
-            !terminalMeta?.status &&
-            position === blocksWithKeys.length - 1;
           return (
             <AssistantActivity
               key={key}
               steps={steps}
-              running={running}
-              activityMeta={
-                position === lastActivity
-                  ? terminalMeta
-                  : interrupted
-                    ? { status: terminalMeta?.status }
-                    : undefined
-              }
-              startedAt={running ? startTime : undefined}
+              running={isStreaming && position === lastActivity}
               accessToken={accessToken}
             />
           );
         }
         if (block.type === "context_status") return null;
         if (block.type === "system_notice") {
-          if (block.details)
-            return (
-              <details
-                key={key}
-                className="text-xs leading-5 text-muted-foreground"
-              >
-                <summary className="cursor-pointer">{block.message}</summary>
-                <p>
-                  整理了 {block.details.compactedMessageCount} 条消息，约{" "}
-                  {block.details.beforeTokens.toLocaleString()} →{" "}
-                  {block.details.afterTokens.toLocaleString()} tokens；保留{" "}
-                  {block.details.retainedMessageCount} 条近期消息。
-                </p>
-              </details>
-            );
           return (
-            <output
+            <NativeChatNoticeRow
               key={key}
-              className="text-xs leading-5 text-muted-foreground"
-            >
-              {block.message}
-            </output>
+              title={block.message}
+              {...(block.details
+                ? {
+                    detail: `整理了 ${block.details.compactedMessageCount} 条消息，约 ${block.details.beforeTokens.toLocaleString()} → ${block.details.afterTokens.toLocaleString()} tokens；保留 ${block.details.retainedMessageCount} 条近期消息。`,
+                  }
+                : {})}
+            />
           );
         }
         if (block.type === "text") {
@@ -298,17 +392,33 @@ const AssistantMessage = React.memo(function AssistantMessage({
         // ImageBlock -- skip in assistant messages (user-side only)
         return null;
       })}
-      {((isStreaming &&
-        !terminalMeta?.status &&
-        !blocksWithKeys.at(-1)?.steps) ||
-        (terminalMeta?.status && lastActivity < 0)) && (
-        <AssistantActivity
-          running={isStreaming && !terminalMeta?.status}
-          activityMeta={terminalMeta}
-          startedAt={startTime}
-          label={lastTextIdx >= 0 ? "正在生成回复" : "思考中"}
-        />
-      )}
+      <NativeChatMessageActions
+        text={contentBlocks
+          .filter(
+            (b): b is Extract<ContentBlock, { type: "text" }> =>
+              b.type === "text",
+          )
+          .map((b) => b.text)
+          .join("\n")}
+        isLatest={isLatest ?? false}
+        isStreaming={isStreaming}
+        {...(createdAt ? { createdAt } : {})}
+        {...(onRetry ? { onRetry } : {})}
+        {...(onQuote
+          ? {
+              onQuote: () =>
+                onQuote(
+                  contentBlocks
+                    .filter(
+                      (b): b is Extract<ContentBlock, { type: "text" }> =>
+                        b.type === "text",
+                    )
+                    .map((b) => b.text)
+                    .join("\n"),
+                ),
+            }
+          : {})}
+      />
     </motion.div>
   );
 });

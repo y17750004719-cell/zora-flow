@@ -75,7 +75,9 @@ it("groups mixed tool calls between prose across stored assistant messages and s
     onSend: vi.fn(),
   };
   const { rerender } = render(<MessageThread {...props} />);
-  const timelines = screen.getAllByRole("button", { name: "已完成" });
+  const timelines = screen.getAllByRole("button", {
+    name: /(?:项操作|搜索网页|读取网页)/,
+  });
   expect(timelines).toHaveLength(3);
   for (const timeline of timelines)
     expect(timeline).toHaveAttribute("aria-expanded", "false");
@@ -99,4 +101,39 @@ it("groups mixed tool calls between prose across stored assistant messages and s
   expect(screen.getByText("先查资料")).toBeInTheDocument();
   expect(screen.getByText("找到来源，再核对")).toBeInTheDocument();
   expect(screen.getByText("核对完成")).toBeInTheDocument();
+});
+
+it("renders image generation and search previews beside the activity", () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const messages: Message[] = [
+    {
+      id: "assistant-media",
+      role: "assistant",
+      contentBlocks: [
+        {
+          type: "tool",
+          toolCallId: "image",
+          toolName: "generate_image",
+          status: "running",
+        },
+        {
+          type: "tool",
+          toolCallId: "search",
+          toolName: "image_search",
+          status: "running",
+        },
+      ],
+    },
+  ];
+  render(<MessageThread messages={messages} streaming={false} />);
+  const activity = screen.getByRole("button", {
+    name: /2 项操作/,
+  }).parentElement;
+  expect(activity).not.toHaveClass("border", "bg-muted");
+  const image = screen.getByLabelText("图片生成中");
+  const search = screen.getByLabelText("正在加载参考图");
+  expect(activity?.contains(image)).toBe(true);
+  expect(activity?.contains(search)).toBe(true);
+  expect(image.closest("[hidden]")).toBeNull();
+  expect(search.closest("[hidden]")).toBeNull();
 });

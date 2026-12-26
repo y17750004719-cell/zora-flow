@@ -221,7 +221,7 @@ export const ImagePill = React.memo(function ImagePill({
             <img
               src={displaySrc}
               alt={name}
-              className="max-h-[240px] max-w-[240px] rounded-lg border border-border object-contain bg-card shadow-xl"
+              className="max-h-[240px] max-w-[240px] rounded-lg border border-border object-contain chat-transparency-checkerboard shadow-xl"
             />
           </div>,
           document.body,

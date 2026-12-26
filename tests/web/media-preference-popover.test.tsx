@@ -245,6 +245,12 @@ describe("media preference popover", () => {
         imageA.displayName,
       ),
     );
+    const hint = /已锁定此模型.*Agent 可按需单次调整/;
+    expect(screen.getByText(hint)).toHaveClass(
+      "mb-3",
+      "text-xs",
+      "text-muted-foreground",
+    );
     expect(screen.queryByLabelText("宽度")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "清晰度 2K" }));
     await user.click(
@@ -263,6 +269,7 @@ describe("media preference popover", () => {
       params: { aspectRatio: "16:9" },
     });
     await user.click(screen.getByRole("button", { name: "视频偏好" }));
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
         videoA.displayName,
@@ -296,6 +303,10 @@ describe("media preference popover", () => {
     ).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "生图偏好" }));
     expect(screen.getByRole("switch")).not.toBeChecked();
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "自动" }));
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "自动" }));
     expect(screen.getByRole("button", { name: "模型" })).toBeEnabled();
     view.unmount();
     render(<Fixture />);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
+import { NativeChatPickerPopover } from "./chat/native-chat-picker-popover";
 
 import type { CanvasImageItem } from "../lib/canvas-transform";
 export type { CanvasImageItem } from "../lib/canvas-transform";
@@ -42,6 +43,7 @@ type MessageMentionPickerProps = {
   query?: string;
   onSelect: (item: MessageMentionPickerItem) => void;
   onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null>;
 };
 
 function itemLabel(item: MessageMentionPickerItem): string {
@@ -68,6 +70,7 @@ export function MessageMentionPicker({
   query,
   onSelect,
   onClose,
+  anchorRef,
 }: MessageMentionPickerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -119,73 +122,71 @@ export function MessageMentionPicker({
 
   if (filteredItems.length === 0) {
     return (
-      <div
-        ref={containerRef}
-        className="absolute bottom-full left-2 mb-2 w-56 rounded-xl border border-border bg-popover p-3 shadow-lg"
-      >
-        <p className="text-xs text-muted-foreground">
-          {items.length === 0 ? "暂无可用资产" : `No match for "${query}"`}
-        </p>
-      </div>
+      <NativeChatPickerPopover {...(anchorRef ? { anchorRef } : {})}>
+        <div ref={containerRef} className="w-full p-3">
+          <p className="text-xs text-muted-foreground">
+            {items.length === 0 ? "暂无可用资产" : `No match for "${query}"`}
+          </p>
+        </div>
+      </NativeChatPickerPopover>
     );
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="absolute bottom-full left-2 mb-2 max-h-64 w-64 overflow-y-auto rounded-xl border border-border bg-popover shadow-lg"
-    >
-      <div className="p-2">
-        {(
-          ["canvas-image", "brand-kit-asset", "image-model", "skill"] as const
-        ).map((kind) => {
-          const sectionItems = groupedItems[kind];
-          if (!sectionItems.length) return null;
-          return (
-            <div key={kind} className="mb-2 last:mb-0">
-              <div className="mb-1.5 px-1 text-[11px] font-medium text-muted-foreground">
-                {groupTitle(kind)}
-              </div>
-              {sectionItems.map((item) => (
-                <button
-                  key={`${item.kind}:${item.id}`}
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    onSelect(item);
-                    onClose();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted"
-                >
-                  <PickerLeadingVisual item={item} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm text-foreground">
-                      {itemLabel(item)}
+    <NativeChatPickerPopover {...(anchorRef ? { anchorRef } : {})}>
+      <div ref={containerRef} className="w-full overflow-y-auto bg-transparent">
+        <div className="p-2">
+          {(
+            ["canvas-image", "brand-kit-asset", "image-model", "skill"] as const
+          ).map((kind) => {
+            const sectionItems = groupedItems[kind];
+            if (!sectionItems.length) return null;
+            return (
+              <div key={kind} className="mb-2 last:mb-0">
+                <div className="mb-1.5 px-1 text-[11px] font-medium text-muted-foreground">
+                  {groupTitle(kind)}
+                </div>
+                {sectionItems.map((item) => (
+                  <button
+                    key={`${item.kind}:${item.id}`}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      onSelect(item);
+                      onClose();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted"
+                  >
+                    <PickerLeadingVisual item={item} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm text-foreground">
+                        {itemLabel(item)}
+                      </div>
+                      {item.kind === "brand-kit-asset" && (
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {item.assetType}
+                          {item.textContent ? ` · ${item.textContent}` : ""}
+                        </div>
+                      )}
+                      {item.kind === "image-model" && item.description && (
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {item.description}
+                        </div>
+                      )}
+                      {item.kind === "skill" && item.description && (
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {item.description}
+                        </div>
+                      )}
                     </div>
-                    {item.kind === "brand-kit-asset" && (
-                      <div className="truncate text-[11px] text-muted-foreground">
-                        {item.assetType}
-                        {item.textContent ? ` · ${item.textContent}` : ""}
-                      </div>
-                    )}
-                    {item.kind === "image-model" && item.description && (
-                      <div className="truncate text-[11px] text-muted-foreground">
-                        {item.description}
-                      </div>
-                    )}
-                    {item.kind === "skill" && item.description && (
-                      <div className="truncate text-[11px] text-muted-foreground">
-                        {item.description}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-          );
-        })}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </NativeChatPickerPopover>
   );
 }
 

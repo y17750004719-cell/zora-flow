@@ -3,7 +3,7 @@ import { useChatSidebarSend } from "@/hooks/use-chat-sidebar-send";
 import { useMessageQueue } from "@/hooks/use-message-queue";
 import type { WebSocketHandle } from "@/hooks/use-websocket";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import type { CanvasVisibleBounds, StreamEvent } from "@zora/shared";
+import type { CanvasVisibleBounds, StreamEvent, ZoraError } from "@zora/shared";
 import { StrictMode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestWebSocket } from "./helpers/mock-ws";
@@ -14,6 +14,11 @@ vi.mock("@/lib/server-api", () => ({ saveMessage }));
 function setup(
   beforeSend?: () => Promise<void>,
   getCanvasVisibleBounds?: () => CanvasVisibleBounds | undefined,
+  builtinModel?: string,
+  alternateAccount?: { id: string; label: string },
+  resolveAlternateAccount?: (
+    id: string,
+  ) => { id: string; label: string } | undefined,
 ) {
   const listeners = new Set<(event: StreamEvent) => void>();
   let run = 0;
@@ -33,6 +38,7 @@ function setup(
     },
   });
   const showToast = vi.fn();
+  const switchToBuiltin = vi.fn();
   const clearInput = vi.fn();
   const clearAttachments = vi.fn();
   const result = renderHook(
@@ -59,7 +65,21 @@ function setup(
         activeSessionIdRef: sessionRef,
         activeImageGenerationPreferenceRef: { current: undefined },
         activeVideoGenerationPreferenceRef: { current: undefined },
-        agentModelRef: { current: null },
+        agentModelRef: { current: builtinModel ?? null },
+        alternateAccount,
+        resolveAlternateAccount,
+        ...(builtinModel
+          ? {
+              runnerRequestRef: {
+                current: {
+                  engine: "codex" as const,
+                  model: "cli",
+                  effort: "xhigh" as const,
+                },
+              },
+              switchToBuiltin,
+            }
+          : {}),
         canvasId: "canvas",
         chatInputRef: {
           current: {
@@ -89,6 +109,7 @@ function setup(
   );
   const finish = async (
     type: "run.completed" | "run.canceled" | "run.failed" = "run.completed",
+    error: ZoraError = { code: "run_failed", message: "provider failed" },
   ) => {
     await act(async () => {
       const base = { runId: `run-${run}`, timestamp: new Date().toISOString() };
@@ -97,13 +118,21 @@ function setup(
           ? {
               ...base,
               type,
-              error: { code: "run_failed", message: "provider failed" },
+              error,
             }
           : { ...base, type };
       for (const listener of listeners) listener(event);
     });
   };
-  return { ...result, ws, finish, showToast, clearInput, clearAttachments };
+  return {
+    ...result,
+    ws,
+    finish,
+    showToast,
+    clearInput,
+    clearAttachments,
+    switchToBuiltin,
+  };
 }
 
 const draft = (text: string) => ({
@@ -452,4 +481,131 @@ it("keeps the composer and attachments intact when saving the workflow fails bef
   expect(test.clearInput).not.toHaveBeenCalled();
   expect(test.clearAttachments).not.toHaveBeenCalled();
   expect(test.ws.startRun).not.toHaveBeenCalled();
+});
+
+it.each(["agent_runner_rate_limited", "agent_runner_overloaded"] as const)(
+  "resends attachments and references once after %s",
+  async (code) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result, ws, finish, switchToBuiltin } = setup(
+      undefined,
+      undefined,
+      "builtin-model",
+    );
+    const attachments = [
+      {
+        assetId: "poster",
+        source: "upload" as const,
+        url: "http://127.0.0.1/poster.png",
+        mimeType: "image/png",
+      },
+    ];
+    const mention = {
+      mentionType: "skill" as const,
+      id: "skill-1",
+      label: "Poster",
+      slug: "poster",
+    };
+    const mentions = [mention];
+    act(() => {
+      result.current.setStreaming(false);
+      result.current.queue.enqueue({
+        ...draft("Continue poster"),
+        attachments,
+        mentions,
+        contentBlocks: [
+          { type: "text", text: "Continue poster" },
+          { type: "mention", ...mention },
+        ],
+      });
+    });
+    await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(1));
+    await finish("run.failed", {
+      code,
+      message: "请稍后重试。今日 23:00 重置。",
+    });
+    expect(result.current.queueRecovery.codexFailure).toBe(
+      "请稍后重试。今日 23:00 重置。",
+    );
+    act(() => {
+      result.current.queueRecovery.continueWithBuiltin?.();
+      result.current.queueRecovery.continueWithBuiltin?.();
+    });
+    await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(2));
+    expect(switchToBuiltin).toHaveBeenCalledOnce();
+    expect(ws.startRun).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        agentEngine: "builtin",
+        model: "builtin-model",
+        prompt: "Continue poster",
+        attachments,
+        mentions,
+      }),
+      expect.any(Function),
+    );
+    expect(saveMessage).toHaveBeenCalledTimes(1);
+    await finish();
+  },
+);
+
+it("retries a rate-limited prompt with a selected alternate account only once", async () => {
+  const { result, ws, finish } = setup(undefined, undefined, "builtin-model", {
+    id: "acc_b",
+    label: "备用",
+  });
+  act(() => {
+    result.current.setStreaming(false);
+    result.current.queue.enqueue(draft("retry on another account"));
+  });
+  await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(ws.startRun).mock.calls[0]?.[0]).not.toHaveProperty(
+    "agentAccountId",
+  );
+  await finish("run.failed", {
+    code: "agent_runner_rate_limited",
+    message: "额度不足",
+  });
+  act(() => {
+    result.current.queueRecovery.continueWithAccount?.();
+    result.current.queueRecovery.continueWithAccount?.();
+  });
+  await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(2));
+  expect(ws.startRun).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      agentEngine: "codex",
+      agentAccountId: "acc_b",
+      prompt: "retry on another account",
+    }),
+    expect.any(Function),
+  );
+  expect(saveMessage).toHaveBeenCalledTimes(1);
+  await finish();
+});
+
+it("prefers the server recommended fallback account", async () => {
+  const { result, ws, finish } = setup(
+    undefined,
+    undefined,
+    "builtin-model",
+    { id: "acc_b", label: "B" },
+    (id) => (id === "acc_c" ? { id, label: "C" } : undefined),
+  );
+  act(() => {
+    result.current.setStreaming(false);
+    result.current.queue.enqueue(draft("retry"));
+  });
+  await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(1));
+  await finish("run.failed", {
+    code: "agent_runner_rate_limited",
+    message: "额度不足",
+    details: { fallbackAccountId: "acc_c", fallbackAccountLabel: "C" },
+  });
+  expect(result.current.queueRecovery.alternateAccountLabel).toBe("C");
+  act(() => result.current.queueRecovery.continueWithAccount?.());
+  await waitFor(() => expect(ws.startRun).toHaveBeenCalledTimes(2));
+  expect(ws.startRun).toHaveBeenLastCalledWith(
+    expect.objectContaining({ agentAccountId: "acc_c" }),
+    expect.any(Function),
+  );
+  await finish();
 });

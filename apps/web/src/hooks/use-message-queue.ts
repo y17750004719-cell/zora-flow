@@ -56,6 +56,17 @@ export function useMessageQueue(scopeKey?: string) {
   );
 
   const clear = useCallback(() => update([]), [update]);
+  const moveToFront = useCallback(
+    (id: string) => {
+      const item = queueRef.current.find((message) => message.id === id);
+      if (!item || item.status === "sending") return;
+      update([
+        item,
+        ...queueRef.current.filter((message) => message.id !== id),
+      ]);
+    },
+    [update],
+  );
 
   const updateStatus = useCallback(
     (id: string, status: QueuedMessage["status"]) => {
@@ -80,9 +91,10 @@ export function useMessageQueue(scopeKey?: string) {
       dequeue,
       remove,
       clear,
+      moveToFront,
       updateStatus,
     }),
-    [visibleQueue, enqueue, dequeue, remove, clear, updateStatus],
+    [visibleQueue, enqueue, dequeue, remove, clear, moveToFront, updateStatus],
   );
 }
 

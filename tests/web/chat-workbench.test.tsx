@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/server-api", () => ({
+  listSessionPendingQuestionsHttp: vi.fn().mockResolvedValue([]),
   fetchSessionStats: vi.fn().mockRejectedValue(new Error("No statistics")),
   fetchMessages: mocks.fetchMessages,
   fetchSessions: mocks.fetchSessions,
@@ -111,7 +112,7 @@ describe("ChatWorkbench WebSocket flow", () => {
     const { ws, emit } = createMockWs();
     renderWorkbench(ws);
 
-    const input = await screen.findByPlaceholderText(/start with an idea/i);
+    const input = await screen.findByPlaceholderText(/输入想法/);
     await userEvent.type(input, "hello loom{Enter}");
 
     await waitFor(() =>
@@ -146,7 +147,7 @@ describe("ChatWorkbench WebSocket flow", () => {
     const { ws, emit } = createMockWs();
     renderWorkbench(ws);
 
-    const input = await screen.findByPlaceholderText(/start with an idea/i);
+    const input = await screen.findByPlaceholderText(/输入想法/);
     await userEvent.type(input, "trigger failure{Enter}");
     await waitFor(() => expect(ws.startRun).toHaveBeenCalled());
 

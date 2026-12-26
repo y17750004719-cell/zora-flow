@@ -8,6 +8,8 @@ import type {
   ChatSessionSummary,
   MessageMention,
   SessionStats,
+  UserQuestionAnswerItem,
+  UserQuestionRequest,
 } from "@zora/shared";
 import { AnimatePresence } from "framer-motion";
 import React from "react";
@@ -28,9 +30,17 @@ import type { ChatInputHandle } from "./chat-input";
 import { ChatInput } from "./chat-input";
 import { ChatSkills } from "./chat-skills";
 import { MessageThread } from "./chat/message-thread";
+import {
+  distanceFromBottom,
+  isNearBottom,
+  nextFollowingEnd,
+} from "./chat/native-chat-autoscroll";
+import { NativeChatJumpToLatest } from "./chat/native-chat-jump-to-latest";
+import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
+import { NativeChatQuestionCard } from "./chat/native-chat-question-card";
+import { NativeChatQueueTray } from "./chat/native-chat-queue-tray";
+import { NativeChatSelectionQuote } from "./chat/native-chat-selection-quote";
 import { ErrorBoundary } from "./error-boundary";
-import { MessageQueueIndicator } from "./message-queue-indicator";
-import { MessageQueuePanel } from "./message-queue-panel";
 import {
   MessageQueueRecovery,
   type QueueRecovery,
@@ -43,17 +53,22 @@ import {
 import { useToast } from "./toast";
 import { useConfirmDialog } from "./ui/confirm-dialog";
 
-const BOTTOM_TOLERANCE = 2;
-
 type ChatSidebarPanelProps = Pick<
   React.ComponentProps<typeof ChatInput>,
   | "activeModelInfo"
+  | "agentRunners"
+  | "agentModelDirectory"
   | "thinkingEffort"
   | "onThinkingEffortChange"
   | "onReorderAttachments"
   | "onRestoreAttachments"
   | "highlightedAttachment"
 > & {
+  pendingQuestion?: UserQuestionRequest | null;
+  onQuestionAnswer?: (
+    action: "submit" | "cancel",
+    answers?: UserQuestionAnswerItem[],
+  ) => Promise<void>;
   messageQueue: MessageQueueAPI;
   queueRecovery: QueueRecovery;
   onQueued: () => void;
@@ -95,6 +110,9 @@ type ChatSidebarPanelProps = Pick<
   initialSendIssue?: string | null;
   onRetryInitialSend?: () => void;
   onSendInitialWithDefault?: () => void;
+  billingError?: { message: string; detail?: string } | null;
+  onRetryMessage?: (id: string) => void;
+  onInterruptAndSendQueued?: (id: string) => void;
 };
 
 export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
@@ -140,9 +158,27 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     initialSendIssue,
     onRetryInitialSend,
     onSendInitialWithDefault,
+    billingError,
+    onRetryMessage,
+    onInterruptAndSendQueued,
   } = props;
+  const [replyTarget, setReplyTarget] = React.useState<
+    { text: string; author: string } | undefined
+  >();
+  const handleQuote = React.useCallback((text: string, author: string) => {
+    setReplyTarget({ text, author });
+  }, []);
+  const handleAssistantQuote = React.useCallback(
+    (text: string) => handleQuote(text, "助手"),
+    [handleQuote],
+  );
+  const composerCardRef = React.useRef<HTMLDivElement>(null);
+  const [collapsedQuestionId, setCollapsedQuestionId] = React.useState<
+    string | null
+  >(null);
   const messageViewportRef = React.useRef<HTMLDivElement>(null);
   const messageContentRef = React.useRef<HTMLDivElement>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
   const messageScroll = React.useRef({
     top: 0,
     width: 0,
@@ -187,11 +223,13 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
       : anchor.top + viewport.scrollHeight - anchor.height;
     messageScroll.current.top = viewport.scrollTop;
   }, [activeSessionId]);
-  const [showQueuePanel, setShowQueuePanel] = React.useState(false);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const { toast } = useToast();
   const { model } = useAgentModel();
-  const contextStatus = useContextStatus(messages, model);
+  const contextStatus = useContextStatus(
+    messages,
+    props.agentRunners?.selectedEngine === "codex" ? "codex" : model,
+  );
   const chatCanvasActions = React.useMemo(() => {
     const toolMessageIds = new Map<string, string>();
     for (const message of messages) {
@@ -212,16 +250,9 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
       toolMessageIds,
     };
   }, [activeSessionId, addedWebImages, messages, onAddWebImageToCanvas]);
-  const previousSession = React.useRef(activeSessionId);
-  React.useEffect(() => {
-    if (previousSession.current === activeSessionId) return;
-    previousSession.current = activeSessionId;
-    setShowQueuePanel(false);
-  }, [activeSessionId]);
   const confirmQueueClear = React.useCallback(() => {
     const clear = () => {
       queueRecovery.clear();
-      setShowQueuePanel(false);
     };
     if (messageQueue.isEmpty) {
       clear();
@@ -274,7 +305,6 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
       if (!message || message.status === "sending") return;
       if (!inputRef.current?.restoreDraft?.(message)) return;
       messageQueue.remove(id);
-      setShowQueuePanel(false);
       toast("Message loaded to input");
     },
     [messageQueue, inputRef, toast],
@@ -286,7 +316,6 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     if (!viewport || !content) return;
 
     const scroll = messageScroll.current;
-    scroll.following = true;
     const followBottom = () => {
       if (!scroll.following) return;
       viewport.scrollTop = viewport.scrollHeight;
@@ -301,9 +330,19 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [activeSessionId]);
+  const jumpToLatest = React.useCallback(() => {
+    const viewport = messageViewportRef.current;
+    if (!viewport) return;
+    messageScroll.current.following = true;
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+    setShowJumpToLatest(false);
+  }, []);
 
   return (
-    <>
+    <div
+      className="native-chat-scope flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+      data-native-chat-root="true"
+    >
       {confirmDialog}
       <div className="flex min-h-[48px] items-center justify-between pl-4 pr-2">
         <div className="flex min-w-0 items-center gap-1">
@@ -338,83 +377,129 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
           </span>
         </div>
       )}
-      <ErrorBoundary
-        onError={(error) =>
-          console.error("[chat-sidebar] message area render crashed:", error)
-        }
-      >
-        <div
-          ref={messageViewportRef}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [overflow-anchor:none]"
-          aria-live="polite"
-          aria-relevant="additions"
-          onScroll={({ currentTarget }) => {
-            const { scrollTop, scrollHeight, clientWidth, clientHeight } =
-              currentTarget;
-            const scroll = messageScroll.current;
-            const resized =
-              clientWidth !== scroll.width || clientHeight !== scroll.height;
-            // Layout can move the viewport before its resize observer runs.
-            if (!scroll.following || (scrollTop < scroll.top && !resized))
-              scroll.following =
-                scrollHeight - clientHeight - scrollTop <= BOTTOM_TOLERANCE;
-            if (
-              scrollTop < scroll.top &&
-              scrollTop < 80 &&
-              hasOlder &&
-              !olderLoading &&
-              !olderError
-            )
-              loadPrevious();
-            scroll.top = scrollTop;
-          }}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <NativeChatJumpToLatest
+          visible={showJumpToLatest}
+          onJump={jumpToLatest}
+        />
+        <ErrorBoundary
+          onError={(error) =>
+            console.error("[chat-sidebar] message area render crashed:", error)
+          }
         >
+          {billingError && (
+            <NativeChatNoticeRow
+              title={billingError.message}
+              {...(billingError.detail ? { detail: billingError.detail } : {})}
+              tone="error"
+            />
+          )}
           <div
-            ref={messageContentRef}
-            className="flex min-h-full w-full min-w-0 shrink-0 flex-col gap-6 px-4 py-4"
+            ref={messageViewportRef}
+            data-message-viewport="true"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [overflow-anchor:none]"
+            aria-live="polite"
+            aria-relevant="additions"
+            onScroll={({ currentTarget }) => {
+              const { scrollTop, scrollHeight, clientWidth, clientHeight } =
+                currentTarget;
+              const scroll = messageScroll.current;
+              const previousTop = scroll.top;
+              const resized =
+                clientWidth !== scroll.width || clientHeight !== scroll.height;
+              const distance = distanceFromBottom(currentTarget);
+              scroll.following = nextFollowingEnd(distance, scroll.following);
+              setShowJumpToLatest(!isNearBottom(distance));
+              if (
+                scrollTop < previousTop &&
+                scrollTop < 80 &&
+                hasOlder &&
+                !olderLoading &&
+                !olderError
+              )
+                loadPrevious();
+              scroll.top = scrollTop;
+              scroll.width = clientWidth;
+              scroll.height = clientHeight;
+              if (resized && scroll.following)
+                currentTarget.scrollTop = scrollHeight;
+            }}
           >
-            {hasOlder && !messagesLoading && (
-              <button
-                type="button"
-                onClick={loadPrevious}
-                disabled={olderLoading}
-                className="self-center rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
-              >
-                {olderLoading
-                  ? "正在载入…"
-                  : olderError
-                    ? "重新载入较早消息"
-                    : "载入较早消息"}
-              </button>
-            )}
-            {sessionsLoading || messagesLoading ? (
-              <div className="flex flex-1 items-center justify-center">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-foreground" />
-              </div>
-            ) : messages.length === 0 ? (
-              <div className="flex flex-1 flex-col justify-center">
-                <ChatSkills onSend={(text) => void onSend(text)} />
-              </div>
-            ) : (
-              <ChatCanvasActionsProvider
-                key={activeSessionId}
-                value={chatCanvasActions}
-              >
-                <MessageThread
-                  messages={messages}
-                  accessToken={accessToken}
-                  streaming={streaming}
-                />
-              </ChatCanvasActionsProvider>
-            )}
+            <div
+              ref={messageContentRef}
+              className="flex min-h-full w-full min-w-0 shrink-0 flex-col gap-6 px-4 py-4"
+            >
+              {hasOlder && !messagesLoading && (
+                <button
+                  type="button"
+                  onClick={loadPrevious}
+                  disabled={olderLoading}
+                  className="self-center rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+                >
+                  {olderLoading
+                    ? "正在载入…"
+                    : olderError
+                      ? "重新载入较早消息"
+                      : "载入较早消息"}
+                </button>
+              )}
+              {sessionsLoading || messagesLoading ? (
+                <div className="flex flex-1 items-center justify-center">
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-foreground" />
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="flex flex-1 flex-col justify-center">
+                  <ChatSkills onSend={(text) => void onSend(text)} />
+                </div>
+              ) : (
+                <ChatCanvasActionsProvider
+                  key={activeSessionId}
+                  value={chatCanvasActions}
+                >
+                  <MessageThread
+                    messages={messages}
+                    accessToken={accessToken}
+                    streaming={streaming}
+                    {...(onRetryMessage ? { onRetryMessage } : {})}
+                    onQuote={handleAssistantQuote}
+                  />
+                </ChatCanvasActionsProvider>
+              )}
+            </div>
           </div>
-        </div>
-      </ErrorBoundary>
+        </ErrorBoundary>
+      </div>
+      <NativeChatSelectionQuote
+        rootRef={messageViewportRef}
+        onQuote={handleQuote}
+      />
       <div className="relative">
+        <NativeChatQueueTray
+          queue={messageQueue.queue}
+          onRemove={messageQueue.remove}
+          onPromoteToFront={messageQueue.moveToFront}
+          onEdit={handleEditQueueMessage}
+          {...(onInterruptAndSendQueued
+            ? { onInterruptAndSend: onInterruptAndSendQueued }
+            : {})}
+        />
         <MessageQueueRecovery
           recovery={queueRecovery}
           busy={streaming || !connected}
         />
+        {props.pendingQuestion && props.onQuestionAnswer && (
+          <NativeChatQuestionCard
+            key={props.pendingQuestion.questionId}
+            request={props.pendingQuestion}
+            connected={connected}
+            onAnswer={props.onQuestionAnswer}
+            onCollapsedChange={(collapsed) =>
+              setCollapsedQuestionId(
+                collapsed ? (props.pendingQuestion?.questionId ?? null) : null,
+              )
+            }
+          />
+        )}
         {initialSendIssue && (
           <div
             role="alert"
@@ -441,25 +526,11 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
             </div>
           </div>
         )}
-        <AnimatePresence>
-          {showQueuePanel && !messageQueue.isEmpty && (
-            <MessageQueuePanel
-              queue={messageQueue.queue}
-              onRemove={messageQueue.remove}
-              onEdit={handleEditQueueMessage}
-              onClose={() => setShowQueuePanel(false)}
-            />
-          )}
-        </AnimatePresence>
-        <MessageQueueIndicator
-          queueLength={messageQueue.length}
-          expanded={showQueuePanel}
-          onViewQueue={() => setShowQueuePanel((open) => !open)}
-        />
         {atQuery !== null && (
           <MessageMentionPicker
             items={mentionItems}
             query={atQuery}
+            anchorRef={composerCardRef}
             onSelect={onMentionSelect}
             onClose={() => onAtQuery(null)}
           />
@@ -468,37 +539,53 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
           <SkillCommandPicker
             items={skillItems}
             query={slashQuery}
+            anchorRef={composerCardRef}
             onSelect={onSkillSelect}
             onClose={() => onSlashQuery(null)}
           />
         )}
-        <ChatInput
-          contextStatus={contextStatus}
-          sessionStats={sessionStats}
-          ref={inputRef}
-          onSend={(text) => void onSend(text)}
-          onStop={streaming && connected ? onStop : undefined}
-          disabled={
-            sessionsLoading || messagesLoading || !activeSessionId || !connected
-          }
-          streaming={streaming || queueRecovery.paused}
-          messageQueue={messageQueue}
-          onQueued={onQueued}
-          attachments={attachments}
-          activeModelInfo={props.activeModelInfo}
-          thinkingEffort={props.thinkingEffort}
-          onThinkingEffortChange={props.onThinkingEffortChange}
-          onReorderAttachments={props.onReorderAttachments}
-          onRestoreAttachments={props.onRestoreAttachments}
-          highlightedAttachment={props.highlightedAttachment}
-          onAddFiles={onAddFiles}
-          onRemoveAttachment={onRemoveAttachment}
-          onRetryAttachment={onRetryAttachment}
-          isUploading={isUploading}
-          onAtQuery={onAtQuery}
-          onSlashQuery={onSlashQuery}
-        />
+        <div
+          hidden={Boolean(
+            props.pendingQuestion &&
+              collapsedQuestionId !== props.pendingQuestion.questionId,
+          )}
+        >
+          <ChatInput
+            composerCardRef={composerCardRef}
+            replyTarget={replyTarget}
+            onCancelReply={() => setReplyTarget(undefined)}
+            contextStatus={contextStatus}
+            sessionStats={sessionStats}
+            ref={inputRef}
+            onSend={(text) => void onSend(text)}
+            onStop={streaming && connected ? onStop : undefined}
+            disabled={
+              sessionsLoading ||
+              messagesLoading ||
+              !activeSessionId ||
+              !connected
+            }
+            streaming={streaming || queueRecovery.paused}
+            messageQueue={messageQueue}
+            onQueued={onQueued}
+            attachments={attachments}
+            activeModelInfo={props.activeModelInfo}
+            agentRunners={props.agentRunners}
+            agentModelDirectory={props.agentModelDirectory}
+            thinkingEffort={props.thinkingEffort}
+            onThinkingEffortChange={props.onThinkingEffortChange}
+            onReorderAttachments={props.onReorderAttachments}
+            onRestoreAttachments={props.onRestoreAttachments}
+            highlightedAttachment={props.highlightedAttachment}
+            onAddFiles={onAddFiles}
+            onRemoveAttachment={onRemoveAttachment}
+            onRetryAttachment={onRetryAttachment}
+            isUploading={isUploading}
+            onAtQuery={onAtQuery}
+            onSlashQuery={onSlashQuery}
+          />
+        </div>
       </div>
-    </>
+    </div>
   );
 }

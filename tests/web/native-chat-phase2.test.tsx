@@ -1,0 +1,156 @@
+import { AssistantActivity } from "@/components/chat/assistant-activity";
+import { formatNativeChatDuration } from "@/components/chat/native-chat-duration";
+import { NativeChatReasoningRow } from "@/components/chat/native-chat-reasoning-row";
+import { summarizeToolRun } from "@/components/chat/native-chat-tool-summary";
+import { NativeChatTurnStatus } from "@/components/chat/native-chat-turn-status";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/components/chat/tool-block-view", () => ({
+  ToolBlockView: ({
+    block,
+    showPreview = true,
+  }: {
+    block: { toolName: string };
+    showPreview?: boolean;
+  }) =>
+    showPreview ? (
+      <div data-testid={`media-${block.toolName}`}>+加入画布</div>
+    ) : null,
+}));
+
+afterEach(cleanup);
+
+describe("native chat phase 2", () => {
+  it("formats durations at sub-second, seconds, and minutes", () => {
+    expect(formatNativeChatDuration(0)).toBe("不足 1 秒");
+    expect(formatNativeChatDuration(6000)).toBe("6 秒");
+    expect(formatNativeChatDuration(75_000)).toBe("1 分 15 秒");
+  });
+  it("renders running and stopped turn status", () => {
+    const { rerender } = render(
+      <NativeChatTurnStatus startedAt={Date.now() - 2000} status="running" />,
+    );
+    expect(screen.getByText(/已工作/)).toBeTruthy();
+    rerender(<NativeChatTurnStatus durationMs={6000} status="done" />);
+    expect(screen.getByText("工作了 6 秒")).toBeTruthy();
+    rerender(
+      <NativeChatTurnStatus startedAt={Date.now() - 2000} status="canceled" />,
+    );
+    expect(screen.getByText(/已停止/)).toBeTruthy();
+  });
+  it("provides a collapsible reasoning disclosure", () => {
+    render(
+      <NativeChatReasoningRow text="internal reasoning" durationMs={6000} />,
+    );
+    const disclosure = screen.getByText(/思考了 6 秒/);
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(disclosure);
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("internal reasoning")).toBeTruthy();
+  });
+  it("summarizes tool count and failures", () => {
+    const steps = [
+      { toolName: "generate_image", status: "completed", output: {} },
+      {
+        toolName: "image_search",
+        status: "completed",
+        output: { error: "failed" },
+      },
+    ] as never[];
+    expect(summarizeToolRun(steps)).toMatchObject({
+      label: "2 项操作",
+      failures: 1,
+    });
+  });
+  it("keeps all media previews outside the activity disclosure", () => {
+    const tools = [
+      "generate_image",
+      "generate_video",
+      "image_search",
+      "link_preview",
+    ].map((toolName, index) => ({
+      type: "tool" as const,
+      toolCallId: toolName + index,
+      toolName,
+      status: "completed",
+      output: {},
+      input: {},
+    }));
+    const { container } = render(
+      <AssistantActivity steps={tools as never} running={false} />,
+    );
+    const activity = screen.getByRole("button", {
+      name: /4 项操作/,
+    }).parentElement;
+    expect(activity?.className).not.toMatch(/border|bg-/);
+    expect(activity?.parentElement).toBe(container);
+    for (const name of tools.map((tool) => tool.toolName)) {
+      const previews = screen.getAllByTestId(`media-${name}`);
+      expect(previews).toHaveLength(1);
+      expect(previews[0]?.parentElement?.parentElement).toBe(activity);
+      expect(previews[0]?.closest("details")).toBeNull();
+      expect(previews[0]?.closest("[hidden]")).toBeNull();
+    }
+  });
+  it("keeps reasoning and separate tool groups in stream order", () => {
+    const tool = (toolName: string, toolCallId: string) => ({
+      type: "tool" as const,
+      toolName,
+      toolCallId,
+      status: "completed",
+      input: {},
+      output: {},
+    });
+    render(
+      <AssistantActivity
+        running={false}
+        steps={
+          [
+            tool("web_search", "one"),
+            { type: "thinking", thinking: "middle thought", durationMs: 1000 },
+            tool("web_fetch", "two"),
+          ] as never
+        }
+      />,
+    );
+    const first = screen.getByRole("button", { name: "搜索网页" });
+    const thought = screen.getByLabelText("思考过程");
+    const second = screen.getByRole("button", { name: "读取网页" });
+    expect(
+      first.compareDocumentPosition(thought) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      thought.compareDocumentPosition(second) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(first);
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    expect(second.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(thought);
+    expect(screen.getByText("middle thought")).toBeTruthy();
+  });
+  it("keeps reasoning content available with reduced motion", () => {
+    const original = window.matchMedia;
+    window.matchMedia = (() => ({
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+    })) as typeof window.matchMedia;
+    render(
+      <NativeChatReasoningRow
+        text="reduced motion reasoning"
+        durationMs={1000}
+      />,
+    );
+    fireEvent.click(screen.getAllByText(/思考了/)[0] as HTMLElement);
+    expect(screen.getByText("reduced motion reasoning")).toBeTruthy();
+    window.matchMedia = original;
+  });
+});
