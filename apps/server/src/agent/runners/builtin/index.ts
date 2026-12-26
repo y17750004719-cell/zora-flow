@@ -25,9 +25,9 @@ import {
 } from "../../workspace-skills.js";
 
 import type {
-  CreateAgentRuntimeOptions,
+  RuntimeBaseOptions,
   RuntimeRunRecord,
-} from "../../runtime.js";
+} from "../../runtime/base-types.js";
 
 /**
  * Build the text portion of a user message, appending <input_images> XML
@@ -164,7 +164,7 @@ function normalizeImageMimeType(
   return mime && /^image\/[a-z0-9.+-]+$/.test(mime) ? mime : null;
 }
 
-export function createBuiltinRunner(options: CreateAgentRuntimeOptions) {
+export function createBuiltinRunner(options: RuntimeBaseOptions) {
   const resolvedAgentFactory: ZoraAgentFactory =
     options.agentFactory ??
     ((agentOptions) =>

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
+import type { StreamEvent } from "@zora/shared";
 import {
   askUserToolInputSchema,
   readImageGenerationToolInput,
   readMediaGenerationParams,
   redactMediaDetailText,
 } from "@zora/shared";
-import type { StreamEvent } from "@zora/shared";
 import type { BackendFactory } from "deepagents";
 import sharp from "sharp";
 import { z } from "zod";
@@ -29,9 +29,9 @@ import {
 import { buildAttachmentDataMap } from "../agent/runners/builtin/index.js";
 import type { ExternalAgentRunContext } from "../agent/runners/types.js";
 import type {
-  CreateAgentRuntimeOptions,
+  RuntimeBaseOptions,
   RuntimeRunRecord,
-} from "../agent/runtime.js";
+} from "../agent/runtime/base-types.js";
 import {
   formatToolCompletedEvent,
   formatToolStartedEvent,
@@ -64,7 +64,7 @@ function safePath(path: string) {
 }
 
 export async function createCanvasMcpTools(
-  options: CreateAgentRuntimeOptions,
+  options: RuntimeBaseOptions,
   run: RuntimeRunRecord,
   attachments: ExternalAgentRunContext["attachments"],
   emitEvent: (event: StreamEvent) => void,
