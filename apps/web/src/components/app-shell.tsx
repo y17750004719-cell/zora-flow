@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import { WorkspaceQuotaStatusBar } from "@/components/status-bar/workspace-quota-status-bar";
 import { useToast } from "@/components/toast";
 
 export const BeforeLeaveContext = createContext<RefObject<
@@ -20,7 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const beforeLeaveRef = useRef<(() => Promise<void>) | null>(null);
   const router = useRouter();
   const { error: toastError } = useToast();
-  const navigate = (event: MouseEvent<HTMLDivElement>) => {
+  const navigate = (event: MouseEvent<HTMLElement>) => {
     if (
       !beforeLeaveRef.current ||
       event.button !== 0 ||
@@ -59,12 +60,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AppSidebar />
         </div>
         <main
+          onClickCapture={(event) => {
+            if ((event.target as Element).closest("a[data-guard-navigation]"))
+              navigate(event);
+          }}
           id="main"
           tabIndex={-1}
           className="relative min-h-0 min-w-0 flex-1 overflow-auto"
         >
           {children}
         </main>
+        <div onClickCapture={navigate} className="shrink-0">
+          <WorkspaceQuotaStatusBar />
+        </div>
       </div>
     </BeforeLeaveContext.Provider>
   );

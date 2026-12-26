@@ -1,5 +1,4 @@
 "use client";
-import { AgentSection } from "@/components/agent-section";
 import { GenerationModelsSection } from "@/components/generation-models-section";
 import { ImageToolsSection } from "@/components/image-tools-section";
 import { PluginsSection } from "@/components/plugins-section";
@@ -7,6 +6,8 @@ import { ProfileSection } from "@/components/profile-section";
 import { ProviderSection } from "@/components/provider-section";
 import { ProxySection } from "@/components/proxy-section";
 import { AgentAvatarSettingsSection } from "@/components/settings/agent-avatar-settings-section";
+import { AgentCenterSection } from "@/components/settings/agent-center/agent-center-section";
+import { ProviderAccountsSection } from "@/components/settings/provider-accounts/provider-accounts-section";
 import {
   SettingsNav,
   type SettingsTab,
@@ -21,7 +22,6 @@ import {
 } from "@/lib/agent-avatar-sync";
 import { useAuth } from "@/lib/auth-context";
 import {
-  fetchModels,
   fetchViewer,
   fetchWorkspaceSettings,
   updateProfile,
@@ -47,7 +47,6 @@ function SettingsPageContent() {
     displayName: string;
     email: string;
   } | null>(null);
-  const [defaultModel, setDefaultModel] = useState("gpt-5.4-mini");
   const [agentAvatar, setAgentAvatar] = useState(() =>
     normalizeAgentAvatarConfig(undefined),
   );
@@ -88,6 +87,7 @@ function SettingsPageContent() {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
     if (tab !== "tools") url.searchParams.delete("action");
+    url.searchParams.delete("provider");
     window.history.replaceState(null, "", url);
   }, []);
   const accessTokenRef = useRef(session?.access_token);
@@ -108,7 +108,6 @@ function SettingsPageContent() {
         displayName: viewer.profile.displayName,
         email: viewer.profile.email,
       });
-      setDefaultModel(settings.settings.defaultModel);
       if (avatarVersion === avatarSequence.current) {
         const avatar = normalizeAgentAvatarConfig(
           settings.settings.agentAvatar,
@@ -139,28 +138,15 @@ function SettingsPageContent() {
     },
     [getToken],
   );
-  const handleAgentSave = useCallback(
-    async (model: string) => {
-      const token = getToken();
-      if (!token) return;
-      const result = await updateWorkspaceSettings(token, {
-        defaultModel: model,
-      });
-      setDefaultModel(result.settings.defaultModel);
-    },
-    [getToken],
-  );
-  const stableFetchModels = useCallback(
-    () => fetchModels(session?.access_token),
-    [session?.access_token],
-  );
   if (pageLoading) return <SettingsSkeleton />;
   if (!profile) return <p role="alert">无法加载设置，请刷新重试。</p>;
 
   const tab = settingsTabs.find(({ id }) => id === activeTab);
   const descriptions: Record<SettingsTab, string> = {
     profile: "管理账户显示名称与基础信息。",
-    agent: "配置默认对话模型与画布助手外观。",
+    agent: "配置画布助手外观。",
+    agents: "管理智能体及其默认设置。",
+    "provider-accounts": "管理智能体账户与用量。",
     providers: "管理内置供应商与自定义连接。",
     models: "浏览图像与视频模型及其能力。",
     tools: "为当前工作区的所有画布配置图片工具来源。",
@@ -222,12 +208,6 @@ function SettingsPageContent() {
                   email={profile.email}
                   onSave={handleProfileSave}
                 />
-              ) : activeTab === "agent" ? (
-                <AgentSection
-                  defaultModel={defaultModel}
-                  onSave={handleAgentSave}
-                  fetchModels={stableFetchModels}
-                />
               ) : activeTab === "providers" ? (
                 <ProviderSection
                   {...(selectedProviderId
@@ -258,13 +238,39 @@ function SettingsPageContent() {
                   onGlobalProxyChange={setGlobalProxyEnabled}
                 />
               ) : null}
-              {token && (
-                <div hidden={activeTab !== "agent"} className="mt-6">
-                  <AgentAvatarSettingsSection
-                    initialConfig={agentAvatar}
-                    accessToken={token}
-                  />
-                </div>
+              {activeTab === "agent" && token && (
+                <AgentAvatarSettingsSection
+                  initialConfig={agentAvatar}
+                  accessToken={token}
+                />
+              )}
+              {activeTab === "agents" && token && (
+                <AgentCenterSection
+                  token={token}
+                  onAccounts={(id) => {
+                    navigateTab("provider-accounts");
+                    const provider =
+                      id === "claude-acp"
+                        ? "claude"
+                        : id === "antigravity-acp"
+                          ? "antigravity"
+                          : id;
+                    setSelectedProviderId(provider);
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("provider", provider);
+                    window.history.replaceState(null, "", url);
+                  }}
+                />
+              )}
+              {activeTab === "provider-accounts" && token && (
+                <ProviderAccountsSection
+                  token={token}
+                  focusProvider={
+                    selectedProviderId ??
+                    searchParams.get("provider") ??
+                    undefined
+                  }
+                />
               )}
             </div>
           </div>

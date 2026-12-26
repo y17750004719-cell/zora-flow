@@ -22,7 +22,13 @@ vi.mock("@/lib/server-api", () => ({
   updateWorkspaceSettings: vi.fn(),
 }));
 vi.mock("@/components/profile-section", () => ({ ProfileSection: () => null }));
-vi.mock("@/components/agent-section", () => ({ AgentSection: () => null }));
+vi.mock("@/components/settings/agent-center/agent-center-section", () => ({
+  AgentCenterSection: () => null,
+}));
+vi.mock(
+  "@/components/settings/provider-accounts/provider-accounts-section",
+  () => ({ ProviderAccountsSection: () => null }),
+);
 vi.mock("@/components/settings/agent-avatar-settings-section", () => ({
   AgentAvatarSettingsSection: () => null,
 }));
@@ -91,7 +97,9 @@ afterEach(() => {
 
 it.each([
   ["profile", "个人资料"],
-  ["agent", "Agent 助手"],
+  ["agent", "助手外观"],
+  ["agents", "智能体"],
+  ["provider-accounts", "AI 提供商账户"],
   ["providers", "供应商连接"],
   ["models", "模型目录"],
   ["tools", "图片工具"],
@@ -103,7 +111,7 @@ it.each([
   params.current = new URLSearchParams({ tab });
   render(<SettingsPage />);
   const nav = await screen.findByRole("navigation", { name: "设置分区" });
-  expect(within(nav).getAllByRole("button")).toHaveLength(8);
+  expect(within(nav).getAllByRole("button")).toHaveLength(10);
   for (const group of ["通用", "模型与能力", "网络"])
     expect(within(nav).getByText(group)).toBeInTheDocument();
   expect(within(nav).getByRole("button", { name: label })).toHaveAttribute(

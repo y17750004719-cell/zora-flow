@@ -3,9 +3,11 @@ import {
   Bot,
   Cpu,
   Globe,
+  KeyRound,
   Plug,
   Puzzle,
   Search,
+  Sparkles,
   User,
   Wand2,
 } from "lucide-react";
@@ -13,6 +15,8 @@ import { type MutableRefObject, useEffect, useRef } from "react";
 export type SettingsTab =
   | "profile"
   | "agent"
+  | "agents"
+  | "provider-accounts"
   | "providers"
   | "models"
   | "tools"
@@ -21,7 +25,14 @@ export type SettingsTab =
   | "proxy";
 export const settingsTabs = [
   { id: "profile", label: "个人资料", group: "通用", icon: User },
-  { id: "agent", label: "Agent 助手", group: "通用", icon: Bot },
+  { id: "agent", label: "助手外观", group: "通用", icon: Sparkles },
+  { id: "agents", label: "智能体", group: "模型与能力", icon: Bot },
+  {
+    id: "provider-accounts",
+    label: "AI 提供商账户",
+    group: "模型与能力",
+    icon: KeyRound,
+  },
   { id: "providers", label: "供应商连接", group: "模型与能力", icon: Plug },
   { id: "models", label: "模型目录", group: "模型与能力", icon: Cpu },
   { id: "tools", label: "图片工具", group: "模型与能力", icon: Wand2 },
