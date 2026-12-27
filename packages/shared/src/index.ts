@@ -45,3 +45,5 @@ export * from "./midjourney/index.js";
 export * from "./web-image-tools.js";
 
 export * from "./user-question.js";
+
+export * from "./bot-profile.js";

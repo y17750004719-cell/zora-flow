@@ -9,7 +9,10 @@ export type ToolCapability =
   | "generation.video"
   | "web.read"
   | "search"
-  | "system.execute";
+  | "system.execute"
+  | "bot.memory.read"
+  | "bot.memory.write"
+  | "bot.soul.write";
 
 export type ToolPermission = {
   /** Whether the tool avoids file, canvas, and command mutations. */
@@ -25,6 +28,30 @@ export type ToolPermission = {
 };
 
 export const TOOL_PERMISSIONS: Record<string, ToolPermission> = {
+  remember_fact: {
+    readonly: false,
+    requiresApproval: false,
+    capabilities: ["bot.memory.write"],
+    riskLevel: "medium",
+  },
+  forget_fact: {
+    readonly: false,
+    requiresApproval: false,
+    capabilities: ["bot.memory.write"],
+    riskLevel: "medium",
+  },
+  read_memory_topic: {
+    readonly: true,
+    requiresApproval: false,
+    capabilities: ["bot.memory.read"],
+    riskLevel: "safe",
+  },
+  update_soul: {
+    readonly: false,
+    requiresApproval: false,
+    capabilities: ["bot.soul.write"],
+    riskLevel: "medium",
+  },
   ask_user: {
     readonly: true,
     requiresApproval: false,
