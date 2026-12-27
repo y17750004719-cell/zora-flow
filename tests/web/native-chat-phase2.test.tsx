@@ -113,9 +113,9 @@ describe("native chat phase 2", () => {
         }
       />,
     );
-    const first = screen.getByRole("button", { name: "搜索网页" });
+    const first = screen.getByRole("button", { name: "网页搜索" });
     const thought = screen.getByLabelText("思考过程");
-    const second = screen.getByRole("button", { name: "读取网页" });
+    const second = screen.getByRole("button", { name: "网页抓取" });
     expect(
       first.compareDocumentPosition(thought) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

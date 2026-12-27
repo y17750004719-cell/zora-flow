@@ -3,7 +3,7 @@
 import { Download, Image as ImageIcon, Video } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
-import type { ImageArtifact } from "@zora/shared";
+import type { ImageArtifact, VideoArtifact } from "@zora/shared";
 import { imageDownloadFilename } from "../../lib/image-download-filename";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { getAssetUrl } from "../../lib/server-api";
@@ -96,6 +96,12 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
   accessToken?: string;
 }) {
   const artifactUrl = localMediaUrl(artifact.url, artifact.assetId);
+  const displayTitle = artifact.title ?? cardTitle;
+  const normalized = (value: string) =>
+    value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  const showModelName =
+    modelName &&
+    normalized(displayTitle) !== normalized(formatModelDisplayName(modelName));
   const [src, setSrc] = useState(artifactUrl);
   const [refreshAttempted, setRefreshAttempted] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -191,18 +197,18 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
       </div>
       <div className="mt-2">
         <div className="line-clamp-1 text-sm font-semibold text-foreground">
-          {artifact.title ?? cardTitle}
+          {displayTitle}
         </div>
-        {(modelName || hasDetails) && (
+        {(showModelName || hasDetails) && (
           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            {modelName && (
+            {showModelName && (
               <span className="truncate">
                 {formatModelDisplayName(modelName)}
               </span>
             )}
             {hasDetails && (
               <>
-                <span>·</span>
+                {showModelName && <span>·</span>}
                 <button
                   type="button"
                   onClick={onOpenPanel}
@@ -249,4 +255,95 @@ function ratioFor(width: number, height: number): string | undefined {
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
   const divisor = gcd(width, height);
   return `${width / divisor}:${height / divisor}`;
+}
+
+export function VideoArtifactCard({
+  artifact,
+  accessToken,
+}: { artifact: VideoArtifact; accessToken?: string | undefined }) {
+  const url = localMediaUrl(artifact.url, artifact.assetId);
+  const [src, setSrc] = useState(url);
+  const [retried, setRetried] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  async function download() {
+    try {
+      let response = await fetch(src);
+      if (
+        (response.status === 401 || response.status === 403) &&
+        artifact.assetId &&
+        accessToken
+      ) {
+        const refreshed = await getAssetUrl(accessToken, artifact.assetId);
+        setSrc(refreshed.url);
+        response = await fetch(refreshed.url);
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      const mime = (blob.type || artifact.mimeType)
+        .split(";", 1)[0]
+        ?.toLowerCase();
+      const extension =
+        mime === "video/webm"
+          ? "webm"
+          : mime === "video/quicktime"
+            ? "mov"
+            : "mp4";
+      const stem =
+        (artifact.title ?? "video")
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .replace(/\.(?:mp4|webm|mov)$/i, "") || "video";
+      anchor.download = `${stem}.${extension}`;
+      anchor.click();
+      URL.revokeObjectURL(blobUrl);
+      setDownloadError("");
+    } catch {
+      setDownloadError("下载失败，请重试。");
+    }
+  }
+  useEffect(() => {
+    setSrc(url);
+    setRetried(false);
+  }, [url]);
+  return (
+    <div className="max-w-md overflow-hidden rounded-xl border border-border bg-muted/30">
+      {/* Generated video may not have a caption track. */}
+      {/* biome-ignore lint/a11y/useMediaCaption: Captions are not supplied by generation providers. */}
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        src={src}
+        className="w-full"
+        onError={() => {
+          if (!retried && artifact.assetId && accessToken) {
+            setRetried(true);
+            void getAssetUrl(accessToken, artifact.assetId)
+              .then((result) => setSrc(result.url))
+              .catch((error: unknown) =>
+                console.warn("Video URL refresh failed", error),
+              );
+          }
+        }}
+      />
+      <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+        <span className="truncate">{artifact.title ?? "生成完成"}</span>
+        <button
+          type="button"
+          onClick={() => void download()}
+          aria-label="下载视频"
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <Download className="size-4" />
+        </button>
+      </div>
+      {downloadError && (
+        <p className="px-3 pb-2 text-xs text-muted-foreground">
+          {downloadError}
+        </p>
+      )}
+    </div>
+  );
 }

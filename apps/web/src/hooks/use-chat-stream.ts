@@ -119,7 +119,12 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
           update((prev) =>
             prev.map((m) => {
               if (m.id !== assistantId) return m;
-              return { ...m, startTime: Date.parse(event.timestamp) };
+              const startedAt = Date.parse(event.timestamp);
+              if (!Number.isFinite(startedAt)) return m;
+              return {
+                ...m,
+                startTime: Math.min(m.startTime ?? startedAt, startedAt),
+              };
             }),
           );
           break;
@@ -228,6 +233,38 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
           update((prev) =>
             prev.map((m) => {
               if (m.id !== assistantId) return m;
+              const found = m.contentBlocks.some(
+                (block) =>
+                  block.type === "tool" &&
+                  block.toolCallId === event.toolCallId,
+              );
+              if (!found) {
+                const completedAt = Date.parse(event.timestamp);
+                const blocks = [...m.contentBlocks];
+                const last = blocks.at(-1);
+                if (last?.type === "thinking" && last.startedAt !== undefined)
+                  blocks[blocks.length - 1] = {
+                    ...last,
+                    durationMs: Math.max(0, completedAt - last.startedAt),
+                  };
+                blocks.push({
+                  type: "tool",
+                  toolCallId: event.toolCallId,
+                  toolName: event.toolName,
+                  status: "completed",
+                  completedAt,
+                  input: event.input,
+                  ...(event.durationMs !== undefined
+                    ? { durationMs: event.durationMs }
+                    : {}),
+                  ...(event.output ? { output: event.output } : {}),
+                  ...(event.outputSummary !== undefined
+                    ? { outputSummary: event.outputSummary }
+                    : {}),
+                  ...(event.artifacts ? { artifacts: event.artifacts } : {}),
+                });
+                return { ...m, contentBlocks: blocks };
+              }
               return {
                 ...m,
                 contentBlocks: m.contentBlocks.map((block) => {
@@ -238,6 +275,9 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                     return {
                       ...block,
                       status: "completed" as const,
+                      ...(event.input && Object.keys(event.input).length
+                        ? { input: { ...block.input, ...event.input } }
+                        : {}),
                       completedAt: Date.parse(event.timestamp),
                       ...(block.startedAt !== undefined
                         ? {
@@ -371,10 +411,29 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
         const savedId = event.assistantMessageId;
         update((messages) => {
           // Reconnect may have fetched the saved reply before replaying its terminal event.
-          if (messages.some((message) => message.id === savedId))
-            return messages.filter(
-              (message) => message.id !== assistantId || message.id === savedId,
+          if (messages.some((message) => message.id === savedId)) {
+            const optimistic = messages.find(
+              (message) => message.id === assistantId,
             );
+            return messages
+              .filter(
+                (message) =>
+                  message.id !== assistantId || message.id === savedId,
+              )
+              .map((message) =>
+                message.id === savedId && optimistic && savedId !== assistantId
+                  ? {
+                      ...message,
+                      ...(optimistic.startTime === undefined
+                        ? {}
+                        : { startTime: optimistic.startTime }),
+                      ...(optimistic.activityMeta === undefined
+                        ? {}
+                        : { activityMeta: optimistic.activityMeta }),
+                    }
+                  : message,
+              );
+          }
           return messages.map((message) =>
             message.id === assistantId
               ? { ...message, id: savedId, pending: false }

@@ -26,17 +26,26 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  bash: { label: "执行命令", icon: "tool" },
+  execute: { label: "执行命令", icon: "tool" },
+  read_file: { label: "读取文件", icon: "tool" },
+  edit_file: { label: "编辑文件", icon: "tool" },
+  write_file: { label: "写入文件", icon: "tool" },
+  write_todos: { label: "更新待办", icon: "tool" },
+  plan: { label: "执行计划", icon: "tool" },
+  mcp_tool: { label: "外部工具", icon: "tool" },
+  tool: { label: "工具", icon: "tool" },
   remember_fact: { label: "记住偏好", icon: "tool" },
   forget_fact: { label: "遗忘记忆", icon: "tool" },
   read_memory_topic: { label: "读取记忆主题", icon: "tool" },
   update_soul: { label: "更新灵魂", icon: "tool" },
   ask_user: { label: "确认方案", icon: "tool" },
   image_search: { label: "搜索参考图", icon: "search" },
-  list_image_models: { label: "查看模型目录", icon: "search" },
-  list_skills: { label: "查看技能列表", icon: "search" },
+  list_image_models: { label: "查看生图模型", icon: "search" },
+  list_skills: { label: "查看技能", icon: "search" },
   read_skill: { label: "读取技能", icon: "search" },
   link_preview: { label: "链接预览", icon: "globe" },
-  list_images: { label: "查找图片", icon: "search" },
+  list_images: { label: "列出画布图片", icon: "search" },
   view_images: { label: "查看图片", icon: "eye" },
   inspect_canvas: { label: "分析画布", icon: "eye" },
   ls: { label: "列出目录", icon: "search" },
@@ -61,12 +70,28 @@ const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
   },
   web_search: { label: "\u7f51\u9875\u641c\u7d22", icon: "search" },
   web_fetch: { label: "\u7f51\u9875\u6293\u53d6", icon: "search" },
-  task: { label: "\u6267\u884c\u4efb\u52a1", icon: "tool" },
+  task: { label: "子任务", icon: "tool" },
+};
+
+const TOOL_ALIASES: Record<string, string> = {
+  Read: "read_file",
+  Edit: "edit_file",
+  Write: "write_file",
+  Bash: "bash",
+  Glob: "glob",
+  Grep: "grep",
+  WebSearch: "web_search",
+  WebFetch: "web_fetch",
+  Agent: "task",
+  TodoWrite: "write_todos",
+  run_command: "bash",
+  grep_search: "grep",
 };
 
 export function getToolConfig(toolName: string): ToolDisplayConfig {
+  const normalized = TOOL_ALIASES[toolName] ?? toolName;
   return (
-    TOOL_CONFIG[toolName] ?? {
+    TOOL_CONFIG[normalized] ?? {
       label: formatToolName(toolName),
       icon: "tool",
     }
@@ -77,7 +102,23 @@ export function getToolSummary(
   toolName: string,
   input?: Record<string, unknown>,
 ): string {
-  switch (toolName) {
+  const normalized = TOOL_ALIASES[toolName] ?? toolName;
+  switch (normalized) {
+    case "task": {
+      const value = [input?.subagent_type, input?.description]
+        .filter((v) => typeof v === "string" && v)
+        .join(" · ");
+      return value ? `子任务：${value}` : "子任务";
+    }
+    case "write_todos":
+      return Array.isArray(input?.todos)
+        ? `更新待办：${input.todos.length} 项`
+        : "更新待办";
+    case "read_memory_topic":
+    case "read_skill":
+      return typeof input?.slug === "string"
+        ? `${getToolConfig(toolName).label}：${input.slug}`
+        : getToolConfig(toolName).label;
     case "image_search":
       return typeof input?.query === "string" && input.query.trim()
         ? `搜索参考图：${input.query.trim()}`
@@ -88,12 +129,14 @@ export function getToolSummary(
         : "链接预览";
     case "list_images":
       return typeof input?.query === "string" && input.query.trim()
-        ? `查找图片：${input.query.replace(/\s+/g, " ").trim()}`
-        : "查找图片";
+        ? `列出画布图片：${input.query.replace(/\s+/g, " ").trim()}`
+        : "列出画布图片";
     case "view_images":
       return Array.isArray(input?.imageRefs)
         ? `查看图片：${input.imageRefs.length} 张`
-        : "查看图片";
+        : typeof input?.path === "string"
+          ? `查看图片：${input.path.split(/[\\/]/).pop()}`
+          : "查看图片";
     case "execute":
     case "bash":
       return typeof input?.command === "string" && input.command.trim()
@@ -103,12 +146,15 @@ export function getToolSummary(
     case "write_file":
     case "edit_file": {
       const label =
-        toolName === "read_file"
+        normalized === "read_file"
           ? "读取文件"
-          : toolName === "write_file"
+          : normalized === "write_file"
             ? "写入文件"
             : "编辑文件";
-      const path = input?.file_path ?? input?.path;
+      const path =
+        input?.file_path ??
+        input?.path ??
+        (Array.isArray(input?.files) ? input.files[0] : undefined);
       return typeof path === "string" && path
         ? `${label}：${path.split(/[\\/]/).pop()}`
         : label;

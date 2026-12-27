@@ -20,6 +20,7 @@ import {
 import { useEffect, useId, useState } from "react";
 import { ChatImage } from "./image-lightbox";
 import { MediaGenerationDetailsView } from "./media-generation-details";
+import { VideoArtifactCard } from "./tool-media-preview";
 import { ToolOutputRenderer } from "./tool-output-renderer";
 import {
   formatParamName,
@@ -172,6 +173,12 @@ export function NativeChatToolLine({
                     className="max-w-full rounded-lg border border-border"
                     {...(artifact.assetId ? { assetId: artifact.assetId } : {})}
                     {...(accessToken ? { accessToken } : {})}
+                  />
+                ) : artifact.type === "video" ? (
+                  <VideoArtifactCard
+                    key={artifact.url}
+                    artifact={artifact}
+                    accessToken={accessToken}
                   />
                 ) : null,
               )}

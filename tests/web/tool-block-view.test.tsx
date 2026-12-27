@@ -24,6 +24,62 @@ const command: ToolBlock = {
 };
 
 describe("compact tool calls", () => {
+  it("renders a Codex native image artifact with its model and canvas metadata", async () => {
+    render(
+      <ToolBlockView
+        block={{
+          type: "tool",
+          toolCallId: "native",
+          toolName: "generate_image",
+          status: "completed",
+          input: { title: "Codex 原生生图" },
+          outputSummary: "Codex 原生生图",
+          output: {
+            assetId: "asset",
+            canvasNodeId: "node",
+            source: "Codex CLI",
+            revisedPrompt: "a cat in the garden",
+            generationDetails: {
+              version: 1,
+              medium: "image",
+              preferenceMode: "auto",
+              modelSource: "agent_auto",
+              model: "codex/native-image",
+              modelDisplayName: "Codex 原生生图",
+              submission: "submitted",
+              effective: {},
+              task: { inputImageCount: 0, hasInputVideo: false },
+            },
+          },
+          artifacts: [
+            {
+              type: "image",
+              assetId: "asset",
+              canvasNodeId: "node",
+              url: "http://localhost/image",
+              mimeType: "image/png",
+              width: 5,
+              height: 3,
+              title: "Codex 原生生图",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: "Codex 原生生图" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "View Codex 原生生图" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: /生成图片.*已完成/ }),
+    );
+    expect(screen.getByText("Codex CLI")).toBeInTheDocument();
+    expect(screen.getByText("a cat in the garden")).toBeInTheDocument();
+    expect(screen.getByText("已上画布")).toBeInTheDocument();
+    expect(screen.getByText("image/png")).toBeInTheDocument();
+  });
   it("shows an unconfirmed job result without a running spinner or success status", () => {
     render(
       <ToolBlockView
@@ -92,7 +148,7 @@ describe("compact tool calls", () => {
     await user.tab();
     await user.keyboard("{Enter}");
 
-    const details = screen.getByRole("region", { name: "Execute详情" });
+    const details = screen.getByRole("region", { name: "执行命令详情" });
     expect(toggle).toHaveAttribute("aria-controls", details.id);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(details).toHaveTextContent(longCommand);
@@ -116,7 +172,7 @@ describe("compact tool calls", () => {
       "生成图片：a quiet forest",
     ],
     ["project_search", { query: "brand colors" }, "搜索项目：brand colors"],
-    ["list_images", { query: "红色海报" }, "查找图片：红色海报"],
+    ["list_images", { query: "红色海报" }, "列出画布图片：红色海报"],
     [
       "view_images",
       { imageRefs: ["canvas:one", "asset:two"] },
@@ -617,3 +673,30 @@ it.each([
     );
   },
 );
+
+it("shows generated video controls and a download link", () => {
+  const { container } = render(
+    <ToolBlockView
+      block={{
+        type: "tool",
+        toolCallId: "video",
+        toolName: "generate_video",
+        status: "completed",
+        artifacts: [
+          {
+            type: "video",
+            url: "https://example.com/video.mp4",
+            mimeType: "video/mp4",
+            width: 1280,
+            height: 720,
+            title: "作品",
+          },
+        ],
+      }}
+    />,
+  );
+  expect(container.querySelector("video")).toHaveAttribute("controls");
+  expect(container.querySelector("video")).toHaveAttribute("playsinline");
+  expect(screen.getByText("作品")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "下载视频" })).toBeInTheDocument();
+});

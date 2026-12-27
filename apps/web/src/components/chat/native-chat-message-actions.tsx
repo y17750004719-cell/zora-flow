@@ -58,25 +58,6 @@ export function NativeChatMessageActions({
           <Copy className="size-3.5" />
         )}
       </button>
-      {createdAt && (
-        <time
-          className="px-1 tabular-nums"
-          title={new Date(createdAt).toLocaleString()}
-        >
-          {(() => {
-            const date = new Date(createdAt);
-            const now = new Date();
-            const time = date.toLocaleTimeString(undefined, {
-              hour: "2-digit",
-              minute: "2-digit",
-              hour12: false,
-            });
-            return date.toDateString() === now.toDateString()
-              ? time
-              : `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")} ${time}`;
-          })()}
-        </time>
-      )}
       {onQuote && (
         <button
           type="button"
@@ -108,6 +89,25 @@ export function NativeChatMessageActions({
       >
         <ArrowUpToLine className="size-3.5" />
       </button>
+      {createdAt && (
+        <time
+          className="px-1 tabular-nums"
+          title={new Date(createdAt).toLocaleString()}
+        >
+          {(() => {
+            const date = new Date(createdAt);
+            const now = new Date();
+            const time = date.toLocaleTimeString(undefined, {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            return date.toDateString() === now.toDateString()
+              ? time
+              : `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")} ${time}`;
+          })()}
+        </time>
+      )}
     </div>
   );
 }

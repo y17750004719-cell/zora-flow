@@ -48,7 +48,13 @@ export function NativeChatMemoryPill({
   )
     return (
       <div className="text-xs text-muted-foreground">
-        {block.status === "running" ? "正在更新记忆…" : "记忆更新失败"}
+        {block.status === "running"
+          ? block.toolName === "remember_fact"
+            ? "正在记住偏好…"
+            : block.toolName === "forget_fact"
+              ? "正在遗忘记忆…"
+              : "正在更新灵魂…"
+          : `记忆更新失败${typeof output.error === "string" ? `：${output.error}` : ""}`}
       </div>
     );
   return (

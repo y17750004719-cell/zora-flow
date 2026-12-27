@@ -1,10 +1,11 @@
+// Adapted from stablyai/orca NativeChatTurnActivityLine, revision a4f86ffa, MIT License, Copyright (c) 2026 Lovecast Inc.
 "use client";
 
 import { motion } from "framer-motion";
 import React, { useMemo } from "react";
 
 import type { ActivityMeta, ContentBlock } from "@zora/shared";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, LoaderCircle } from "lucide-react";
 import { BotIdentityAvatar } from "./bot/bot-identity-avatar";
 import {
   type ActivityStep,
@@ -18,6 +19,7 @@ import { NativeChatMessageActions } from "./chat/native-chat-message-actions";
 import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
 import { NativeChatTurnStatus } from "./chat/native-chat-turn-status";
 import { RememberPreferencePopover } from "./chat/remember-preference-popover";
+import { getToolConfig } from "./chat/utils";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -401,6 +403,9 @@ const AssistantMessage = React.memo(function AssistantMessage({
         // ImageBlock -- skip in assistant messages (user-side only)
         return null;
       })}
+      {isStreaming && !terminalMeta?.status && (
+        <TurnActivityLine blocks={contentBlocks} />
+      )}
       <NativeChatMessageActions
         text={contentBlocks
           .filter(
@@ -431,3 +436,49 @@ const AssistantMessage = React.memo(function AssistantMessage({
     </motion.div>
   );
 });
+
+function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
+  const tool = [...blocks]
+    .reverse()
+    .find(
+      (block) =>
+        block.type === "tool" &&
+        (block.status === "running" || block.output?.jobPending === true),
+    );
+  let label = "正在思考…";
+  if (tool?.type === "tool") {
+    const names: Record<string, string> = {
+      generate_image: "正在生成图片…",
+      generate_video: "正在生成视频…",
+      web_search: "正在搜索网页…",
+      inspect_canvas: "正在读取画布…",
+      view_images: "正在查看图片…",
+    };
+    label =
+      tool.toolName === "generate_image" &&
+      (tool.input?.model === "codex/native-image" ||
+        tool.input?.model === "antigravity/native-image" ||
+        tool.input?.title === "Codex 原生生图" ||
+        tool.input?.title === "Antigravity 原生生图")
+        ? `正在使用 ${tool.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : tool.input?.model === "codex/native-image" ? "Codex 原生生图" : tool.input?.title}…`
+        : (names[tool.toolName] ??
+          `正在调用${getToolConfig(tool.toolName).label}…`);
+  } else {
+    const last = [...blocks]
+      .reverse()
+      .find((block) => block.type === "text" || block.type === "thinking");
+    if (last?.type === "text" && last.text) label = "正在输出回复…";
+  }
+  return (
+    <output
+      data-turn-activity
+      className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+    >
+      <LoaderCircle
+        aria-hidden="true"
+        className="size-3.5 motion-safe:animate-spin"
+      />
+      <span className="shimmer">{label}</span>
+    </output>
+  );
+}

@@ -17,6 +17,7 @@ import React, { useId, useState } from "react";
 import {
   type ImageArtifact,
   type ToolBlock,
+  type VideoArtifact,
   imageSearchOutputSchema,
   linkPreviewOutputSchema,
   mediaGenerationDetailsSchema,
@@ -32,6 +33,7 @@ import {
   ImageArtifactCard,
   MediaErrorCard,
   MediaShimmer,
+  VideoArtifactCard,
 } from "./tool-media-preview";
 import { ToolOutputRenderer } from "./tool-output-renderer";
 import {
@@ -133,14 +135,27 @@ export const ToolBlockView = React.memo(function ToolBlockView({
   const imageArtifact = block.artifacts?.find(
     (artifact): artifact is ImageArtifact => artifact.type === "image",
   );
+  const videoArtifact = block.artifacts?.find(
+    (artifact): artifact is VideoArtifact => artifact.type === "video",
+  );
   const mediaError =
     isMediaTool &&
     completed &&
     !imageArtifact &&
-    typeof output?.error === "string"
+    !videoArtifact &&
+    (typeof output?.error === "string" ||
+      (failed && typeof block.outputSummary === "string"))
       ? isImageTool
-        ? safeImageToolText(output.error)
-        : redactMediaDetailText(output.error)
+        ? safeImageToolText(
+            typeof output?.error === "string"
+              ? output.error
+              : block.outputSummary,
+          )
+        : redactMediaDetailText(
+            typeof output?.error === "string"
+              ? output.error
+              : (block.outputSummary ?? ""),
+          )
       : undefined;
   const statusText = isImageTool
     ? safeImageToolText(block.outputSummary)
@@ -186,6 +201,9 @@ export const ToolBlockView = React.memo(function ToolBlockView({
           {...(accessToken ? { accessToken } : {})}
         />
       ) : null}
+      {showPreview && isVideoTool && completed && videoArtifact && (
+        <VideoArtifactCard artifact={videoArtifact} accessToken={accessToken} />
+      )}
       {showSummary && (
         <button
           type="button"

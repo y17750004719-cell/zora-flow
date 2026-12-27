@@ -106,7 +106,7 @@ describe("ChatMessage inline content", () => {
     expect(screen.getByRole("region", { name: "思考内容" })).toHaveTextContent(
       "正在构思",
     );
-    fireEvent.click(screen.getByRole("button", { name: "搜索网页" }));
+    fireEvent.click(screen.getByRole("button", { name: "网页搜索" }));
     expect(
       screen.getByRole("button", { name: /网页搜索：DeepSeek/ }),
     ).toBeInTheDocument();
@@ -364,7 +364,7 @@ describe("ChatMessage inline content", () => {
     const { container, rerender } = render(
       <ChatMessage role={assistantRole} isStreaming contentBlocks={[search]} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "搜索网页" }));
+    fireEvent.click(screen.getByRole("button", { name: "网页搜索" }));
     fireEvent.click(
       screen.getByRole("button", { name: "网页搜索：DeepSeek，已完成" }),
     );
@@ -378,7 +378,7 @@ describe("ChatMessage inline content", () => {
         <ChatMessage role={assistantRole} isStreaming contentBlocks={blocks} />,
       );
     renderBlocks([search, pending]);
-    const group = screen.getByRole("button", { name: "搜索网页" });
+    const group = screen.getByRole("button", { name: "网页搜索" });
     expect(group).toHaveAttribute("aria-expanded", "true");
     await user.click(group);
     expect(group).toHaveAttribute("aria-expanded", "false");
@@ -402,7 +402,7 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("button", { name: /搜索网页/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "网页搜索" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -722,3 +722,71 @@ it.each(["user", "assistant"] as const)(
     ).toBeInTheDocument();
   },
 );
+
+it("shows the live stage and removes it after the turn", () => {
+  const { rerender, container } = render(
+    <ChatMessage role={assistantRole} isStreaming contentBlocks={[]} />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在思考",
+  );
+  expect(
+    container
+      .querySelector("[data-turn-activity]")
+      ?.querySelector(".motion-safe\\:animate-spin"),
+  ).toBeTruthy();
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[
+        {
+          type: "tool",
+          toolCallId: "1",
+          toolName: "generate_video",
+          status: "running",
+        },
+      ]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在生成视频",
+  );
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[
+        {
+          type: "tool",
+          toolCallId: "native",
+          toolName: "generate_image",
+          status: "running",
+          input: { title: "Codex 原生生图" },
+        },
+      ]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在使用 Codex 原生生图",
+  );
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[{ type: "text", text: "答案" }]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在输出回复",
+  );
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      contentBlocks={[{ type: "text", text: "答案" }]}
+    />,
+  );
+  expect(
+    container.querySelector("[data-turn-activity]"),
+  ).not.toBeInTheDocument();
+});

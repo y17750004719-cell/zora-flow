@@ -40,7 +40,11 @@ const MessageGroup = React.memo(
             contentBlocks={contentBlocks}
             isStreaming={isStreaming}
             {...(accessToken ? { accessToken } : {})}
-            {...(last?.startTime != null ? { startTime: last.startTime } : {})}
+            {...(last?.startTime != null
+              ? { startTime: last.startTime }
+              : first.startTime != null
+                ? { startTime: first.startTime }
+                : {})}
             {...(last?.createdAt ? { createdAt: last.createdAt } : {})}
             {...(last?.activityMeta ? { activityMeta: last.activityMeta } : {})}
             isLatest={isLatest}

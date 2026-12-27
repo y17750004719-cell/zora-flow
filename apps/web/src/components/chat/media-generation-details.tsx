@@ -76,9 +76,12 @@ export function safeImageToolText(value: unknown) {
     : undefined;
 }
 
-function ImageToolOutput({ block }: { block: ToolBlock }) {
+function MediaToolOutput({ block }: { block: ToolBlock }) {
   const { output, outputSummary } = block;
-  const artifact = block.artifacts?.find(({ type }) => type === "image");
+  const isVideo = block.toolName === "generate_video";
+  const artifact = block.artifacts?.find(
+    ({ type }) => type === (isVideo ? "video" : "image"),
+  );
   const lines = new Set(
     [
       outputSummary,
@@ -100,8 +103,19 @@ function ImageToolOutput({ block }: { block: ToolBlock }) {
     Number.isSafeInteger(height) &&
     height > 0
   ) {
-    lines.add(`图片尺寸：${width} × ${height} px`);
+    lines.add(`${isVideo ? "视频" : "图片"}尺寸：${width} × ${height} px`);
   }
+  const duration =
+    artifact?.type === "video"
+      ? artifact.durationSeconds
+      : output?.durationSeconds;
+  if (
+    isVideo &&
+    typeof duration === "number" &&
+    Number.isFinite(duration) &&
+    duration > 0
+  )
+    lines.add(`视频时长：${duration} 秒`);
   if (!lines.size) return null;
   return (
     <div className="space-y-1.5">
@@ -209,6 +223,21 @@ export function MediaGenerationDetailsView({
     ? (details.modelDisplayName ?? details.model)
     : publicMediaModel(input.model);
   const rows: [string, string | undefined][] = [
+    ["来源", safeImageToolText(block.output?.source)],
+    ["修订提示词", safeImageToolText(block.output?.revisedPrompt)],
+    [
+      "画布落盘",
+      block.output?.canvasNodeId
+        ? "已上画布"
+        : safeImageToolText(block.output?.canvasInsertError),
+    ],
+    [
+      "格式",
+      safeImageToolText(
+        block.artifacts?.find((artifact) => artifact.type === "image")
+          ?.mimeType ?? block.output?.mimeType,
+      ),
+    ],
     ["偏好模式", details ? modeLabels[details.modelSource] : "未记录"],
     ["模型", model ?? "未记录"],
     [
@@ -272,7 +301,7 @@ export function MediaGenerationDetailsView({
           )}
         </dl>
       </div>
-      {isImageTool && <ImageToolOutput block={block} />}
+      <MediaToolOutput block={block} />
     </>
   );
 }

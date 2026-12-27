@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ToolBlock } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
@@ -76,7 +76,7 @@ it("groups mixed tool calls between prose across stored assistant messages and s
   };
   const { rerender } = render(<MessageThread {...props} />);
   const timelines = screen.getAllByRole("button", {
-    name: /(?:项操作|搜索网页|读取网页)/,
+    name: /(?:项操作|网页搜索|网页抓取)/,
   });
   expect(timelines).toHaveLength(3);
   for (const timeline of timelines)
@@ -136,4 +136,63 @@ it("renders image generation and search previews beside the activity", () => {
   expect(activity?.contains(search)).toBe(true);
   expect(image.closest("[hidden]")).toBeNull();
   expect(search.closest("[hidden]")).toBeNull();
+});
+
+it("keeps the clock across streaming chunks, a tool and a persisted id", () => {
+  vi.useFakeTimers();
+  const startTime = Date.now();
+  const message: Message = {
+    id: "optimistic",
+    role: "assistant",
+    startTime,
+    contentBlocks: [],
+  };
+  const view = render(<MessageThread messages={[message]} streaming />);
+  act(() => vi.advanceTimersByTime(2000));
+  view.rerender(
+    <MessageThread
+      messages={[
+        { ...message, contentBlocks: [{ type: "text", text: "one" }] },
+      ]}
+      streaming
+    />,
+  );
+  expect(screen.getByText("已工作 2 秒")).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1000));
+  view.rerender(
+    <MessageThread
+      messages={[
+        {
+          ...message,
+          contentBlocks: [
+            { type: "text", text: "one two" },
+            {
+              type: "tool",
+              toolCallId: "t",
+              toolName: "generate_image",
+              status: "running",
+            },
+          ],
+        },
+      ]}
+      streaming
+    />,
+  );
+  expect(screen.getByText("已工作 3 秒")).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1000));
+  view.rerender(
+    <MessageThread
+      messages={[
+        {
+          ...message,
+          id: "persisted",
+          contentBlocks: [{ type: "text", text: "one two" }],
+        },
+      ]}
+      streaming
+    />,
+  );
+  expect(screen.getByText("已工作 4 秒")).toBeInTheDocument();
+  view.unmount();
+  vi.useRealTimers();
 });
