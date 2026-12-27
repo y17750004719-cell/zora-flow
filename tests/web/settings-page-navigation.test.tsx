@@ -29,8 +29,8 @@ vi.mock(
   "@/components/settings/provider-accounts/provider-accounts-section",
   () => ({ ProviderAccountsSection: () => null }),
 );
-vi.mock("@/components/settings/agent-avatar-settings-section", () => ({
-  AgentAvatarSettingsSection: () => null,
+vi.mock("@/components/bot/zora-bot-settings-section", () => ({
+  ZoraBotSettingsSection: () => null,
 }));
 vi.mock("@/components/provider-section", () => ({
   ProviderSection: ({
@@ -97,7 +97,7 @@ afterEach(() => {
 
 it.each([
   ["profile", "个人资料"],
-  ["agent", "助手外观"],
+  ["agent", "Zora 助手"],
   ["agents", "智能体"],
   ["provider-accounts", "AI 提供商账户"],
   ["providers", "供应商连接"],

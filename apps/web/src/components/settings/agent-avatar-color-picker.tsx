@@ -45,7 +45,7 @@ export function AgentAvatarColorPicker({
           aria-pressed={color === null}
           onClick={() => selectColor(null)}
           aria-label="造型默认色"
-          className="rounded-full border px-3 py-1.5 text-xs aria-pressed:border-primary/60 aria-pressed:bg-accent"
+          className="rounded-full border px-3 py-1.5 text-xs aria-pressed:border-foreground/50 aria-pressed:bg-foreground/10"
         >
           造型默认色
         </button>

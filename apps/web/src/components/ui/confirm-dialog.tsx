@@ -18,6 +18,7 @@ export type ConfirmDialogOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  neutral?: boolean;
 };
 
 export function ConfirmDialog({
@@ -35,7 +36,10 @@ export function ConfirmDialog({
       }}
     >
       {options && (
-        <DialogContent showCloseButton>
+        <DialogContent
+          showCloseButton
+          className={options.neutral ? "z-[9999]" : undefined}
+        >
           <DialogHeader>
             <DialogTitle className="break-words">{options.title}</DialogTitle>
             {options.description && (
@@ -50,6 +54,11 @@ export function ConfirmDialog({
             </Button>
             <Button
               variant={options.destructive ? "destructive" : "default"}
+              className={
+                options.neutral
+                  ? "bg-foreground text-background hover:bg-foreground/90"
+                  : undefined
+              }
               onClick={() => onResolve(true)}
             >
               {options.confirmLabel ?? "确认"}

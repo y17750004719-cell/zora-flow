@@ -28,26 +28,27 @@ import { botAvatarPalette } from "bot-avatars";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatarColorPicker } from "./agent-avatar-color-picker";
 
-const labels: Record<AgentAvatarConfig["type"], string> = {
-  clover: "三叶草",
-  flower: "花朵",
-  triangle: "三角",
-  square: "方块",
-  blob: "团子",
-  ghost: "幽灵",
-  circle: "圆形",
-  drop: "水滴",
-  star: "星星",
-  droid: "机器人",
-  mech: "机甲",
-  alien: "外星人",
-  hexagon: "六边形",
-  cat: "猫咪",
-  cloud: "云朵",
-  pill: "胶囊",
-  pebble: "鹅卵石",
-  puddle: "水洼",
-};
+export const agentAvatarTypeLabels: Record<AgentAvatarConfig["type"], string> =
+  {
+    clover: "三叶草",
+    flower: "花朵",
+    triangle: "三角",
+    square: "方块",
+    blob: "团子",
+    ghost: "幽灵",
+    circle: "圆形",
+    drop: "水滴",
+    star: "星星",
+    droid: "机器人",
+    mech: "机甲",
+    alien: "外星人",
+    hexagon: "六边形",
+    cat: "猫咪",
+    cloud: "云朵",
+    pill: "胶囊",
+    pebble: "鹅卵石",
+    puddle: "水洼",
+  };
 const shadeLabels: Record<AgentAvatarConfig["shading"], string> = {
   fabric: "毛绒",
   plastic: "塑料",
@@ -72,9 +73,11 @@ const glassesLabels: Record<AgentAvatarConfig["glasses"], string> = {
 export function AgentAvatarSettingsSection({
   initialConfig,
   accessToken,
+  onSaved,
 }: {
   initialConfig: AgentAvatarConfig;
   accessToken: string;
+  onSaved?: (config: AgentAvatarConfig) => Promise<void>;
 }) {
   const [config, setConfig] = useState(initialConfig);
   const confirmed = useRef(initialConfig);
@@ -102,6 +105,7 @@ export function AgentAvatarSettingsSection({
     async (next: AgentAvatarConfig, version: number) => {
       try {
         const saved = await saveGlobalAgentAvatar(accessToken, next);
+        await onSaved?.(saved);
         confirmed.current = saved;
         if (version !== revision.current) return;
         showConfig(saved);
@@ -122,7 +126,7 @@ export function AgentAvatarSettingsSection({
         if (version === revision.current) pending.current = false;
       }
     },
-    [accessToken, showConfig],
+    [accessToken, onSaved, showConfig],
   );
 
   useEffect(
@@ -241,7 +245,7 @@ export function AgentAvatarSettingsSection({
               onChange={(event) =>
                 update("size", Number(event.currentTarget.value), true)
               }
-              className="mt-2 w-full accent-primary"
+              className="mt-2 w-full accent-foreground"
             />
           </label>
           <SegmentedPlatePicker
@@ -304,10 +308,10 @@ export function AgentAvatarSettingsSection({
                   type="button"
                   aria-pressed={config.type === type}
                   onClick={() => update("type", type)}
-                  className="flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-lg border border-border/70 p-2 text-xs aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:font-semibold"
+                  className="flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-lg border border-border/70 p-2 text-xs aria-pressed:border-foreground/20 aria-pressed:bg-foreground/8 aria-pressed:font-semibold"
                 >
                   <AgentAvatarShapeGlyph type={type} color={config.color} />
-                  {labels[type]}
+                  {agentAvatarTypeLabels[type]}
                 </button>
               ))}
             </div>

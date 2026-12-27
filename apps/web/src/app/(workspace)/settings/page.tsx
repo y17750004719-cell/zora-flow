@@ -1,11 +1,11 @@
 "use client";
+import { ZoraBotSettingsSection } from "@/components/bot/zora-bot-settings-section";
 import { GenerationModelsSection } from "@/components/generation-models-section";
 import { ImageToolsSection } from "@/components/image-tools-section";
 import { PluginsSection } from "@/components/plugins-section";
 import { ProfileSection } from "@/components/profile-section";
 import { ProviderSection } from "@/components/provider-section";
 import { ProxySection } from "@/components/proxy-section";
-import { AgentAvatarSettingsSection } from "@/components/settings/agent-avatar-settings-section";
 import { AgentCenterSection } from "@/components/settings/agent-center/agent-center-section";
 import { ProviderAccountsSection } from "@/components/settings/provider-accounts/provider-accounts-section";
 import {
@@ -144,7 +144,7 @@ function SettingsPageContent() {
   const tab = settingsTabs.find(({ id }) => id === activeTab);
   const descriptions: Record<SettingsTab, string> = {
     profile: "管理账户显示名称与基础信息。",
-    agent: "配置画布助手外观。",
+    agent: "管理 Zora 助手的身份、灵魂与记忆。",
     agents: "管理智能体及其默认设置。",
     "provider-accounts": "管理智能体账户与用量。",
     providers: "管理内置供应商与自定义连接。",
@@ -239,9 +239,11 @@ function SettingsPageContent() {
                 />
               ) : null}
               {activeTab === "agent" && token && (
-                <AgentAvatarSettingsSection
-                  initialConfig={agentAvatar}
-                  accessToken={token}
+                <ZoraBotSettingsSection
+                  token={token}
+                  onNavigate={navigateTab}
+                  initialCanvasId={searchParams.get("canvasId") ?? undefined}
+                  initialSection={searchParams.get("section") ?? undefined}
                 />
               )}
               {activeTab === "agents" && token && (

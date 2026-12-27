@@ -11,6 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   fetchModels: vi.fn(),
+  fetchSkills: vi.fn(),
+  fetchProjects: vi.fn(),
   fetchViewer: vi.fn(),
   fetchWorkspaceSettings: vi.fn(),
   updateProfile: vi.fn(),
@@ -24,6 +26,41 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ session: { access_token: "fixture-token" } }),
 }));
 vi.mock("@/lib/server-api", () => api);
+vi.mock("@/lib/bot-api", async () => {
+  const { DEFAULT_AGENT_AVATAR_CONFIG } = await import("@zora/shared");
+  let profile = {
+    version: 1,
+    name: "Zora",
+    tagline: "",
+    avatarMode: "ghost",
+    ghostAvatar: DEFAULT_AGENT_AVATAR_CONFIG,
+    customAvatar: null,
+    personaPresetId: null,
+    updatedAt: "now",
+  };
+  return {
+    botApi: {
+      profile: async () => ({ profile, avatarUrl: null }),
+      updateProfile: async (_token: string, patch: Partial<typeof profile>) => {
+        profile = { ...profile, ...patch };
+        return { profile, avatarUrl: null };
+      },
+      soul: async () => ({
+        content: "",
+        bytes: 0,
+        maxBytes: 4096,
+        updatedAt: "now",
+        personaPresetId: null,
+      }),
+      memory: async () => ({
+        global: { items: [], count: 0, limit: 40, overflow: 0 },
+        topics: [],
+        undoneSnapshotIds: [],
+      }),
+      history: async () => ({ snapshots: [] }),
+    },
+  };
+});
 vi.mock("@/components/agent-section", () => ({ AgentSection: () => null }));
 vi.mock("@/components/generation-models-section", () => ({
   GenerationModelsSection: () => null,
@@ -51,7 +88,9 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn(),
   });
+  api.fetchProjects.mockResolvedValue({ projects: [] });
   api.fetchModels.mockResolvedValue({ models: [] });
+  api.fetchSkills.mockResolvedValue({ skills: [] });
   api.fetchViewer.mockResolvedValue({
     profile: { displayName: "Fixture", email: "fixture@example.test" },
   });
@@ -76,6 +115,7 @@ afterEach(() => {
 
 it("keeps saved avatar settings across tab changes without stale full-object writes", async () => {
   render(<SettingsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /画布悬浮形象/ }));
   const cat = await screen.findByRole("button", { name: "猫咪" });
   await act(async () => fireEvent.click(cat));
   await waitFor(() =>
@@ -83,9 +123,12 @@ it("keeps saved avatar settings across tab changes without stale full-object wri
   );
 
   fireEvent.click(screen.getByRole("button", { name: "个人资料" }));
-  fireEvent.click(screen.getByRole("button", { name: "助手外观" }));
+  fireEvent.click(screen.getByRole("button", { name: "Zora 助手" }));
+  fireEvent.click(await screen.findByRole("button", { name: /画布悬浮形象/ }));
   expect(
-    screen.getByRole("button", { name: "猫咪" }).getAttribute("aria-pressed"),
+    (await screen.findByRole("button", { name: "猫咪" })).getAttribute(
+      "aria-pressed",
+    ),
   ).toBe("true");
 
   await act(async () =>

@@ -17,6 +17,7 @@ export function DropdownSelect<Value extends string>({
   value,
   options,
   onValueChange,
+  neutral = false,
 }: {
   id?: string;
   label: string;
@@ -24,6 +25,7 @@ export function DropdownSelect<Value extends string>({
   value: Value;
   options: readonly { value: Value; label: string }[];
   onValueChange: (value: Value) => void;
+  neutral?: boolean;
 }) {
   return (
     <DropdownMenu modal={false}>
@@ -55,6 +57,11 @@ export function DropdownSelect<Value extends string>({
               key={option.value}
               value={option.value}
               closeOnClick
+              className={
+                neutral
+                  ? "focus:bg-foreground/10 focus:text-foreground focus:**:text-foreground"
+                  : undefined
+              }
             >
               {option.label}
             </DropdownMenuRadioItem>

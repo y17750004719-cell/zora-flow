@@ -25,7 +25,7 @@ export type SettingsTab =
   | "proxy";
 export const settingsTabs = [
   { id: "profile", label: "个人资料", group: "通用", icon: User },
-  { id: "agent", label: "助手外观", group: "通用", icon: Sparkles },
+  { id: "agent", label: "Zora 助手", group: "通用", icon: Sparkles },
   { id: "agents", label: "智能体", group: "模型与能力", icon: Bot },
   {
     id: "provider-accounts",
