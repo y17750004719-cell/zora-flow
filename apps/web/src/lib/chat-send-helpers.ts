@@ -1,4 +1,5 @@
 "use client";
+import { supportsAgentNativeImageGeneration } from "@zora/shared";
 import type { RefObject } from "react";
 
 import type {
@@ -230,7 +231,9 @@ export function buildRunStreamRequest({
       ? { attachments: currentAttachments }
       : {}),
     ...(currentMentions.length > 0 ? { mentions: currentMentions } : {}),
-    ...(currentImageGenerationPreference
+    ...(currentImageGenerationPreference &&
+    (currentImageGenerationPreference.mode !== "agent-native" ||
+      supportsAgentNativeImageGeneration(runner?.engine))
       ? {
           imageGenerationPreference: currentImageGenerationPreference,
         }

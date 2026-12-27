@@ -40,7 +40,7 @@ function ModelSelectItem({ model }: { model: ModelSelectOption }) {
       onKeyDown={navigate}
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:bg-muted focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
-        selected && "bg-accent/10 font-medium text-foreground dark:bg-card",
+        selected && "bg-foreground/10 font-medium text-foreground dark:bg-card",
       )}
     >
       {model.icon}

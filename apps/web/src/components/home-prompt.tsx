@@ -310,7 +310,7 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
                   className={`flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] transition-colors sm:h-8 sm:w-8 ${
                     preference.mode === "manual" ||
                     videoPreference.mode === "manual"
-                      ? "border-accent bg-accent/30 text-accent-foreground"
+                      ? "border-foreground/35 bg-foreground/10 text-foreground"
                       : "border-border text-foreground hover:bg-muted"
                   }`}
                 >
@@ -329,6 +329,11 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
                   anchorRef={agentBtnRef}
                 />
               </div>
+              {preference.mode === "agent-native" && (
+                <span className="text-xs text-muted-foreground">
+                  自动（已回退）
+                </span>
+              )}
             </div>
             <button
               type="button"

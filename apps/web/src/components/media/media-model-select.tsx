@@ -2,6 +2,7 @@
 
 import type { RefObject } from "react";
 import type { ImageModelInfo, VideoModelInfo } from "../../lib/server-api";
+import { ProviderIcon } from "../settings/provider-accounts/provider-icon";
 import { ModelSelect } from "../ui/motif/model-select";
 import { mediaModelGroups } from "./media-model-groups";
 
@@ -16,6 +17,7 @@ export function MediaModelSelect({
   children,
   disabled = false,
   portalContainer,
+  imageSelection,
 }: {
   models: (ImageModelInfo | VideoModelInfo)[];
   model: string | undefined;
@@ -27,6 +29,12 @@ export function MediaModelSelect({
   children: React.ReactNode;
   disabled?: boolean;
   portalContainer?: RefObject<HTMLDialogElement | null> | undefined;
+  imageSelection?: {
+    mode: "auto" | "agent-native" | "manual";
+    nativeAvailable: boolean;
+    nativeEngine?: "codex" | "antigravity-acp";
+    setMode: (mode: "auto" | "agent-native") => void;
+  };
 }) {
   return (
     <>
@@ -43,6 +51,12 @@ export function MediaModelSelect({
           当前偏好模型 {model} 已不可用，请重新选择。
         </p>
       )}
+      {imageSelection?.mode === "agent-native" &&
+        !imageSelection.nativeAvailable && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            自动（已回退）：本轮使用项目模型；切回支持原生生图的对话引擎后恢复。
+          </p>
+        )}
       {disabled && model && status === "ready" && !children && (
         <p className="mb-3 break-all text-xs text-muted-foreground">
           已保存的模型 {model} 已不可用，切回手动后可重新选择。
@@ -61,9 +75,54 @@ export function MediaModelSelect({
         <ModelSelect
           ariaLabel="模型"
           disabled={disabled}
-          groups={mediaModelGroups(models)}
-          value={model ?? null}
-          onValueChange={onChange}
+          groups={[
+            ...(imageSelection?.nativeAvailable
+              ? [
+                  {
+                    id: "smart",
+                    label: "智能选择",
+                    models: [
+                      {
+                        id: "__native",
+                        name:
+                          imageSelection.nativeEngine === "antigravity-acp"
+                            ? "Antigravity 原生生图"
+                            : "Codex 原生生图",
+                        icon: (
+                          <ProviderIcon
+                            id={imageSelection.nativeEngine ?? "codex"}
+                            className="size-4"
+                          />
+                        ),
+                        description: "使用本地 CLI 订阅额度，成图自动上画布",
+                        disabled: !imageSelection.nativeAvailable,
+                      },
+                    ],
+                  },
+                ]
+              : []),
+            ...mediaModelGroups(models),
+          ]}
+          value={
+            imageSelection?.mode === "auto"
+              ? null
+              : imageSelection?.mode === "agent-native"
+                ? "__native"
+                : (model ?? null)
+          }
+          selectedLabelOverride={
+            imageSelection?.mode === "auto"
+              ? "自动"
+              : imageSelection?.mode === "agent-native" &&
+                  !imageSelection.nativeAvailable
+                ? "自动（已回退）"
+                : undefined
+          }
+          onValueChange={(id) =>
+            id === "__native"
+              ? imageSelection?.setMode("agent-native")
+              : onChange(id)
+          }
           triggerClassName="mt-2 h-9 w-full border border-border bg-card px-2 hover:bg-muted disabled:hover:bg-card"
           portalContainer={portalContainer}
           positionMethod="fixed"

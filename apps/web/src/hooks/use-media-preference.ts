@@ -7,18 +7,27 @@ import {
   writeMigratedStorageItem,
 } from "../lib/legacy-storage";
 
-type Preference<P> = {
-  mode: "auto" | "manual";
+type Preference<
+  P,
+  Mode extends "auto" | "agent-native" | "manual" =
+    | "auto"
+    | "agent-native"
+    | "manual",
+> = {
+  mode: Mode;
   models: string[];
   params?: P | undefined;
 };
 
-export function createMediaPreferenceStore<P>(
+export function createMediaPreferenceStore<
+  P,
+  Mode extends "auto" | "agent-native" | "manual",
+>(
   key: string,
-  parse: (raw: string | null) => Preference<P> | undefined,
+  parse: (raw: string | null) => Preference<P, Mode> | undefined,
   legacyKey?: string,
 ) {
-  const fallback: Preference<P> = { mode: "auto", models: [] };
+  const fallback: Preference<P, Mode> = { mode: "auto" as Mode, models: [] };
   const listeners = new Set<() => void>();
   let cachedRaw: string | null = null;
   let cached = fallback;
@@ -54,7 +63,7 @@ export function createMediaPreferenceStore<P>(
       return cached;
     },
     getServerSnapshot: () => fallback,
-    save(value: Preference<P>) {
+    save(value: Preference<P, Mode>) {
       const raw = JSON.stringify({ ...value, params: value.params ?? {} });
       try {
         if (legacyKey) writeMigratedStorageItem(key, legacyKey, raw);
@@ -69,8 +78,12 @@ export function createMediaPreferenceStore<P>(
   };
 }
 
-export function useMediaPreference<P extends object, M extends { id: string }>(
-  store: ReturnType<typeof createMediaPreferenceStore<P>>,
+export function useMediaPreference<
+  P extends object,
+  M extends { id: string },
+  Mode extends "auto" | "agent-native" | "manual",
+>(
+  store: ReturnType<typeof createMediaPreferenceStore<P, Mode>>,
   fetchCatalog: () => Promise<{ models: M[] }>,
   sanitize: (params: P, model: M) => P,
   open: boolean,
@@ -116,7 +129,8 @@ export function useMediaPreference<P extends object, M extends { id: string }>(
     ({ id }) => id === preference.models[0],
   );
   const validatePreference = useCallback(
-    (value?: Preference<P>) => {
+    (value?: Preference<P, Mode>) => {
+      if (value?.mode === "agent-native") return value;
       if (value?.mode !== "manual") return;
       const model = catalog.models.find(({ id }) => id === value.models[0]);
       if (!model) return;
@@ -141,8 +155,10 @@ export function useMediaPreference<P extends object, M extends { id: string }>(
     activePreference:
       preference.mode === "manual"
         ? (validatePreference(preference) ?? preference)
-        : undefined,
-    setMode(mode: Preference<P>["mode"]) {
+        : preference.mode === "agent-native"
+          ? preference
+          : undefined,
+    setMode(mode: Mode) {
       const model =
         selectedModel ??
         (!preference.models.length ? catalog.models[0] : undefined);
@@ -163,9 +179,19 @@ export function useMediaPreference<P extends object, M extends { id: string }>(
       if (current.mode !== "manual") return;
       const saved = current.params ?? ({} as P);
       store.save({
-        mode: "manual",
+        mode: "manual" as Mode,
         models: [id],
         params: sanitize(saved, next),
+      });
+    },
+    selectModelFromPicker(id: string) {
+      const next = catalog.models.find((model) => model.id === id);
+      if (!next) return;
+      const current = store.getSnapshot();
+      store.save({
+        mode: "manual" as Mode,
+        models: [id],
+        params: sanitize(current.params ?? ({} as P), next),
       });
     },
     updateParams(patch: Partial<P>) {

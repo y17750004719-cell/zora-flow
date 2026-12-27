@@ -17,10 +17,14 @@ export function ImagePreferenceTab({
   state,
   disabled = false,
   portalContainer,
+  nativeAvailable = false,
+  nativeEngine = "codex",
 }: {
   state: ReturnType<typeof useImageModelPreference>;
   disabled?: boolean;
   portalContainer?: RefObject<HTMLDialogElement | null>;
+  nativeAvailable?: boolean;
+  nativeEngine?: "codex" | "antigravity-acp";
 }) {
   const { preference, selectedModel: model, updateParams } = state;
   const params =
@@ -45,16 +49,22 @@ export function ImagePreferenceTab({
   return (
     <MediaModelSelect
       disabled={disabled}
+      imageSelection={{
+        mode: preference.mode,
+        nativeAvailable,
+        nativeEngine,
+        setMode: state.setMode,
+      }}
       portalContainer={portalContainer}
       models={state.models}
       model={preference.models[0]}
-      onChange={state.selectModel}
+      onChange={state.selectModelFromPicker}
       status={state.catalogStatus}
       retry={state.retryCatalog}
       unavailable={state.unavailable}
       onReset={state.resetParams}
     >
-      {model && (
+      {model && preference.mode === "manual" && (
         <ImageGenerationSettingsForm
           key={model.id}
           surface="preference"

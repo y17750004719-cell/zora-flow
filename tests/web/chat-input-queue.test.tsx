@@ -220,3 +220,34 @@ describe("ChatInput queue shortcuts", () => {
     expect(screen.getByText("Queue is full (10 messages)")).toBeInTheDocument();
   });
 });
+
+it("shows only the Codex logo for native mode and explains fallback", () => {
+  localStorage.setItem(
+    "zora:image-model-preference",
+    JSON.stringify({ mode: "agent-native", models: [] }),
+  );
+  const runner = { selectedEngine: "codex" } as unknown as React.ComponentProps<
+    typeof ChatInput
+  >["agentRunners"];
+  const view = render(
+    <ToastProvider>
+      <ChatInput onSend={vi.fn()} agentRunners={runner} />
+    </ToastProvider>,
+  );
+  const button = screen.getByRole("button", { name: "Codex 原生生图" });
+  expect(button).toHaveTextContent("");
+  expect(button.querySelector('[style*="openai.svg"]')).toBeInTheDocument();
+  view.rerender(
+    <ToastProvider>
+      <ChatInput
+        onSend={vi.fn()}
+        agentRunners={{ ...runner, selectedEngine: "builtin" } as typeof runner}
+      />
+    </ToastProvider>,
+  );
+  expect(
+    screen.getByRole("button", { name: "自动（已回退项目模型）" }),
+  ).toHaveTextContent("");
+  view.unmount();
+  localStorage.removeItem("zora:image-model-preference");
+});

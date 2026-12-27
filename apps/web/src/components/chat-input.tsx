@@ -1,5 +1,7 @@
 "use client";
 
+import { ProviderIcon } from "@/components/settings/provider-accounts/provider-icon";
+
 import {
   forwardRef,
   useCallback,
@@ -10,6 +12,7 @@ import {
 
 import type { useAgentModel } from "@/hooks/use-agent-model";
 import type { useAgentRunners } from "@/hooks/use-agent-runners";
+import { supportsAgentNativeImageGeneration } from "@zora/shared";
 import type {
   ContextStatus,
   DraftMessage,
@@ -412,8 +415,28 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   ref={modelBtnRef}
                   type="button"
                   onClick={() => setModelPopoverOpen((prev) => !prev)}
-                  title="设置偏好"
-                  aria-label="设置偏好"
+                  title={
+                    preference.mode === "agent-native"
+                      ? supportsAgentNativeImageGeneration(
+                          agentRunners?.selectedEngine,
+                        )
+                        ? agentRunners?.selectedEngine === "antigravity-acp"
+                          ? "Antigravity 原生生图"
+                          : "Codex 原生生图"
+                        : "自动（已回退项目模型）"
+                      : "设置偏好"
+                  }
+                  aria-label={
+                    preference.mode === "agent-native"
+                      ? supportsAgentNativeImageGeneration(
+                          agentRunners?.selectedEngine,
+                        )
+                        ? agentRunners?.selectedEngine === "antigravity-acp"
+                          ? "Antigravity 原生生图"
+                          : "Codex 原生生图"
+                        : "自动（已回退项目模型）"
+                      : "设置偏好"
+                  }
                   aria-haspopup="dialog"
                   aria-expanded={modelPopoverOpen}
                   className={`flex h-8 w-8 items-center justify-center rounded-full border-[0.5px] transition-colors ${
@@ -423,19 +446,37 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                       : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
-                  <svg
-                    aria-hidden="true"
-                    className="h-[14px] w-[14px]"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <path d="M10.8 1.307a2.33 2.33 0 0 1 2.4 0l7.67 4.602A2.33 2.33 0 0 1 22 7.907v8.361a2.33 2.33 0 0 1-1.13 1.998l-7.67 4.602-.141.078a2.33 2.33 0 0 1-2.258-.078l-7.67-4.602A2.33 2.33 0 0 1 2 16.268V7.907a2.33 2.33 0 0 1 1.003-1.915l.128-.083z" />
-                  </svg>
+                  {preference.mode === "agent-native" &&
+                  supportsAgentNativeImageGeneration(
+                    agentRunners?.selectedEngine,
+                  ) ? (
+                    <ProviderIcon
+                      id={agentRunners?.selectedEngine ?? "codex"}
+                      className="size-4"
+                    />
+                  ) : (
+                    <svg
+                      aria-hidden="true"
+                      className="h-[14px] w-[14px]"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M10.8 1.307a2.33 2.33 0 0 1 2.4 0l7.67 4.602A2.33 2.33 0 0 1 22 7.907v8.361a2.33 2.33 0 0 1-1.13 1.998l-7.67 4.602-.141.078a2.33 2.33 0 0 1-2.258-.078l-7.67-4.602A2.33 2.33 0 0 1 2 16.268V7.907a2.33 2.33 0 0 1 1.003-1.915l.128-.083z" />
+                    </svg>
+                  )}
                 </button>
                 <ImageModelPreferencePopover
                   open={modelPopoverOpen}
                   onClose={() => setModelPopoverOpen(false)}
                   anchorRef={modelBtnRef}
+                  nativeEngine={
+                    agentRunners?.selectedEngine === "antigravity-acp"
+                      ? "antigravity-acp"
+                      : "codex"
+                  }
+                  nativeAvailable={supportsAgentNativeImageGeneration(
+                    agentRunners?.selectedEngine,
+                  )}
                 />
               </div>
             </div>

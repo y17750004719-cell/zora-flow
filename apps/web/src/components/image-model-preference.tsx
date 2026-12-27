@@ -12,10 +12,14 @@ export function ImageModelPreferencePopover({
   open,
   onClose,
   anchorRef,
+  nativeAvailable = false,
+  nativeEngine = "codex",
 }: {
   open: boolean;
   onClose: () => void;
   anchorRef: React.RefObject<HTMLElement | null>;
+  nativeAvailable?: boolean;
+  nativeEngine?: "codex" | "antigravity-acp";
 }) {
   const [activeTab, setActiveTab] = useState<"image" | "video">("image");
   const image = useImageModelPreference(
@@ -118,28 +122,41 @@ export function ImageModelPreferencePopover({
       <div className="space-y-3 border-b border-border p-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">设置偏好</h2>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={automatic}
-            onClick={() => current.setMode(automatic ? "manual" : "auto")}
-            disabled={
-              automatic &&
-              current.models.length === 0 &&
-              current.preference.models.length === 0
-            }
-            className="flex items-center gap-2 rounded-md px-1 py-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-          >
-            自动
-            <span
-              aria-hidden="true"
-              className={`inline-flex h-5 w-9 items-center rounded-full p-1 transition-colors ${automatic ? "bg-foreground" : "bg-muted"}`}
+          {
+            <button
+              type="button"
+              role="switch"
+              aria-checked={automatic}
+              onClick={() => {
+                if (
+                  automatic &&
+                  activeTab === "image" &&
+                  nativeAvailable &&
+                  !image.models.length &&
+                  !image.preference.models.length
+                )
+                  image.setMode("agent-native");
+                else current.setMode(automatic ? "manual" : "auto");
+              }}
+              disabled={
+                automatic &&
+                current.models.length === 0 &&
+                current.preference.models.length === 0 &&
+                !(activeTab === "image" && nativeAvailable)
+              }
+              className="flex items-center gap-2 rounded-md px-1 py-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
             >
+              自动
               <span
-                className={`size-3 rounded-full shadow-sm transition-transform motion-reduce:transition-none ${automatic ? "translate-x-4 bg-background" : "bg-foreground"}`}
-              />
-            </span>
-          </button>
+                aria-hidden="true"
+                className={`inline-flex h-5 w-9 items-center rounded-full p-1 transition-colors ${automatic ? "bg-foreground" : "bg-muted"}`}
+              >
+                <span
+                  className={`size-3 rounded-full shadow-sm transition-transform motion-reduce:transition-none ${automatic ? "translate-x-4 bg-background" : "bg-foreground"}`}
+                />
+              </span>
+            </button>
+          }
         </div>
         <SegmentedPlatePicker
           aria-label="媒体类型"
@@ -158,7 +175,7 @@ export function ImageModelPreferencePopover({
             由 Agent 按本轮任务和素材选择模型及参数，已保存的手动偏好不会更改。
           </p>
         )}
-        {!automatic && activeTab === "image" && (
+        {image.preference.mode === "manual" && activeTab === "image" && (
           <p className="mb-3 text-xs text-muted-foreground">
             已锁定此模型，未说明时沿用下方默认参数；对话中提出透明背景、比例、清晰度等要求时，Agent
             可按需单次调整。
@@ -167,7 +184,8 @@ export function ImageModelPreferencePopover({
         {activeTab === "image" ? (
           <ImagePreferenceTab
             state={image}
-            disabled={automatic}
+            nativeAvailable={nativeAvailable}
+            nativeEngine={nativeEngine}
             portalContainer={popoverRef}
           />
         ) : (

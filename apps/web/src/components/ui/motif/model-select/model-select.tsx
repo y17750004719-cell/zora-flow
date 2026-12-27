@@ -26,6 +26,7 @@ type ModelSelectProps = Pick<
   positionerClassName?: string;
   portalContainer?: Popover.Portal.Props["container"];
   placeholder?: string;
+  selectedLabelOverride?: string | undefined;
   emptyLabel?: string;
   warning?: ReactNode;
   footer?: ReactNode;
@@ -47,6 +48,7 @@ export function ModelSelect({
   positionerClassName,
   portalContainer,
   placeholder = "选择模型",
+  selectedLabelOverride,
   emptyLabel = "没有匹配的模型",
   warning,
   footer,
@@ -62,6 +64,7 @@ export function ModelSelect({
     .flatMap((group) => group.models)
     .find(({ id }) => id === selected);
   const selectedLabel =
+    selectedLabelOverride ??
     selectedOption?.name ??
     (leadingOption && leadingOption.id === selected
       ? leadingOption.name

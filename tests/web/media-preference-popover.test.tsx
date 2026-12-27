@@ -81,7 +81,10 @@ const upscaler = {
   provider: "zhenzhen",
 };
 
-function Fixture() {
+function Fixture({
+  nativeAvailable = false,
+  nativeEngine = "codex",
+}: { nativeAvailable?: boolean; nativeEngine?: "codex" | "antigravity-acp" }) {
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -93,6 +96,8 @@ function Fixture() {
         open={open}
         onClose={() => setOpen(false)}
         anchorRef={anchorRef}
+        nativeAvailable={nativeAvailable}
+        nativeEngine={nativeEngine}
       />
     </>
   );
@@ -118,6 +123,72 @@ async function selectModel(
 }
 
 describe("media preference popover", () => {
+  it("switches an empty Codex image catalog from auto to native without affecting fallback or video", async () => {
+    const user = userEvent.setup();
+    catalogs.fetchImageModels.mockResolvedValue({ models: [] });
+    catalogs.fetchVideoModels.mockResolvedValue({ models: [] });
+    const view = render(<Fixture nativeAvailable />);
+    await user.click(screen.getByRole("button", { name: "设置偏好" }));
+    await waitFor(() => expect(catalogs.fetchImageModels).toHaveBeenCalled());
+    const toggle = screen.getByRole("switch", { name: "自动" });
+    expect(toggle).toBeEnabled();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(JSON.parse(localStorage.getItem(imageKey) ?? "{}").mode).toBe(
+      "agent-native",
+    );
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "Codex 原生生图",
+    );
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    view.rerender(<Fixture nativeAvailable={false} />);
+    expect(toggle).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "视频偏好" }));
+    expect(screen.getByRole("switch", { name: "自动" })).toBeDisabled();
+  });
+  it("offers Antigravity native images in an empty catalog and restores after fallback", async () => {
+    const user = userEvent.setup();
+    catalogs.fetchImageModels.mockResolvedValue({ models: [] });
+    const view = render(
+      <Fixture nativeAvailable nativeEngine="antigravity-acp" />,
+    );
+    await user.click(screen.getByRole("button", { name: "设置偏好" }));
+    await waitFor(() => expect(catalogs.fetchImageModels).toHaveBeenCalled());
+    await user.click(screen.getByRole("switch", { name: "自动" }));
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "Antigravity 原生生图",
+    );
+    view.rerender(<Fixture nativeAvailable={false} />);
+    expect(screen.getByText(/本轮使用项目模型/)).toBeInTheDocument();
+    view.rerender(<Fixture nativeAvailable nativeEngine="antigravity-acp" />);
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "Antigravity 原生生图",
+    );
+  });
+  it("preserves native preference across engine fallback and restores it", async () => {
+    const user = userEvent.setup();
+    const view = render(<Fixture nativeAvailable />);
+    await user.click(screen.getByRole("button", { name: "设置偏好" }));
+    await selectModel(user, "Codex 原生生图");
+    expect(JSON.parse(localStorage.getItem(imageKey) ?? "{}").mode).toBe(
+      "agent-native",
+    );
+    view.rerender(<Fixture nativeAvailable={false} />);
+    expect(screen.getByText(/本轮使用项目模型/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "模型" }));
+    expect(
+      screen.queryByRole("button", { name: "Codex 原生生图" }),
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    view.rerender(<Fixture nativeAvailable />);
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "Codex 原生生图",
+    );
+    expect(JSON.parse(localStorage.getItem(imageKey) ?? "{}").mode).toBe(
+      "agent-native",
+    );
+  });
   it("reloads the image preferences directory while open", async () => {
     const { result, rerender } = renderHook(
       ({ open }) => useImageModelPreference(open),
@@ -302,11 +373,10 @@ describe("media preference popover", () => {
       screen.getByRole("button", { name: "恢复该模型默认" }),
     ).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "生图偏好" }));
-    expect(screen.getByRole("switch")).not.toBeChecked();
     expect(screen.getByText(hint)).toBeInTheDocument();
     await user.click(screen.getByRole("switch", { name: "自动" }));
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("switch", { name: "自动" }));
+    await selectModel(user, imageB.displayName);
     expect(screen.getByRole("button", { name: "模型" })).toBeEnabled();
     view.unmount();
     render(<Fixture />);
@@ -366,19 +436,20 @@ describe("media preference popover", () => {
     expect(
       JSON.parse(localStorage.getItem(imageKey) ?? "{}").params,
     ).toMatchObject({ aspectRatio: "auto" });
-    await user.click(screen.getByRole("switch"));
-    expect(auto).toBeDisabled();
-    expect(auto).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("switch", { name: "自动" }));
+    expect(
+      screen.queryByRole("group", { name: "宽高比" }),
+    ).not.toBeInTheDocument();
     first.unmount();
     render(<Fixture />);
     await user.click(screen.getByRole("button", { name: "设置偏好" }));
+    await selectModel(user, imageA.displayName);
     expect(
       within(await screen.findByRole("group", { name: "宽高比" })).getByRole(
         "button",
         { name: "自动" },
       ),
     ).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("switch"));
     await selectModel(user, noRatio.displayName);
     expect(
       screen.queryByRole("group", { name: "宽高比" }),
@@ -426,20 +497,14 @@ describe("media preference popover", () => {
     await user.click(screen.getByRole("button", { name: "设置偏好" }));
     const slider = await screen.findByRole("slider");
     expect(slider).toHaveValue("43");
-    await user.click(screen.getByRole("switch"));
+    await user.click(screen.getByRole("switch", { name: "自动" }));
     const saved = localStorage.getItem(imageKey);
-    expect(slider).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "恢复该模型默认" }));
+    expect(slider).not.toBeInTheDocument();
     const modelTrigger = screen.getByRole("button", { name: "模型" });
-    expect(modelTrigger).toBeDisabled();
-    await user.click(modelTrigger);
-    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-    await user.tab();
-    expect(slider).not.toHaveFocus();
-    expect(slider).toHaveValue("43");
+    expect(modelTrigger).toBeEnabled();
     expect(localStorage.getItem(imageKey)).toBe(saved);
     expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
-      openai.displayName,
+      "自动",
     );
 
     await user.click(screen.getByRole("button", { name: "视频偏好" }));
@@ -498,10 +563,10 @@ describe("media preference popover", () => {
     await user.click(retry);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
-        "自动按任务选择模型",
+        "自动",
       ),
     );
-    expect(screen.getByRole("button", { name: "模型" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "模型" })).toBeEnabled();
     expect(
       screen.queryByRole("button", { name: "恢复该模型默认" }),
     ).not.toBeInTheDocument();

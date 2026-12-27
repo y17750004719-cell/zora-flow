@@ -658,7 +658,7 @@ describe("ChatSidebar", () => {
       }),
     );
     await pollJobs();
-    expect(screen.getAllByText("图片生成失败")).toHaveLength(4);
+    expect(screen.getAllByText("图片生成失败")).toHaveLength(5);
     expect(screen.getAllByRole("alert")).toHaveLength(3);
     expect(
       screen.getByText("5 个任务失败，请查看聊天消息。"),
