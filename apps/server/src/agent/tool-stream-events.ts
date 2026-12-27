@@ -56,7 +56,10 @@ export function formatToolCompletedEvent(
   const { toolName } = identity;
   const visualReference = VISUAL_REFERENCE_TOOLS.has(toolName);
   const extractedArtifacts =
-    isNestedInSubAgent || visualReference
+    isNestedInSubAgent ||
+    visualReference ||
+    toolName === "web_search" ||
+    toolName === "web_fetch"
       ? undefined
       : extractArtifacts(output);
   const extractedOutput = extractOutput(
@@ -65,9 +68,14 @@ export function formatToolCompletedEvent(
     MEDIA_TOOLS.has(toolName),
     visualReference
       ? VISUAL_TOOL_OUTPUT_SIZE_LIMIT
-      : toolName === "ask_user"
-        ? 100_000
-        : OUTPUT_SIZE_LIMIT,
+      : toolName === "web_search"
+        ? 48 * 1024
+        : toolName === "web_fetch"
+          ? 64 * 1024
+          : toolName === "ask_user"
+            ? 100_000
+            : OUTPUT_SIZE_LIMIT,
+    toolName,
   );
   const outputSummary = summarizeOutput(output);
   return {
@@ -152,6 +160,8 @@ const mediaToolOutputKeys = new Set([
   "canvasInsertError",
   "summary",
   "title",
+  "source",
+  "revisedPrompt",
 ]);
 
 function extractOutput(
@@ -159,6 +169,7 @@ function extractOutput(
   hasArtifacts: boolean,
   mediaTool: boolean,
   sizeLimit: number,
+  toolName: string,
 ): Record<string, unknown> | undefined {
   const unwrapped = parseToolOutputRecord(output);
   if (!unwrapped) return undefined;
@@ -171,7 +182,13 @@ function extractOutput(
     result[key] =
       mediaTool &&
       typeof value === "string" &&
-      ["error", "canvasInsertError", "summary", "title"].includes(key)
+      [
+        "error",
+        "canvasInsertError",
+        "summary",
+        "title",
+        "revisedPrompt",
+      ].includes(key)
         ? redactMediaDetailText(value).slice(0, 1000)
         : value;
   }
@@ -186,6 +203,43 @@ function extractOutput(
   // Skip if empty after stripping
   if (Object.keys(result).length === 0) return undefined;
 
+  // Preserve bounded structure for rich result renderers.
+  if (
+    toolName === "web_fetch" &&
+    typeof result.content === "string" &&
+    Buffer.byteLength(JSON.stringify(result)) > sizeLimit
+  ) {
+    result.content = result.content.slice(0, 12000);
+    result.truncated = true;
+  }
+  if (
+    [
+      "web_search",
+      "web_fetch",
+      "inspect_canvas",
+      "list_images",
+      "read_skill",
+      "read_memory_topic",
+    ].includes(toolName) &&
+    Buffer.byteLength(JSON.stringify(result)) > sizeLimit
+  ) {
+    const shrink = (value: unknown, depth = 0): unknown => {
+      if (typeof value === "string") return value.slice(0, 500);
+      if (Array.isArray(value))
+        return value.slice(0, 10).map((v) => shrink(v, depth + 1));
+      if (isRecord(value) && depth < 3)
+        return Object.fromEntries(
+          Object.entries(value)
+            .slice(0, 20)
+            .map(([k, v]) => [k, shrink(v, depth + 1)]),
+        );
+      return depth >= 3 ? undefined : value;
+    };
+    const bounded = shrink(result) as Record<string, unknown>;
+    if (Buffer.byteLength(JSON.stringify(bounded)) <= sizeLimit)
+      return { ...bounded, truncated: true };
+    return { truncated: true };
+  }
   // Size limit check
   const serialized = JSON.stringify(result);
   if (

@@ -17,6 +17,7 @@ export function connectAcp(options: {
   processes: ActiveProcessRegistry;
   onUpdate: (update: unknown) => void;
   workspaceDir?: string;
+  allowNativeImageGeneration?: boolean;
 }) {
   const child = spawn(options.command, options.args, {
     cwd: options.cwd,
@@ -30,7 +31,10 @@ export function connectAcp(options: {
   app.onRequest("session/request_permission", async ({ params }) =>
     answerPermission(
       params,
-      await allowAcpPermission(params, options.workspaceDir),
+      !(
+        options.allowNativeImageGeneration === false &&
+        /image[-_ ]generator/i.test(JSON.stringify(params.toolCall))
+      ) && (await allowAcpPermission(params, options.workspaceDir)),
     ),
   );
   app.onNotification("session/update", ({ params }) =>
@@ -77,25 +81,38 @@ export function connectAcp(options: {
     Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
   );
   const connection = app.connect(stream);
+  let unregister: (() => void) | undefined;
+  const unregisterProcess = () => {
+    unregister?.();
+    unregister = undefined;
+  };
   const ready = new Promise<void>((resolve, reject) => {
-    child.once("error", reject);
+    child.once("error", (error) => {
+      unregisterProcess();
+      reject(error);
+    });
     child.once("spawn", () => {
       try {
         if (!child.pid) throw new Error("ACP process has no PID");
-        options.processes.register(options.runId, child.pid);
+        unregister = options.processes.register(options.runId, child.pid);
         resolve();
       } catch (error) {
         child.kill();
+        unregisterProcess();
         reject(error);
       }
     });
   });
   const exited = new Promise<void>((resolve) => {
     child.once("exit", () => {
+      unregisterProcess();
       connection.close();
       resolve();
     });
-    child.once("error", () => resolve());
+    child.once("error", () => {
+      unregisterProcess();
+      resolve();
+    });
   });
   return {
     ready,
@@ -115,7 +132,17 @@ export function connectAcp(options: {
       connection.close();
       await terminals?.close();
       await ready.catch(() => {});
-      await options.processes.terminateRun(options.runId);
+      if (child.exitCode !== null || child.signalCode !== null) {
+        await exited;
+        return;
+      }
+      try {
+        await options.processes.terminateRun(options.runId);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+        await Promise.race([exited, delay(1000)]);
+        if (child.exitCode === null && child.signalCode === null) throw error;
+      }
     },
   };
 }

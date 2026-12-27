@@ -82,3 +82,41 @@ it("retains bounded multi-question answers larger than the generic tool output l
   );
   expect(event.output).toEqual(output);
 });
+
+it("preserves structured large web results", () => {
+  const base = {
+    runId: "run",
+    toolCallId: "tool",
+    timestamp: "2026-12-22T00:00:00.000Z",
+  };
+  const fetch = formatToolCompletedEvent(
+    { ...base, toolName: "web_fetch" },
+    {
+      title: "Page",
+      url: "https://example.com",
+      content: "a".repeat(70000),
+      content_length: 70000,
+    },
+  );
+  expect(fetch.output).toMatchObject({
+    title: "Page",
+    url: "https://example.com",
+    content_length: 70000,
+    truncated: true,
+  });
+  const search = formatToolCompletedEvent(
+    { ...base, toolName: "web_search" },
+    {
+      result_count: 1,
+      results: [
+        {
+          title: "Result",
+          url: "https://example.com",
+          snippet: "a".repeat(12000),
+        },
+      ],
+      summary: "Found",
+    },
+  );
+  expect(search.output?.results).toBeDefined();
+});

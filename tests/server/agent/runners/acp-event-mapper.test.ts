@@ -66,5 +66,50 @@ it("suppresses canvas MCP duplicates and reports failures not seen by the bridge
       toolCallId: "other",
       title: "secret /Users/example/file",
     }),
-  ).toMatchObject({ toolName: "tool" });
+  ).toMatchObject({ toolName: "secret [已隐藏]" });
+});
+
+it("keeps AGY native image suppression across updates without names or raw input", () => {
+  const map = createAcpEventMapper("run", "antigravity-acp", "message");
+  expect(
+    map({
+      sessionUpdate: "tool_call",
+      toolCallId: "image",
+      name: "invoke_subagent",
+      title: "image-generator",
+      rawInput: { prompt: "draw a red kite" },
+    }),
+  ).toBeUndefined();
+  expect(
+    map({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "image",
+      status: "completed",
+    }),
+  ).toBeUndefined();
+});
+
+it("retains a completed first frame and suppresses slash canvas names", () => {
+  const map = createAcpEventMapper("run", "agent", "message");
+  expect(
+    map({
+      sessionUpdate: "tool_call",
+      toolCallId: "one",
+      title: "Read file",
+      kind: "read",
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "done" } }],
+    }),
+  ).toMatchObject({
+    type: "tool.completed",
+    input: { kind: "read" },
+    output: { summary: "done" },
+  });
+  expect(
+    map({
+      sessionUpdate: "tool_call",
+      toolCallId: "two",
+      name: "zora_canvas/inspect_canvas",
+    }),
+  ).toBeUndefined();
 });

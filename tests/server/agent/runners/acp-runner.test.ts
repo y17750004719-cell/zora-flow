@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codexRunnerConfigSchema } from "@zora/shared";
+import type { StreamEvent } from "@zora/shared";
 import { expect, it } from "vitest";
 import { ActiveProcessRegistry } from "../../../../apps/server/src/agent/process-registry.js";
 import { createAcpAuthService } from "../../../../apps/server/src/agent/runners/acp/auth.js";
@@ -42,6 +43,32 @@ it("runs and resumes a mock ACP session with streamed output", async () => {
   } finally {
     await processes.terminateAll();
   }
+});
+
+it("reports an ACP process that exits before startup without throwing AggregateError", async () => {
+  const processes = new ActiveProcessRegistry();
+  const runner = createAcpRun("gemini", async () => ({
+    command: process.execPath,
+    args: ["-e", "process.exit(9)"],
+  }));
+  const events: StreamEvent[] = [];
+  await expect(
+    (async () => {
+      for await (const event of runner({
+        runId: "early-exit",
+        request: { sessionId: "s", conversationId: "c", prompt: "finish" },
+        config: codexRunnerConfigSchema.parse({}),
+        reasoningEffort: "default",
+        signal: new AbortController().signal,
+        handoffSummary: "",
+        attachments: [],
+        processes,
+        setSessionBinding: () => {},
+      }))
+        events.push(event);
+    })(),
+  ).resolves.toBeUndefined();
+  expect(events.at(-1)?.type).toBe("run.failed");
 });
 
 it("launches managed Claude ACP with its isolated home and API key", async () => {
@@ -95,6 +122,9 @@ it("discovers ACP efforts and sets the advertised raw value after model selectio
         result = { configOptions: [model, thought] };
       }
       if (method === "session/prompt") {
+        const geminiDir = process.argv.indexOf("--gemini-dir");
+        const appDataDir = process.argv.indexOf("--app-data-dir");
+        if (geminiDir < 0 || appDataDir < 0 || !process.argv[geminiDir + 1] || !process.argv[appDataDir + 1]) process.exit(8);
         if (applied !== "Future_Level") process.exit(7);
         result = { stopReason: "end_turn" };
       }
@@ -103,10 +133,11 @@ it("discovers ACP efforts and sets the advertised raw value after model selectio
   `;
   const launch = async () => ({
     command: process.execPath,
-    args: ["-e", script],
+    args: ["-e", script, "--"],
   });
   const processes = new ActiveProcessRegistry();
   const auth = createAcpAuthService(launch, processes, async () => ({}));
+  const dataRoot = await mkdtemp(join(tmpdir(), "agy-run-test-"));
   try {
     const catalog = await auth.models("antigravity-acp", "system");
     expect(catalog.models).toHaveLength(2);
@@ -123,7 +154,7 @@ it("discovers ACP efforts and sets the advertised raw value after model selectio
       "future_level",
     ]);
     expect(catalog.models[0]?.thinking?.defaultEffort).toBe("low");
-    const run = createAcpRun("antigravity-acp", launch);
+    const run = createAcpRun("antigravity-acp", launch, undefined, dataRoot);
     const events = [];
     for await (const event of run({
       runId: "thinking",
@@ -141,5 +172,6 @@ it("discovers ACP efforts and sets the advertised raw value after model selectio
     expect(events.at(-1)?.type).toBe("run.completed");
   } finally {
     await processes.terminateAll();
+    await rm(dataRoot, { recursive: true, force: true });
   }
 });

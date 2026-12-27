@@ -444,7 +444,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           agent.workspaceDir,
         ]),
         dispose: () => workspaces.dispose(),
-        run: createAcpRun(id, () => resolveAcpLaunch(id), workspaces),
+        run: createAcpRun(
+          id,
+          () => resolveAcpLaunch(id),
+          workspaces,
+          env.dataRoot,
+        ),
       };
     },
     webImageProxyRegistry,

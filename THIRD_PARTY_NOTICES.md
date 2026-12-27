@@ -4,6 +4,13 @@
 
 Source: https://github.com/stablyai/orca at commits `d79403dedae6ee17b958047988d00097d151de15` and `77cb0af3`
 
+The external generated-image file reader adapts `src/main/avatar-generation/avatar-image-file-read.ts` at `8fd66e86804ae095233ce242b862ba7765db1636` to `apps/server/src/agent/external-generated-image-ingestor.ts`.
+The Codex image events adapt `src/main/codex/structured/items/codex-image-item-translation.ts` and `codex-unfinished-item-body.ts` at the same commit to `apps/server/src/agent/runners/codex/native-image-events.ts`.
+
+The Antigravity session isolation and image capture adapt `antigravity-session-store-hooks.ts`, `acp-tool-images.ts`, and `antigravity-avatar-conversation-containment.ts` at `acd1a24e05287915a7cc3c5ffe336f4fda4c8603` to `apps/server/src/agent/runners/acp/native-images.ts` and `index.ts`.
+
+The live turn activity line and ACP text extraction also adapt `NativeChatTurnActivityLine.tsx` and `acp-tool-timeline.ts` at `a4f86ffa47b83fbfdd602fe8a5c4eef880cb02c7`.
+
 Includes adapted implementations for managed account directories, staged account login/deduplication (`staged-account-login.ts`, `login-manager.ts`), inline sign-in row (`account-sign-in-row.tsx`), rate-limit reset countdown & Antigravity multi-pool aggregation (`reset-countdown.ts`, `use-reset-countdown-clock.ts`, `antigravity-pools.ts`), and workspace quota status bar & account quick-switch popover (`workspace-quota-status-bar.tsx`, `status-bar-provider-chip.tsx`, `provider-quick-switch-popover.tsx`).
 
 The unified quota roster, percentage options, provider identity/details and account submenus also adapt Orca’s `StatusBarUsageArea`, `StatusBarUsageMenuPanel`, `UsageRosterPanel`, `UsageRosterRowSummary`, `usage-roster-metrics`, `UsageOptionsMenu`, `ProviderDetailsMenu`, `provider-usage-panel`, `PrepaidBalanceDetails`, `ProviderIdentityCard`, `AccountSwitchList`, `AccountSwitchRowItem` and Codex/Claude/Antigravity switcher menus at `77cb0af3e8aed70aa1cc823c63283e9c7c4056be`.

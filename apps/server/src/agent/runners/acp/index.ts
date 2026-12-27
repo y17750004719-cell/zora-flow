@@ -1,7 +1,9 @@
+// Adapted from stablyai/orca (MIT), antigravity session containment, commit acd1a24e.
+// Copyright (c) 2026 Lovecast Inc.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   ContentBlock,
@@ -17,6 +19,7 @@ import type { StreamEvent } from "@zora/shared";
 import { resolveAccountEnv } from "../../accounts/account-dirs.js";
 import { resolveClaudeRuntimeEnv } from "../../accounts/claude-auth.js";
 import { buildUserMessage } from "../builtin/index.js";
+import { allowsNativeImageGeneration } from "../codex/image-policy.js";
 import { buildSanitizedCodexEnv } from "../codex/sandbox.js";
 import { AsyncPushChannel } from "../event-channel.js";
 import type { ExternalAgentRunContext } from "../types.js";
@@ -29,8 +32,11 @@ import {
 } from "./dialects.js";
 import { createAcpEventMapper } from "./event-mapper.js";
 import { canvasMcpServer, withAbsoluteMcpCommands } from "./mcp-attach.js";
+import { agySessionDirectory, createAgyNativeImages } from "./native-images.js";
 import type { createSafeWorkspaces } from "./safe-workspaces.js";
 import { getAcpThinkingOptions } from "./thinking-options.js";
+
+const activeAgySlots = new Set<string>();
 
 export type AcpLaunch = { command: string; args: string[] };
 
@@ -39,6 +45,7 @@ export function createAcpRun(
   agentId: string,
   resolveLaunch: () => Promise<AcpLaunch>,
   safeWorkspaces?: ReturnType<typeof createSafeWorkspaces>,
+  dataRoot?: string,
 ) {
   return async function* run(
     context: ExternalAgentRunContext,
@@ -75,6 +82,10 @@ export function createAcpRun(
     let client: ReturnType<typeof connectAcp> | undefined;
     let sessionId: string | undefined;
     let cancel: Promise<void> | undefined;
+    let nativeImages:
+      | Awaited<ReturnType<typeof createAgyNativeImages>>
+      | undefined;
+    let agySlot: string | undefined;
     let quotaNotice = false;
     let quotaReset: number | undefined;
     const abort = () => {
@@ -86,6 +97,33 @@ export function createAcpRun(
       try {
         const launch = await resolveLaunch();
         signal.throwIfAborted();
+        if (agentId === "antigravity-acp") {
+          if (!dataRoot) throw new Error("Antigravity data root unavailable.");
+          const slot = await agySessionDirectory(
+            dataRoot,
+            context.request.sessionId,
+          );
+          if (activeAgySlots.has(slot))
+            throw new Error("Antigravity session is already running.");
+          activeAgySlots.add(slot);
+          agySlot = slot;
+          nativeImages = await createAgyNativeImages({
+            slot,
+            runId,
+            signal,
+            allowed: allowsNativeImageGeneration(context.request),
+            ingest: context.canvasMcp?.ingestNativeImage,
+            emit: (event) => channel.push(event),
+          });
+          const geminiDir = join(homedir(), ".gemini");
+          launch.args = [
+            ...launch.args,
+            "--gemini-dir",
+            geminiDir,
+            "--app-data-dir",
+            relative(geminiDir, slot),
+          ];
+        }
         const accountAgent = agentId === "claude-acp" ? "claude" : agentId;
         const env =
           accountAgent === "claude"
@@ -103,6 +141,13 @@ export function createAcpRun(
           cwd,
           env,
           runId,
+          ...(agentId === "antigravity-acp"
+            ? {
+                allowNativeImageGeneration: allowsNativeImageGeneration(
+                  context.request,
+                ),
+              }
+            : {}),
           processes: context.processes,
           ...(context.workspaceDir
             ? { workspaceDir: context.workspaceDir }
@@ -119,7 +164,8 @@ export function createAcpRun(
                 quotaReset = providerResetAt(content);
               return;
             }
-            const event = map(update);
+            const ownedByNativeImages = nativeImages?.handle(update) === true;
+            const event = ownedByNativeImages ? undefined : map(update);
             if (event) channel.push(event);
           },
         });
@@ -265,6 +311,7 @@ export function createAcpRun(
           sessionId,
           prompt,
         });
+        await nativeImages?.settle();
         if (quotaNotice) {
           channel.push({
             type: "run.failed",
@@ -287,6 +334,16 @@ export function createAcpRun(
           timestamp: new Date().toISOString(),
         });
       } catch (error) {
+        try {
+          await nativeImages?.settle();
+        } catch (settleError) {
+          console.warn(
+            "Antigravity image capture could not be settled:",
+            settleError instanceof Error
+              ? settleError.message
+              : "unknown error",
+          );
+        }
         if (signal.aborted)
           channel.push({
             type: "run.canceled",
@@ -335,6 +392,7 @@ export function createAcpRun(
         try {
           if (temporary) await rm(temporary, { recursive: true, force: true });
         } finally {
+          if (agySlot) activeAgySlots.delete(agySlot);
           leased?.release();
         }
       }

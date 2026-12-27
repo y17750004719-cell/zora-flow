@@ -1,3 +1,5 @@
+// Adapted from stablyai/orca (MIT), codex structured timeline, commit 8fd66e8.
+// Copyright (c) 2026 Lovecast Inc.
 import {
   type TokenUsage,
   type ZoraError,
@@ -14,6 +16,9 @@ const tools: Record<string, string> = {
   commandExecution: "bash",
   fileChange: "edit_file",
   imageView: "view_images",
+  webSearch: "web_search",
+  mcpToolCall: "mcp_tool",
+  plan: "plan",
 };
 
 type CodexFailure = { codexErrorInfo?: unknown; message?: unknown };
@@ -69,10 +74,12 @@ export function createCodexEventMapper(
   canvasServerName = "zora_canvas",
 ) {
   let usage: TokenUsage | undefined;
+  const plans = new Map<string, string>();
   return (method: string, params: unknown) => {
     const p = params as {
       delta?: string;
       itemId?: string;
+      plan?: unknown;
       item?: {
         id: string;
         type: string;
@@ -83,6 +90,10 @@ export function createCodexEventMapper(
         command?: unknown;
         exitCode?: unknown;
         changes?: unknown;
+        path?: unknown;
+        query?: unknown;
+        text?: unknown;
+        aggregatedOutput?: unknown;
       };
       tokenUsage?: {
         last: unknown;
@@ -111,10 +122,56 @@ export function createCodexEventMapper(
           messageId: p?.itemId,
         };
         break;
+      case "thread/compacted":
+        event = { ...base, type: "context.compacted" };
+        break;
+      case "item/plan/delta": {
+        const id = p?.itemId ?? "plan";
+        const text = safeToolDetail((plans.get(id) ?? "") + (p?.delta ?? ""));
+        plans.set(id, text);
+        event = {
+          ...base,
+          type: "tool.completed",
+          toolCallId: id,
+          toolName: "plan",
+          outputSummary: text,
+        };
+        break;
+      }
+      case "turn/plan/updated":
+        event = {
+          ...base,
+          type: "tool.completed",
+          toolCallId: "turn-plan",
+          toolName: "plan",
+          outputSummary: Array.isArray(p?.plan)
+            ? p.plan
+                .slice(0, 20)
+                .map((step) =>
+                  typeof step?.step === "string"
+                    ? safeToolDetail(step.step)
+                    : "",
+                )
+                .filter(Boolean)
+                .join("；") || "计划已更新"
+            : "计划已更新",
+        };
+        break;
       case "item/started":
       case "item/completed": {
         const item = p?.item;
         if (!item) break;
+        if (item.type === "contextCompaction") {
+          if (method === "item/completed")
+            event = { ...base, type: "context.compacted" };
+          break;
+        }
+        if (
+          item.type === "mcpToolCall" &&
+          item.server === canvasServerName &&
+          (method === "item/started" || !item.tool)
+        )
+          break;
         if (
           item.type === "mcpToolCall" &&
           item.server === canvasServerName &&
@@ -137,10 +194,22 @@ export function createCodexEventMapper(
           : undefined;
         if (!toolName) break;
         const details: Record<string, unknown> = {};
+        if (item.type === "imageView" && typeof item.path === "string")
+          details.path = item.path.split(/[\\/]/).pop();
+        if (item.type === "webSearch" && typeof item.query === "string")
+          details.query = safeToolDetail(item.query);
+        if (item.type === "mcpToolCall") {
+          details.server = safeToolDetail(item.server ?? "");
+          details.tool = safeToolDetail(item.tool ?? "");
+        }
+        if (item.type === "plan" && typeof item.text === "string")
+          details.text = safeToolDetail(item.text);
         if (includeWorkspaceDetails && item.type === "commandExecution") {
           if (typeof item.command === "string")
             details.command = safeToolDetail(item.command);
           if (Number.isInteger(item.exitCode)) details.exitCode = item.exitCode;
+          if (typeof item.aggregatedOutput === "string")
+            details.outputLength = item.aggregatedOutput.length;
         }
         if (
           includeWorkspaceDetails &&

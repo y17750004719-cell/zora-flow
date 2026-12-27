@@ -179,7 +179,7 @@ export async function* adaptDeepAgentStream(
           timestamp: now(),
           metadata: evt.data,
         });
-        if (parsed.success) {
+        if (parsed.success && parsed.data.metadata) {
           const key = `${parsed.data.metadata.historyVersion}:${evt.run_id}`;
           if (!seenCompactions.has(key)) {
             seenCompactions.add(key);

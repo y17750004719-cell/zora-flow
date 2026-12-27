@@ -40,9 +40,16 @@ export function reconcileImageJobBlocks(
 
         canvasNodeId: result.canvas_node_id,
         canvasInsertError: result.canvas_insert_error,
-        title: block.artifacts?.find(
-          (item) => item.type === (isVideo ? "video" : "image"),
-        )?.title,
+        title:
+          block.artifacts?.find(
+            (item) => item.type === (isVideo ? "video" : "image"),
+          )?.title ??
+          (typeof block.input?.title === "string"
+            ? block.input.title
+            : undefined) ??
+          (typeof block.output?.title === "string"
+            ? block.output.title
+            : undefined),
       });
       return {
         ...block,

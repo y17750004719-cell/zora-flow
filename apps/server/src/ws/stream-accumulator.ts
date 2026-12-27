@@ -64,12 +64,29 @@ export function createAssistantBlockAccumulator() {
           b.type === "tool" &&
           (b as ToolBlock).toolCallId === normalizedEvent.toolCallId,
       );
-      if (idx >= 0) {
-        const tool = assistantBlocks[idx] as ToolBlock;
-        assistantBlocks[idx] = {
+      {
+        const tool: ToolBlock =
+          idx >= 0
+            ? (assistantBlocks[idx] as ToolBlock)
+            : {
+                type: "tool",
+                toolCallId: normalizedEvent.toolCallId,
+                toolName: normalizedEvent.toolName,
+                status: "completed",
+                ...(normalizedEvent.input
+                  ? { input: normalizedEvent.input }
+                  : {}),
+              };
+        const completed: ToolBlock = {
           ...tool,
           status: "completed" as const,
+          ...(normalizedEvent.input && Object.keys(normalizedEvent.input).length
+            ? { input: { ...tool.input, ...normalizedEvent.input } }
+            : {}),
           completedAt: eventTime,
+          ...(normalizedEvent.durationMs !== undefined
+            ? { durationMs: normalizedEvent.durationMs }
+            : {}),
           ...(tool.startedAt !== undefined
             ? { durationMs: Math.max(0, eventTime - tool.startedAt) }
             : {}),
@@ -81,6 +98,8 @@ export function createAssistantBlockAccumulator() {
             ? { artifacts: normalizedEvent.artifacts }
             : {}),
         };
+        if (idx >= 0) assistantBlocks[idx] = completed;
+        else assistantBlocks.push(completed);
       }
     }
   }

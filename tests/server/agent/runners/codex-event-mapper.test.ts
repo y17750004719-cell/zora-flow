@@ -126,5 +126,38 @@ it("recognizes failed Canvas calls under the selected MCP server name", () => {
   });
   expect(
     map("item/completed", { item: { ...item, server: "zora_canvas" } }),
-  ).toBeUndefined();
+  ).toMatchObject({ toolName: "mcp_tool" });
+});
+
+it("maps search, external MCP, image names and compaction", () => {
+  const map = createCodexEventMapper("run", new CodexRateLimits());
+  expect(
+    map("item/started", { item: { id: "1", type: "webSearch", query: "art" } }),
+  ).toMatchObject({ toolName: "web_search", input: { query: "art" } });
+  expect(
+    map("item/started", {
+      item: { id: "2", type: "mcpToolCall", server: "other", tool: "lookup" },
+    }),
+  ).toMatchObject({ toolName: "mcp_tool" });
+  expect(
+    map("item/started", {
+      item: { id: "3", type: "imageView", path: "/Users/me/picture.png" },
+    }),
+  ).toMatchObject({ input: { path: "picture.png" } });
+  expect(map("thread/compacted", {})).toMatchObject({
+    type: "context.compacted",
+  });
+});
+
+it("retains plan deltas and the updated steps", () => {
+  const map = createCodexEventMapper("run", new CodexRateLimits());
+  map("item/plan/delta", { itemId: "plan", delta: "first " });
+  expect(
+    map("item/plan/delta", { itemId: "plan", delta: "step" }),
+  ).toMatchObject({ toolName: "plan", outputSummary: "first step" });
+  expect(
+    map("turn/plan/updated", {
+      plan: [{ step: "检查画布", status: "pending" }],
+    }),
+  ).toMatchObject({ toolName: "plan", outputSummary: "检查画布" });
 });
