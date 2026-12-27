@@ -1,7 +1,6 @@
 "use client";
 import { AgentBotAvatar } from "@/components/agent-bot-avatar";
 import { ZoraLogo } from "@/components/icons/zora-logo";
-import { ZoraLogoAnimated } from "@/components/icons/zora-logo-animated";
 import { useAuth } from "@/lib/auth-context";
 import { type BotProfileResponse, botApi } from "@/lib/bot-api";
 import { subscribeBotProfileChanges } from "@/lib/bot-profile-sync";
@@ -102,14 +101,10 @@ export function BotIdentityAvatar({
   if (fallback === "logo") {
     return (
       <span
-        className="inline-flex text-foreground/75"
+        className="inline-flex items-center justify-center text-foreground/75"
         style={{ width: size, height: size }}
       >
-        {working ? (
-          <ZoraLogoAnimated className="size-full" />
-        ) : (
-          <ZoraLogo className="size-full" />
-        )}
+        <ZoraLogo className="size-full" />
       </span>
     );
   }

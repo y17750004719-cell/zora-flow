@@ -125,6 +125,12 @@ describe("ChatMessage inline content", () => {
     );
     expect(screen.getByText(/已工作 0 秒/)).toBeInTheDocument();
     expect(
+      container.querySelector("[data-assistant-avatar] svg"),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector("[data-assistant-avatar] .animate-logo-float"),
+    ).not.toBeInTheDocument();
+    expect(
       container.querySelector("[data-assistant-avatar] > *"),
     ).toBeInTheDocument();
     expect(

@@ -76,6 +76,22 @@ export function BotIdentityPanel({
   const { confirm, dialog } = useConfirmDialog();
   const [menu, setMenu] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenu(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [menu]);
   async function save(patch: Parameters<typeof botApi.updateProfile>[1]) {
     try {
       await botApi.updateProfile(token, patch);
@@ -116,7 +132,7 @@ export function BotIdentityPanel({
   }, [upload]);
   return (
     <div className="flex items-center gap-4 rounded-xl bg-foreground/[0.035] p-4">
-      <div className="relative">
+      <div ref={menuRef} className="relative">
         <button
           type="button"
           aria-label="头像菜单"

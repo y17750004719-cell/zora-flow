@@ -337,7 +337,8 @@ const AssistantMessage = React.memo(function AssistantMessage({
             className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10"
           >
             <BotIdentityAvatar
-              size={24}
+              size={16}
+              imageSize={24}
               working={isStreaming && !terminalMeta?.status}
             />
           </span>

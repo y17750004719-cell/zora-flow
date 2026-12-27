@@ -97,3 +97,39 @@ it("edits inline with Enter and cancels with Escape", async () => {
   fireEvent.keyDown(tagline, { key: "Escape" });
   expect(api.updateProfile).toHaveBeenCalledTimes(1);
 });
+
+it("closes the avatar menu on outside click and Escape", () => {
+  const { unmount } = render(
+    <BotIdentityPanel
+      token="token"
+      refresh={async () => {}}
+      report={vi.fn()}
+      profile={{
+        avatarUrl: null,
+        profile: {
+          version: 1,
+          name: "Zora",
+          tagline: "",
+          avatarMode: "ghost",
+          ghostAvatar: DEFAULT_AGENT_AVATAR_CONFIG,
+          customAvatar: null,
+          personaPresetId: null,
+          updatedAt: "now",
+        },
+      }}
+    />,
+  );
+  const button = screen.getByRole("button", { name: "头像菜单" });
+  fireEvent.click(button);
+  fireEvent.mouseDown(document.body);
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button);
+  const remove = vi.spyOn(document, "removeEventListener");
+  unmount();
+  expect(remove).toHaveBeenCalledWith("mousedown", expect.any(Function));
+  expect(remove).toHaveBeenCalledWith("keydown", expect.any(Function));
+  remove.mockRestore();
+});

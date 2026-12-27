@@ -241,8 +241,6 @@ function SettingsPageContent() {
               {activeTab === "agent" && token && (
                 <ZoraBotSettingsSection
                   token={token}
-                  onNavigate={navigateTab}
-                  initialCanvasId={searchParams.get("canvasId") ?? undefined}
                   initialSection={searchParams.get("section") ?? undefined}
                 />
               )}

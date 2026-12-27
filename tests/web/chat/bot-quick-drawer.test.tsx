@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 afterEach(cleanup);
 const received = vi.hoisted(() => vi.fn());
 vi.mock("@/components/bot/zora-bot-settings-section", () => ({
+  botSettingsTitles: { soul: "灵魂" },
   ZoraBotSettingsSection: (props: unknown) => {
     received(props);
     return <div>共享设置</div>;
@@ -35,7 +36,12 @@ it("shows shared settings with canvas context and closes", () => {
   );
   expect(
     screen.getByRole("link", { name: "打开完整 Zora 助手设置" }),
-  ).toHaveAttribute("href", "/settings?tab=agent&canvasId=canvas");
-  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  ).toHaveAttribute("href", "/settings?tab=agent");
+  const back = screen.getByRole("button", { name: "返回对话" });
+  expect(back).toHaveAttribute("title", "返回对话");
+  fireEvent.click(back);
   expect(close).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(close).toHaveBeenCalledTimes(3);
 });

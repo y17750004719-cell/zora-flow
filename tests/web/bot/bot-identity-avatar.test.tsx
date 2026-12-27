@@ -42,7 +42,8 @@ it("loads an authenticated custom image and falls back on failure", async () => 
   const { rerender } = render(
     <BotIdentityAvatar
       fallback="ghost"
-      size={24}
+      size={16}
+      imageSize={24}
       profile={{ profile, avatarUrl: "/api/bot/avatar?v=12345678" }}
     />,
   );
@@ -52,6 +53,10 @@ it("loads an authenticated custom image and falls back on failure", async () => 
       "blob:test-avatar",
     ),
   );
+  expect(screen.getByRole("presentation")).toHaveStyle({
+    width: "24px",
+    height: "24px",
+  });
   expect(create).toHaveBeenCalled();
   rerender(
     <BotIdentityAvatar
@@ -78,10 +83,23 @@ it("loads an authenticated custom image and falls back on failure", async () => 
   expect(screen.getByText("幽灵头像")).toBeInTheDocument();
 });
 
-it("uses the project logo by default and animates while working", () => {
-  const { container, rerender } = render(<BotIdentityAvatar size={24} />);
+it("uses the static project logo both at rest and while working", () => {
+  const { container, rerender } = render(
+    <BotIdentityAvatar size={16} imageSize={24} />,
+  );
   expect(container.querySelector("svg")).toBeInTheDocument();
+  expect(container.firstElementChild).toHaveStyle({
+    width: "16px",
+    height: "16px",
+  });
   expect(screen.queryByText("幽灵头像")).not.toBeInTheDocument();
   rerender(<BotIdentityAvatar size={24} working />);
-  expect(container.querySelector(".animate-logo-float")).toBeInTheDocument();
+  expect(container.querySelector("svg")).toBeInTheDocument();
+  expect(container.firstElementChild).toHaveClass(
+    "items-center",
+    "justify-center",
+  );
+  expect(
+    container.querySelector(".animate-logo-float"),
+  ).not.toBeInTheDocument();
 });
