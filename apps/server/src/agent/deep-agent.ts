@@ -23,6 +23,7 @@ import {
   todoListMiddleware,
 } from "langchain";
 import { resolveModelContext } from "../config/model-profiles.js";
+import type { BotStorageService } from "../features/bot/bot-storage-service.js";
 import type { AgentMediaPreferences } from "./agent-config.js";
 import { contextBudget, geminiOutputBudget } from "./context-budget.js";
 import type { PendingQuestionRegistry } from "./pending-question-registry.js";
@@ -74,6 +75,8 @@ export type ZoraAgent = Pick<
 > & { dispose?: () => void };
 
 export type ZoraAgentFactory = (options: {
+  botService?: BotStorageService | undefined;
+  botContextBlock?: string | undefined;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;
 
@@ -95,6 +98,8 @@ export type ZoraAgentFactory = (options: {
 }) => ZoraAgent;
 
 export function createZoraDeepAgent(options: {
+  botService?: BotStorageService | undefined;
+  botContextBlock?: string | undefined;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;
 
@@ -171,9 +176,12 @@ export function createZoraDeepAgent(options: {
       "\n\n当前未启用图片搜索连接。需要关键词搜图时，请引导用户前往「设置 → 供应商连接」配置。";
   }
 
+  if (options.botContextBlock) systemPrompt += `\n\n${options.botContextBlock}`;
+
   const webImageProxyRegistry =
     options.webImageProxyRegistry ?? new WebImageProxyRegistry();
   const imageVision = createImageVision({
+    botService: options.botService,
     webImageProxyRegistry,
     webImagePersistService: options.webImagePersistService,
     createUserClient,
@@ -182,6 +190,7 @@ export function createZoraDeepAgent(options: {
       : {}),
   });
   const tools = createMainAgentTools(backend, {
+    botService: options.botService,
     pendingQuestions: options.pendingQuestions,
     webImageProxyRegistry,
     imageVision,
@@ -246,8 +255,16 @@ export function createZoraDeepAgent(options: {
       }),
     ] as const,
   });
+  const excludedSubagentTools = new Set([
+    "generate_image",
+    "ask_user",
+    "remember_fact",
+    "forget_fact",
+    "read_memory_topic",
+    "update_soul",
+  ]);
   const delegatedTools = tools.filter(
-    ({ name }) => name !== "generate_image" && name !== "ask_user",
+    ({ name }) => !excludedSubagentTools.has(name),
   );
   // Assemble the public DeepAgents middleware explicitly so there is one budget/summary owner.
   const middleware = makeMiddleware(true);

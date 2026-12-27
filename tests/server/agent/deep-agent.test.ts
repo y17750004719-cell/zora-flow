@@ -637,3 +637,46 @@ it("exposes ask_user only to the main agent", async () => {
     pendingQuestions.dispose();
   }
 });
+
+it("limits bot tools to the main agent and injects its context", async () => {
+  const { BotStorageService } = await import(
+    "../../../apps/server/src/features/bot/bot-storage-service.js"
+  );
+  const agent = createLoomicDeepAgent({
+    env: testEnv([deepSeekConnection("test-key")]),
+    canvasId: "canvas",
+    botService: new BotStorageService("/tmp/zora-unused-bot-test"),
+    botContextBlock: "<zora_bot_context>fresh memory</zora_bot_context>",
+  });
+  try {
+    const main = vi.mocked(createAgent).mock.lastCall?.[0];
+    const subagents = vi.mocked(createSubAgentMiddleware).mock.lastCall?.[0];
+    const mainNames =
+      main?.tools?.map((tool) =>
+        typeof tool === "object" && "name" in tool ? tool.name : undefined,
+      ) ?? [];
+    for (const name of [
+      "remember_fact",
+      "forget_fact",
+      "read_memory_topic",
+      "update_soul",
+    ]) {
+      expect(mainNames).toContain(name);
+      expect(subagents?.defaultTools?.map((tool) => tool.name)).not.toContain(
+        name,
+      );
+      for (const subagent of subagents?.subagents ?? [])
+        if ("tools" in subagent)
+          expect(
+            subagent.tools?.map((tool) =>
+              typeof tool === "object" && "name" in tool
+                ? tool.name
+                : undefined,
+            ),
+          ).not.toContain(name);
+    }
+    expect(main?.systemPrompt).toContain("fresh memory");
+  } finally {
+    agent.dispose?.();
+  }
+});

@@ -4,6 +4,7 @@ import { ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT } from "../prompts/external-agent-sys
 import type { prepareRunnerAttachments } from "../runners/attachments.js";
 import { AsyncPushChannel } from "../runners/event-channel.js";
 import type { ExternalAgentRunContext } from "../runners/types.js";
+import { buildRunBotContext } from "./bot-run-context.js";
 import { isTerminalEvent } from "./run-persistence.js";
 import type {
   CreateAgentRuntimeOptions,
@@ -58,12 +59,15 @@ export async function* wrapExternalEventsWithMcpBridge({
   try {
     const token = bridge.registerRun({ runId: run.runId, signal, tools });
     signal.addEventListener("abort", abort, { once: true });
+    const botContextBlock = await buildRunBotContext(options, run);
     const driverContext = {
       ...context,
       canvasMcp: {
         url: `http://127.0.0.1:${options.env.port}/api/mcp/canvas`,
         token,
-        systemPrompt: ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT,
+        systemPrompt: [ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT, botContextBlock]
+          .filter(Boolean)
+          .join("\n\n"),
         consumeToolStart(name: string) {
           const count = mcpStarts.get(name) ?? 0;
           if (!count) return false;

@@ -51,6 +51,7 @@ export function createProductionBackendFactory(
 
   const factory: BackendFactory = (stateAndStore) => {
     const routes: Record<string, BackendProtocol> = {
+      // @deprecated Read-only legacy route; active bot memory lives in data/bot.
       "/memories/": new StoreBackend(stateAndStore, {
         namespace: ["projects", canvasId, "memories"],
       }),

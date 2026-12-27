@@ -5,6 +5,7 @@ import type { RuntimeAgentRunnerConfigStore } from "../../config/runtime-agent-r
 import type { LocalClient } from "../../database/user.js";
 import type { AgentRunMetadataService } from "../../features/agent-runs/agent-run-service.js";
 import type { ViewerService } from "../../features/bootstrap/ensure-user-foundation.js";
+import type { BotStorageService } from "../../features/bot/bot-storage-service.js";
 import type { ChatService } from "../../features/chat/chat-service.js";
 import type { ThreadService } from "../../features/chat/thread-service.js";
 import type { WebImageProxyRegistry } from "../../features/web-images/proxy-token-registry.js";
@@ -39,6 +40,7 @@ export type RuntimeRunRecord = RunCreateRequest & {
 };
 
 export type RuntimeBaseOptions = {
+  botService?: BotStorageService;
   pendingQuestions?: PendingQuestionRegistry;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;

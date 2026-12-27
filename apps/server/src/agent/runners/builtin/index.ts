@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { buildRunBotContext } from "../../runtime/bot-run-context.js";
 
 import { HumanMessage } from "@langchain/core/messages";
 import type { PutOperation } from "@langchain/langgraph-checkpoint";
@@ -304,7 +305,10 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
           });
         }
 
+        const botContextBlock = await buildRunBotContext(options, run);
         agent = resolvedAgentFactory({
+          ...(options.botService ? { botService: options.botService } : {}),
+          ...(botContextBlock ? { botContextBlock } : {}),
           pendingQuestions: options.pendingQuestions,
           backendResult,
           webImageProxyRegistry: options.webImageProxyRegistry,

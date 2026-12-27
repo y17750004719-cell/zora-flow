@@ -106,3 +106,38 @@ it("always provides link previews and only enables image search with an eligible
     ]),
   );
 });
+
+it("allows controlled bot tools and denies raw writes through both middleware gates", async () => {
+  const names = [
+    "remember_fact",
+    "forget_fact",
+    "read_memory_topic",
+    "update_soul",
+    "write_file",
+    "edit_file",
+    "execute",
+    "bash",
+    "shell",
+  ];
+  const tools = names.map((name) => ({ name }));
+  let filtered: string[] = [];
+  await readonlyToolsMiddleware.wrapModelCall?.(
+    { tools } as never,
+    async (request) => {
+      filtered = request.tools.map((entry) => String(entry.name));
+      return {} as never;
+    },
+  );
+  expect(filtered).toEqual(names.slice(0, 4));
+  for (const name of names) {
+    let called = false;
+    await readonlyToolsMiddleware.wrapToolCall?.(
+      { toolCall: { name, id: "id", args: {} } } as never,
+      async () => {
+        called = true;
+        return {} as never;
+      },
+    );
+    expect(called).toBe(names.indexOf(name) < 4);
+  }
+});

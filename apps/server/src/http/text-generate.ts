@@ -24,7 +24,7 @@ import type { SettingsService } from "../features/settings/settings-service.js";
 import { structuredLogger } from "../utils/structured-logger.js";
 import { requireAuth, sendDomainError } from "./route-helpers.js";
 
-function resolveModel(model: string, env: ServerEnv) {
+export function resolveModel(model: string, env: ServerEnv) {
   try {
     const specifier = resolveAgentModelSpecifier({ ...env, agentModel: model });
     const separator = specifier.indexOf(":");

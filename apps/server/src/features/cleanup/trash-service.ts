@@ -19,6 +19,7 @@ import {
 import { insertRecord, isVisibleRecord } from "../../database/records.js";
 import type { LocalClient } from "../../database/repositories.js";
 import { isWithinRoot } from "../../lib/path-within.js";
+import { safeBotPath, validateCanvasId } from "../bot/bot-path-guard.js";
 import {
   DELETION_GRACE_MS,
   synchronizeAssetReferences,
@@ -385,6 +386,13 @@ export function createTrashService(client: LocalClient) {
         ? oldTrashPath
         : await backup(state, selected, table, row, now);
     promoteCanvas(state, selected);
+    for (const canvas of tableRows(selected, "canvases")) {
+      const canvasId = validateCanvasId(String(canvas.id));
+      moves.push({
+        source: await safeBotPath(db.root, "projects", canvasId),
+        destination: join(folder, "removed-bot-projects", canvasId),
+      });
+    }
     for (const [name, records] of Object.entries(selected)) {
       const removed = new Set(records);
       state[name] = tableRows(state, name).filter(

@@ -1,8 +1,10 @@
 import type { StructuredTool } from "@langchain/core/tools";
 import type { BackendFactory, BackendProtocol } from "deepagents";
+import type { BotStorageService } from "../../features/bot/bot-storage-service.js";
 import type { AgentMediaPreferences } from "../agent-config.js";
 import type { PendingQuestionRegistry } from "../pending-question-registry.js";
 import { createAskUserTool } from "./ask-user.js";
+import { createBotMemoryTools } from "./bot-memory-tools.js";
 
 import type { ProviderConnection } from "../../config/env.js";
 import type { LocalClient } from "../../database/user.js";
@@ -64,6 +66,7 @@ const imageSearchRouter = new ImageSearchRouter();
 export function createMainAgentTools(
   backend: BackendProtocol | BackendFactory,
   deps: {
+    botService?: BotStorageService | undefined;
     pendingQuestions?: PendingQuestionRegistry | undefined;
     createUserClient: (accessToken: string) => LocalClient;
     imageVision: ImageVision;
@@ -98,6 +101,9 @@ export function createMainAgentTools(
     }),
     // File persistence and image editing mutate user content and are disabled.
   ];
+
+  if (deps.botService)
+    tools.push(...createBotMemoryTools(deps.botService, deps.createUserClient));
 
   if (deps.pendingQuestions)
     tools.push(createAskUserTool(deps.pendingQuestions));

@@ -47,6 +47,10 @@ import {
 import { structuredLogger } from "../utils/structured-logger.js";
 
 const canvasToolNames = new Set([
+  "remember_fact",
+  "forget_fact",
+  "read_memory_topic",
+  "update_soul",
   "inspect_canvas",
   "list_images",
   "view_images",
@@ -86,6 +90,7 @@ export async function createCanvasMcpTools(
   const persistence = await options.agentPersistenceService?.getPersistence();
   const ledgerStore = createCreativeLedgerStore(persistence?.store);
   const imageVision = createImageVision({
+    botService: options.botService,
     createUserClient,
     webImageProxyRegistry: options.webImageProxyRegistry,
     webImagePersistService: options.webImagePersistService,
@@ -165,6 +170,7 @@ export async function createCanvasMcpTools(
       createUserClient,
       imageVision,
       mediaPreferences,
+      botService: options.botService,
       ...mediaTasks,
       providerConnections: options.env.providerConnections,
       ...(options.webImageProxyRegistry

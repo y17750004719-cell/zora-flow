@@ -1,5 +1,7 @@
 import type { ContentBlock } from "@zora/shared";
 import type { LocalClient } from "../../database/user.js";
+import { assetExists } from "../../features/bot/bot-anchor-service.js";
+import type { BotStorageService } from "../../features/bot/bot-storage-service.js";
 import { reconcileImageJobBlocks } from "../../features/jobs/image-job-results.js";
 import { readLocalAsset } from "../../features/uploads/upload-service.js";
 import { downloadImageBuffer } from "../../generation/utils.js";
@@ -97,6 +99,7 @@ export async function loadImageScope(
 export async function collectImages(
   client: LocalClient,
   scope: Awaited<ReturnType<typeof loadImageScope>>,
+  botService?: BotStorageService,
 ): Promise<CatalogImage[]> {
   const { data: jobs, error: jobError } = await client
     .from("background_jobs")
@@ -222,7 +225,21 @@ export async function collectImages(
   for (const group of [...messageGroups.values()].reverse())
     for (const image of group)
       image.conversationImageIndex = ++conversationImageIndex;
+  const anchors: CatalogImage[] = [];
+  if (botService)
+    for (const anchor of await botService.anchors(scope.canvas.id)) {
+      if (await assetExists(client, scope.workspaceId, anchor.assetRef))
+        anchors.push({
+          imageRef: anchor.assetRef,
+          assetId: anchor.assetRef.slice(6),
+          source: "canvas",
+          name: anchor.label,
+          description: anchor.roleNote,
+          createdAt: anchor.createdAt,
+        });
+    }
   const all = [
+    ...anchors,
     ...workflowImages(scope.canvas.content, scope.canvas.updated_at),
     ...images,
   ];

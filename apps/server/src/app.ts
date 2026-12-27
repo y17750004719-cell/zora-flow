@@ -32,10 +32,13 @@ import { createCodexRunner } from "./agent/runners/codex/index.js";
 import { resolveCodexBinary } from "./agent/runners/codex/probe.js";
 import { buildSanitizedCodexEnv } from "./agent/runners/codex/sandbox.js";
 import { clearVisionSupportCache } from "./agent/visual-critic.js";
+import { BotStorageService } from "./features/bot/bot-storage-service.js";
 import { readImageToolAsset } from "./features/jobs/image-erase.js";
 import { createSkillService } from "./features/skills/skill-service.js";
 import { registerAgentCenterRoutes } from "./http/agent-center.js";
 import { registerAgentRunnerRoutes } from "./http/agent-runners.js";
+import { registerBotTidyUpRoutes } from "./http/bot-tidy-up-routes.js";
+import { registerBotRoutes } from "./http/bot.js";
 import { registerMidjourneyRoutes } from "./http/midjourney.js";
 import { registerProviderAccountRoutes } from "./http/provider-accounts.js";
 import { registerCanvasMcpServer } from "./mcp/canvas-mcp-server.js";
@@ -193,6 +196,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const webImageProxyRegistry = new WebImageProxyRegistry();
   const webImageProxyService = new WebImageProxyService(webImageProxyRegistry);
   const createUserClient = createLocalClientFactory(env);
+  const botService = new BotStorageService(env.dataRoot);
   let adminClient: ReturnType<typeof createLocalClient> | undefined;
   const getAdminClient = () => {
     adminClient ??= createLocalClient(env);
@@ -413,6 +417,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     invalidateCodexProbe: () => codexRunner?.invalidateAccountProbe?.(),
   });
   const agentRuns = createAgentRunService({
+    botService,
     pendingQuestions,
     mcpRunBridge,
     runnerConfigStore,
@@ -568,6 +573,22 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void registerWorkflowCanvasRoutes(app, {
     auth,
     workflowCanvasService,
+  });
+  registerBotRoutes(app, {
+    auth,
+    agentPersistenceService,
+    storage: botService,
+    createUserClient,
+    viewerService,
+    settingsService,
+  });
+  registerBotTidyUpRoutes(app, {
+    auth,
+    storage: botService,
+    env,
+    createUserClient,
+    viewerService,
+    settingsService,
   });
   void registerSettingsRoutes(app, {
     auth,

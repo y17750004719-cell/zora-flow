@@ -5,6 +5,7 @@ import { createMiddleware, tool } from "langchain";
 import sharp from "sharp";
 import { z } from "zod";
 import type { LocalClient } from "../database/user.js";
+import type { BotStorageService } from "../features/bot/bot-storage-service.js";
 import type { WebImageProxyRegistry } from "../features/web-images/proxy-token-registry.js";
 import type { WebImagePersistService } from "../features/web-images/web-image-persist-service.js";
 import { getAgentConfigurable } from "./agent-config.js";
@@ -49,6 +50,7 @@ export function executionKey(runtime: unknown) {
 }
 
 export function createImageVision(deps: {
+  botService?: BotStorageService | undefined;
   createUserClient: (accessToken: string) => LocalClient;
   localStorageRoot?: string;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
@@ -67,7 +69,7 @@ export function createImageVision(deps: {
       throw new Error("Image access requires an authenticated run.");
     const client = deps.createUserClient(config.access_token);
     const scope = await loadImageScope(client, config);
-    const images = await collectImages(client, scope);
+    const images = await collectImages(client, scope, deps.botService);
     const recent = [
       ...(generated.get(contextKey(runtime))?.values() ?? []),
       ...webImages.assets(contextKey(runtime)),

@@ -602,3 +602,24 @@ it("requires restoring parents before restoring a deleted child", async () => {
   await f.trash.restore("projects", project.id, f.now + DAY);
   await f.trash.restore("canvases", canvas.id, f.now + DAY);
 });
+
+it("keeps bot project data during recovery and removes it on permanent purge", async () => {
+  const f = await fixture();
+  const project = await f.project("Bot memory cleanup");
+  const folder = join(
+    f.client.database.root,
+    "bot",
+    "projects",
+    project.canvas.id,
+  );
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "MEMORY.md"), "private project memory");
+  await f.trash.delete("projects", project.project.id, false, f.now);
+  expect(await readFile(join(folder, "MEMORY.md"), "utf8")).toBe(
+    "private project memory",
+  );
+  await f.trash.cleanup(f.now + 7 * DAY);
+  await expect(readFile(join(folder, "MEMORY.md"))).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+});
