@@ -1,5 +1,6 @@
 "use client";
 
+import type { BotMemoryState } from "@/lib/bot-api";
 import type { WebReferenceImage } from "@zora/shared";
 import { type ReactNode, createContext, useContext } from "react";
 
@@ -14,6 +15,9 @@ type ChatCanvasActions = {
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   sessionId: string | null;
+  canvasId?: string;
+  botMemoryState?: BotMemoryState | null;
+  onRefreshBotMemory?: () => Promise<void>;
   // Resumed turns can contain tools from several stored messages.
   toolMessageIds: ReadonlyMap<string, string>;
 };

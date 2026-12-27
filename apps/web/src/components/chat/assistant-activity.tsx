@@ -3,6 +3,7 @@
 import type { ThinkingBlock, ToolBlock } from "@zora/shared";
 import { ChevronRight, ListTree, LoaderCircle } from "lucide-react";
 import { useState } from "react";
+import { NativeChatMemoryPill } from "./native-chat-memory-pill";
 import { NativeChatQuestionReceipt } from "./native-chat-question-receipt";
 import { NativeChatReasoningRow } from "./native-chat-reasoning-row";
 import { NativeChatToolLine } from "./native-chat-tool-line";
@@ -29,7 +30,12 @@ export function AssistantActivity({
   const groups: (ThinkingBlock | ToolBlock | ToolBlock[])[] = [];
   for (const step of steps) {
     if (step.type === "thinking") groups.push(step);
-    else if (step.toolName === "ask_user") groups.push(step);
+    else if (
+      ["ask_user", "remember_fact", "forget_fact", "update_soul"].includes(
+        step.toolName,
+      )
+    )
+      groups.push(step);
     else {
       const last = groups.at(-1);
       if (Array.isArray(last)) last.push(step);
@@ -40,6 +46,14 @@ export function AssistantActivity({
     <>
       {groups.map((group, index) => {
         if (!Array.isArray(group)) {
+          if (group.type === "tool" && group.toolName !== "ask_user")
+            return (
+              <NativeChatMemoryPill
+                key={group.toolCallId}
+                block={group}
+                accessToken={accessToken}
+              />
+            );
           if (group.type === "tool")
             return (
               <NativeChatQuestionReceipt key={group.toolCallId} block={group} />

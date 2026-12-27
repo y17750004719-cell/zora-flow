@@ -1,6 +1,7 @@
 export type CanvasImageItem = {
   kind: "canvas-image";
   id: string;
+  nodeId?: string;
   name: string;
   thumbnailUrl: string;
   assetId: string;

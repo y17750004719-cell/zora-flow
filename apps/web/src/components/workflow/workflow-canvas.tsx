@@ -667,6 +667,14 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           chatOpen={chatOpen}
           setChatOpen={setChatOpen}
           onWidthChange={setSidebarWidth}
+          onFocusCanvasNode={(id) => {
+            const node = graph.nodesRef.current.find((item) => item.id === id);
+            if (!node) return;
+            graph.setNodes((items) =>
+              items.map((item) => ({ ...item, selected: item.id === id })),
+            );
+            focusNode(node);
+          }}
           getCanvasVisibleBounds={getCanvasVisibleBounds}
           images={images}
           selectedImageIds={selectedImageIds}

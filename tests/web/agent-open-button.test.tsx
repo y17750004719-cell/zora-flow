@@ -233,7 +233,7 @@ describe("AgentOpenButton", () => {
     );
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
-      screen.getByRole("menuitem", { name: "Bot 外观设置" }),
+      screen.getByRole("menuitem", { name: "Zora 助手设置" }),
     );
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(document.activeElement).toBe(button);

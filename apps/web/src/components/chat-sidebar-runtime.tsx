@@ -1,5 +1,6 @@
 "use client";
 import type { AddWebImageToCanvas } from "@/components/chat/chat-canvas-actions-context";
+import { notifyBotProfileChanged } from "@/lib/bot-profile-sync";
 import { useChatSidebarAgentConfig } from "../hooks/use-chat-sidebar-agent-config";
 import { useChatSidebarInitialPrompt } from "../hooks/use-chat-sidebar-initial-prompt";
 import { useChatSidebarJobPolling } from "../hooks/use-chat-sidebar-job-polling";
@@ -39,6 +40,7 @@ type ChatSidebarProps = {
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   canvasId: string;
+  onFocusCanvasNode?: ((id: string) => void) | undefined;
   open: boolean;
   onToggle: () => void;
   onAgentBusyChange?: (busy: boolean) => void;
@@ -67,6 +69,7 @@ export function ChatSidebar({
   addedWebImages,
   onAddWebImageToCanvas,
   canvasId,
+  onFocusCanvasNode,
   open,
   onToggle,
   onAgentBusyChange,
@@ -228,6 +231,16 @@ export function ChatSidebar({
   const handleStreamEvent = useCallback(
     (event: StreamEvent, sessionId: string) => {
       pendingQuestion.handleEvent(event);
+      if (
+        event.type === "tool.completed" &&
+        [
+          "remember_fact",
+          "forget_fact",
+          "read_memory_topic",
+          "update_soul",
+        ].includes(event.toolName)
+      )
+        notifyBotProfileChanged();
       if (event.type === "billing.error")
         setBillingError({
           message: event.message,
@@ -387,6 +400,9 @@ export function ChatSidebar({
       messageQueue={messageQueue}
       onQueued={clearComposerAttachments}
       accessToken={accessToken}
+      canvasId={canvasId}
+      onFocusCanvasNode={onFocusCanvasNode}
+      onRequestCanvasImages={onRequestCanvasImages}
       sessionStats={sessionStats}
       sessions={sessions}
       activeSessionId={activeSessionId}

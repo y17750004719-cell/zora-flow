@@ -26,6 +26,10 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  remember_fact: { label: "记住偏好", icon: "tool" },
+  forget_fact: { label: "遗忘记忆", icon: "tool" },
+  read_memory_topic: { label: "读取记忆主题", icon: "tool" },
+  update_soul: { label: "更新灵魂", icon: "tool" },
   ask_user: { label: "确认方案", icon: "tool" },
   image_search: { label: "搜索参考图", icon: "search" },
   list_image_models: { label: "查看模型目录", icon: "search" },

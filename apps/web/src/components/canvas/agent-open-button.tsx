@@ -1,6 +1,6 @@
 "use client";
 
-import { AgentBotAvatar } from "@/components/agent-bot-avatar";
+import { BotIdentityAvatar } from "@/components/bot/bot-identity-avatar";
 import { usePrefersReducedMotion } from "@/components/ui/motif/use-prefers-reduced-motion";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import {
@@ -354,13 +354,12 @@ export function AgentOpenButton({
           visibility: positionReady ? "visible" : "hidden",
         }}
       >
-        <AgentBotAvatar
-          config={avatarConfig}
-          state={busy ? "working" : "default"}
+        <BotIdentityAvatar
+          fallback="ghost"
+          ghostConfig={avatarConfig}
+          working={busy}
           size={avatarConfig.size}
           surfaceTheme={canvasSurfaceTheme}
-          decorative
-          className="pointer-events-none"
         />
       </button>
       {menu && (
@@ -392,7 +391,7 @@ export function AgentOpenButton({
               buttonRef.current?.focus();
               measure();
             }}
-            className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-accent disabled:opacity-50"
+            className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-foreground/10 disabled:opacity-50"
           >
             恢复默认位置
           </button>
@@ -405,9 +404,9 @@ export function AgentOpenButton({
               buttonRef.current?.focus();
               void onOpenAppearanceSettings?.().catch(() => undefined);
             }}
-            className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-accent"
+            className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-foreground/10"
           >
-            Bot 外观设置
+            Zora 助手设置
           </button>
         </div>
       )}

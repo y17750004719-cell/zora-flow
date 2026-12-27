@@ -25,6 +25,7 @@ export function WorkflowWorkspaceChrome({
   chatOpen,
   setChatOpen,
   onWidthChange,
+  onFocusCanvasNode,
   addedWebImages,
   onAddWebImageToCanvas,
   getCanvasVisibleBounds,
@@ -48,6 +49,7 @@ export function WorkflowWorkspaceChrome({
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   onWidthChange: (width: number) => void;
+  onFocusCanvasNode: (id: string) => void;
   getCanvasVisibleBounds?: (() => CanvasVisibleBounds | undefined) | undefined;
   images: CanvasImageItem[];
   selectedImageIds: string[];
@@ -139,6 +141,7 @@ export function WorkflowWorkspaceChrome({
           onAddWebImageToCanvas={onAddWebImageToCanvas}
           accessToken={accessToken}
           canvasId={canvas.id}
+          onFocusCanvasNode={onFocusCanvasNode}
           open={chatOpen}
           onToggle={() => setChatOpen(!chatOpen)}
           onAgentBusyChange={setAgentBusy}

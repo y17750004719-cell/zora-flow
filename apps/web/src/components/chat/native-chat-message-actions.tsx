@@ -2,6 +2,7 @@
 "use client";
 import { ArrowUpToLine, Check, Copy, Reply, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { RememberPreferencePopover } from "./remember-preference-popover";
 
 export function NativeChatMessageActions({
   text,
@@ -43,6 +44,7 @@ export function NativeChatMessageActions({
       className={`flex items-center gap-1 text-xs text-[var(--chat-hint)] ${isLatest ? "" : "opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100"}`}
       aria-label="消息操作"
     >
+      <RememberPreferencePopover text={text} />
       <button
         type="button"
         onClick={() => void copy()}

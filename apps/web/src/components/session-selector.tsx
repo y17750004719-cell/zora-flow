@@ -9,6 +9,7 @@ type SessionSelectorProps = {
   onSelect: (sessionId: string) => void;
   onNewChat: () => void;
   onDelete: (sessionId: string) => void;
+  compact?: boolean;
 };
 
 function HistoryIcon({ className }: { className?: string }) {
@@ -81,6 +82,7 @@ export function SessionSelector({
   onSelect,
   onNewChat,
   onDelete,
+  compact = false,
 }: SessionSelectorProps) {
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const [open, setOpen] = useState(false);
@@ -129,7 +131,10 @@ export function SessionSelector({
   return (
     <div className="flex items-center gap-1.5">
       {/* History toggle */}
-      <div className="relative" ref={panelRef}>
+      <div
+        className={compact ? "relative flex min-w-0" : "relative"}
+        ref={panelRef}
+      >
         <button
           type="button"
           onClick={() => {
@@ -137,9 +142,13 @@ export function SessionSelector({
             setConfirmingId(null);
             setSearch("");
           }}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+          className={
+            compact
+              ? "inline-flex max-w-full items-center gap-1 text-xs leading-4 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              : "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+          }
         >
-          <HistoryIcon className="h-3.5 w-3.5" />
+          {!compact && <HistoryIcon className="h-3.5 w-3.5" />}
           <span className="max-w-[140px] truncate">
             {activeSession?.title ?? "History"}
           </span>
@@ -247,14 +256,16 @@ export function SessionSelector({
       </div>
 
       {/* New chat button */}
-      <button
-        type="button"
-        onClick={onNewChat}
-        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-        title="New Chat"
-      >
-        <NewChatIcon className="h-5 w-5" />
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          onClick={onNewChat}
+          className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+          title="New Chat"
+        >
+          <NewChatIcon className="h-5 w-5" />
+        </button>
+      )}
     </div>
   );
 }

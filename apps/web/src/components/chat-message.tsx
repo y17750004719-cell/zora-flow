@@ -5,6 +5,7 @@ import React, { useMemo } from "react";
 
 import type { ActivityMeta, ContentBlock } from "@zora/shared";
 import { Check, Copy } from "lucide-react";
+import { BotIdentityAvatar } from "./bot/bot-identity-avatar";
 import {
   type ActivityStep,
   AssistantActivity,
@@ -16,8 +17,7 @@ import { MentionPill } from "./chat/mention-pill";
 import { NativeChatMessageActions } from "./chat/native-chat-message-actions";
 import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
 import { NativeChatTurnStatus } from "./chat/native-chat-turn-status";
-import { ZoraLogo } from "./icons/zora-logo";
-import { ZoraLogoAnimated } from "./icons/zora-logo-animated";
+import { RememberPreferencePopover } from "./chat/remember-preference-popover";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -186,6 +186,15 @@ const UserMessage = React.memo(function UserMessage({
               <Copy className="size-3.5" />
             )}
           </button>
+          <span className="opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
+            <RememberPreferencePopover
+              text={editorBlocks
+                .map((block) =>
+                  block.type === "text" ? block.text : `@${block.label}`,
+                )
+                .join("")}
+            />
+          </span>
         </div>
       )}
     </motion.div>
@@ -327,11 +336,10 @@ const AssistantMessage = React.memo(function AssistantMessage({
             data-assistant-avatar
             className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10"
           >
-            {isStreaming && !terminalMeta?.status ? (
-              <ZoraLogoAnimated className="size-4 text-foreground/75" />
-            ) : (
-              <ZoraLogo className="size-4 text-foreground/75" />
-            )}
+            <BotIdentityAvatar
+              size={24}
+              working={isStreaming && !terminalMeta?.status}
+            />
           </span>
           {isStreaming && !terminalMeta?.status ? (
             <NativeChatTurnStatus

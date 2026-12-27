@@ -52,3 +52,23 @@ These components adapt stablyai/orca at commit `6c9fe0e25c2c713227f306b6ad7144f6
 ## Provider brand artwork
 
 Claude, DeepSeek, Cursor, GitHub Copilot, MiniMax, and X icons are from [Simple Icons](https://github.com/simple-icons/simple-icons), licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The OpenAI icon is the historical Simple Icons artwork obtained from [IconsDB](https://iconsdb.app/icon/simple-icons/openai). The Antigravity icon is from [Google Antigravity press assets](https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg). Brand names and marks remain the property of their respective owners.
+
+## Bot soul and memory design
+
+The following implementations adapt design and behavior from stablyai/orca at
+commit `01a1c30f7c14377447543bff090d305c3462111c` (MIT, Copyright (c) 2026
+Lovecast Inc.). The MIT license text appears above. Source-to-target mapping:
+
+- `src/main/bots/soul-memory/bot-memory-ops.ts` and `bot-memory-tidy-up-ops-prompt.ts` → `apps/server/src/features/bot/bot-tidy-up-ops.ts`.
+- `bot-memory-tidy-up-draft.ts` and `bot-memory-tidy-up-apply.ts` → `apps/server/src/features/bot/bot-tidy-up-service.ts`.
+- `bot-memory-history.ts` and `bot-memory-record.ts` → `apps/server/src/features/bot/bot-history-store.ts`.
+- `bot-memory-editor-save.ts` → `apps/server/src/features/bot/bot-path-guard.ts`.
+- `bot-turn-memory-receipt.ts` → `apps/web/src/components/chat/native-chat-memory-pill.tsx`.
+- `src/renderer/src/components/bots/soul-memory/BotTidyUpReview.tsx` and `use-bot-tidy-up.ts` → `apps/web/src/components/bot/bot-tidy-up-review-dialog.tsx`.
+- `src/renderer/src/components/bots/settings-view/BotMemoryTopicFiles.tsx` → `apps/web/src/components/bot/bot-topic-files-panel.tsx`.
+- `use-bot-picture-paste.ts` → `apps/web/src/components/bot/bot-identity-panel.tsx`.
+- `BotSettingsView.tsx` → `apps/web/src/hooks/use-bot-workspace.ts` and `apps/web/src/components/chat/bot-quick-drawer.tsx`.
+
+The Zora assistant settings rows, inline identity editor and subpage composition adapt `BotSettingsRows.tsx`, `BotNameInlineEdit.tsx`, and `BotSettingsSubpage.tsx` from stablyai/orca at commit `01a1c30f7c14377447543bff090d305c3462111c`, MIT License, Copyright (c) 2026 Lovecast Inc. The topic files panel also adapts `BotMemoryTopicFiles.tsx` from that commit.
+
+The memory and soul panels adapt `BotMemoryList.tsx` and `BotSoulEditor.tsx` from stablyai/orca at commit `01a1c30f7c14377447543bff090d305c3462111c`, MIT License, Copyright (c) 2026 Lovecast Inc.

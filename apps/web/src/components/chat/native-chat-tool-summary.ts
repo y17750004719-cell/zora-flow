@@ -3,6 +3,7 @@ import type { ToolBlock } from "@zora/shared";
 import { isToolFailure } from "./utils";
 
 const labels: Record<string, string> = {
+  read_memory_topic: "读取记忆主题",
   generate_image: "生成图片",
   generate_video: "生成视频",
   image_search: "搜索参考图",

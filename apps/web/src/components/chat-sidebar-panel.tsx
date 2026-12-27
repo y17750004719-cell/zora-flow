@@ -14,6 +14,11 @@ import type {
 import { AnimatePresence } from "framer-motion";
 import React from "react";
 
+import { BotIdentityAvatar } from "@/components/bot/bot-identity-avatar";
+import { BotQuickDrawer } from "@/components/chat/bot-quick-drawer";
+import { useBotWorkspace } from "@/hooks/use-bot-workspace";
+import type { CanvasImageItem } from "@/lib/canvas-transform";
+import { MessageSquarePlus, Settings, X } from "lucide-react";
 import { useAgentModel } from "../hooks/use-agent-model";
 import type { Message } from "../hooks/use-chat-sessions";
 import { useContextStatus } from "../hooks/use-context-status";
@@ -73,6 +78,9 @@ type ChatSidebarPanelProps = Pick<
   queueRecovery: QueueRecovery;
   onQueued: () => void;
   accessToken: string;
+  canvasId: string;
+  onFocusCanvasNode?: ((id: string) => void) | undefined;
+  onRequestCanvasImages?: (() => CanvasImageItem[]) | undefined;
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   sessionStats?: SessionStats | undefined;
@@ -121,6 +129,9 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     queueRecovery,
     onQueued,
     accessToken,
+    canvasId,
+    onFocusCanvasNode,
+    onRequestCanvasImages,
     addedWebImages,
     onAddWebImageToCanvas,
     sessionStats,
@@ -162,6 +173,8 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     onRetryMessage,
     onInterruptAndSendQueued,
   } = props;
+  const [botDrawerOpen, setBotDrawerOpen] = React.useState(false);
+  const botWorkspace = useBotWorkspace(accessToken, canvasId);
   const [replyTarget, setReplyTarget] = React.useState<
     { text: string; author: string } | undefined
   >();
@@ -245,11 +258,22 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     }
     return {
       sessionId: activeSessionId,
+      canvasId,
+      botMemoryState: botWorkspace.memory,
+      onRefreshBotMemory: botWorkspace.refresh,
       addedWebImages,
       onAddWebImageToCanvas,
       toolMessageIds,
     };
-  }, [activeSessionId, addedWebImages, messages, onAddWebImageToCanvas]);
+  }, [
+    activeSessionId,
+    addedWebImages,
+    messages,
+    onAddWebImageToCanvas,
+    canvasId,
+    botWorkspace.memory,
+    botWorkspace.refresh,
+  ]);
   const confirmQueueClear = React.useCallback(() => {
     const clear = () => {
       queueRecovery.clear();
@@ -340,34 +364,73 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
 
   return (
     <div
-      className="native-chat-scope flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+      className="native-chat-scope relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
       data-native-chat-root="true"
     >
       {confirmDialog}
-      <div className="flex min-h-[48px] items-center justify-between pl-4 pr-2">
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="shrink-0 text-sm font-semibold text-foreground">
-            Zora Agent
-          </h2>
-          {!sessionsLoading && (
-            <SessionSelector
-              sessions={sessions}
-              activeSessionId={activeSessionId}
-              onSelect={selectSession}
-              onNewChat={newChat}
-              onDelete={deleteSession}
+      {botDrawerOpen && (
+        <BotQuickDrawer
+          token={accessToken}
+          canvasId={canvasId}
+          images={onRequestCanvasImages?.() ?? []}
+          onClose={() => setBotDrawerOpen(false)}
+          onFocusCanvasNode={onFocusCanvasNode}
+        />
+      )}
+      <div className="flex items-center justify-between gap-3 border-b border-border/50 px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.08]">
+            <BotIdentityAvatar
+              size={22}
+              imageSize={36}
+              working={streaming}
+              profile={botWorkspace.profile}
             />
-          )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-sm font-semibold leading-5 text-foreground">
+              {botWorkspace.profile?.profile.name ?? "Zora"}
+            </h2>
+            {!sessionsLoading && (
+              <SessionSelector
+                compact
+                sessions={sessions}
+                activeSessionId={activeSessionId}
+                onSelect={selectSession}
+                onNewChat={newChat}
+                onDelete={deleteSession}
+              />
+            )}
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          title="Collapse panel"
-          aria-label="Collapse panel"
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-label="新建对话"
+            title="New Chat"
+            onClick={newChat}
+            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground"
+          >
+            <MessageSquarePlus className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="助手记忆设置"
+            onClick={() => setBotDrawerOpen(true)}
+            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground"
+          >
+            <Settings className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Collapse panel"
+            title="Collapse panel"
+            onClick={onToggle}
+            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
       </div>
       {!connected && (
         <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-2">

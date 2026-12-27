@@ -86,7 +86,7 @@ describe("ChatMessage inline content", () => {
     );
     const avatar = container.querySelector("[data-assistant-avatar]");
     expect(avatar?.closest("button")).toBeNull();
-    expect(avatar?.querySelector(".animate-logo-float")).toBeInTheDocument();
+    expect(avatar?.firstElementChild).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("思考过程"));
     expect(screen.getByRole("region", { name: "思考内容" })).toHaveTextContent(
       "正在构思",
@@ -125,7 +125,7 @@ describe("ChatMessage inline content", () => {
     );
     expect(screen.getByText(/已工作 0 秒/)).toBeInTheDocument();
     expect(
-      container.querySelector("[data-assistant-avatar] .animate-logo-float"),
+      container.querySelector("[data-assistant-avatar] > *"),
     ).toBeInTheDocument();
     expect(
       container.querySelector("[data-assistant-avatar]")?.closest("button"),
@@ -701,3 +701,18 @@ it("shows both web-reference tools directly in assistant messages", async () => 
   for (const { toolName } of blocks)
     await waitFor(() => expect(screen.getByAltText(toolName)).toBeVisible());
 });
+
+it.each(["user", "assistant"] as const)(
+  "offers a remember preference action on %s messages",
+  (role) => {
+    render(
+      <ChatMessage
+        role={role}
+        contentBlocks={[{ type: "text", text: "喜欢留白" }]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "记住这条偏好" }),
+    ).toBeInTheDocument();
+  },
+);

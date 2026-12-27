@@ -52,6 +52,7 @@ export function getWorkflowImageItems(
       items.push({
         kind: "canvas-image",
         id: `${node.id}:${output.id}`,
+        nodeId: node.id,
         assetId: output.assetId,
         name: node.data.fileName ?? node.data.label,
         thumbnailUrl: assetPreviewUrl(output.assetId, 256),
