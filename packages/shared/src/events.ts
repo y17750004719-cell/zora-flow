@@ -60,6 +60,8 @@ export const toolCompletedEventSchema = z.object({
   runId: runIdSchema,
   toolCallId: toolCallIdSchema,
   toolName: z.string().min(1),
+  input: z.record(z.unknown()).optional(),
+  durationMs: z.number().nonnegative().optional(),
   output: z.record(z.unknown()).optional(),
   outputSummary: z.string().optional(),
   artifacts: z.array(toolArtifactSchema).optional(),
@@ -111,13 +113,15 @@ export const contextCompactedEventSchema = z.object({
   type: z.literal("context.compacted"),
   runId: runIdSchema,
   timestamp: timestampSchema,
-  metadata: z.object({
-    beforeTokens: z.number().int().nonnegative(),
-    afterTokens: z.number().int().nonnegative(),
-    compactedMessageCount: z.number().int().nonnegative(),
-    retainedMessageCount: z.number().int().nonnegative(),
-    historyVersion: z.number().int().nonnegative(),
-  }),
+  metadata: z
+    .object({
+      beforeTokens: z.number().int().nonnegative(),
+      afterTokens: z.number().int().nonnegative(),
+      compactedMessageCount: z.number().int().nonnegative(),
+      retainedMessageCount: z.number().int().nonnegative(),
+      historyVersion: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const billingErrorCodeSchema = z.enum([
@@ -199,7 +203,7 @@ export function compactionNotice(
   return {
     type: "system_notice",
     noticeType: "compaction",
-    details: event.metadata,
+    ...(event.metadata ? { details: event.metadata } : {}),
     message: "较早的对话已整理为摘要，历史消息和图片仍可查看。",
     timestamp: event.timestamp,
   };

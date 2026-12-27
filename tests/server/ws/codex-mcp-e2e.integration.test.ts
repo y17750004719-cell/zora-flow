@@ -139,6 +139,11 @@ it("streams MCP media, context and quota failure over WebSocket and revokes the 
       join(codexHome, "config.toml"),
       '[mcp_servers.zora_canvas]\ncommand="/usr/bin/false"\n[mcp_servers.zora_canvas_2]\ncommand="/usr/bin/false"\n',
     );
+    const nativePng = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: "red" },
+    })
+      .png()
+      .toBuffer();
     const binaryPath = await writeMockCodex(
       root,
       `
@@ -159,6 +164,13 @@ it("streams MCP media, context and quota failure over WebSocket and revokes the 
         const token = process.env.ZORA_MCP_TOKEN;
         require("node:fs").writeFileSync(${JSON.stringify(tokenFile)}, token, { mode: 0o600 });
         notify("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1797951742 } } });
+        if (request.params.input[0].text.endsWith("Native fixture")) {
+          if (process.argv.includes("image_generation")) process.exit(31);
+          notify("item/started", { item: { type: "imageGeneration", id: "native", status: "in_progress", revisedPrompt: "a cat" } });
+          notify("item/completed", { item: { type: "imageGeneration", id: "native", status: "completed", revisedPrompt: "a cat", result: ${JSON.stringify(nativePng.toString("base64"))} } });
+          notify("turn/completed", { turn: { status: "completed" } });
+          return;
+        }
         if (request.params.input[0].text.endsWith("Quota fixture")) {
           const text = request.params.input[0].text;
           if (!text.includes("<conversation_handoff_context>") || !text.includes("Poster")) process.exit(10);
@@ -269,6 +281,14 @@ it("streams MCP media, context and quota failure over WebSocket and revokes the 
                 conversationId: canvasId,
                 canvasId,
                 prompt,
+                ...(prompt === "Native fixture"
+                  ? {
+                      imageGenerationPreference: {
+                        mode: "agent-native",
+                        models: [],
+                      },
+                    }
+                  : {}),
                 ...(prompt === "Poster"
                   ? {
                       thinkingEffort: "persistent",
@@ -400,6 +420,28 @@ it("streams MCP media, context and quota failure over WebSocket and revokes the 
         })
       ).status,
     ).toBe(401);
+    const nativeEvents = await stream("Native fixture");
+    expect(nativeEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "tool.started",
+          toolName: "generate_image",
+          input: expect.objectContaining({ prompt: "a cat" }),
+        }),
+        expect.objectContaining({
+          type: "tool.completed",
+          toolName: "generate_image",
+          output: expect.objectContaining({
+            source: "Codex CLI",
+            revisedPrompt: "a cat",
+          }),
+          artifacts: [
+            expect.objectContaining({ type: "image", width: 4, height: 4 }),
+          ],
+        }),
+        expect.objectContaining({ type: "canvas.sync" }),
+      ]),
+    );
     expect((await stream("Quota fixture")).at(-1)).toMatchObject({
       type: "run.failed",
       error: {

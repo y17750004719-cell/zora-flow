@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { readCredentialPathsFingerprint } from "../../../../apps/server/src/agent/accounts/account-fingerprint.js";
+import { allowsNativeImageGeneration } from "../../../../apps/server/src/agent/runners/codex/image-policy.js";
 import { createCodexProbe } from "../../../../apps/server/src/agent/runners/codex/probe.js";
 import { CodexRateLimits } from "../../../../apps/server/src/agent/runners/codex/rate-limits.js";
 import * as sandbox from "../../../../apps/server/src/agent/runners/codex/sandbox.js";
@@ -24,6 +25,60 @@ import {
 } from "../../../../apps/server/src/agent/runners/codex/sandbox.js";
 
 import { writeMockCodex } from "./mock-codex.js";
+
+it("disables native generation for locked or mentioned other models", async () => {
+  const request = { sessionId: "s", conversationId: "c", prompt: "" };
+  expect(allowsNativeImageGeneration(request)).toBe(true);
+  expect(
+    allowsNativeImageGeneration({
+      ...request,
+      imageGenerationPreference: { mode: "agent-native", models: [] },
+    }),
+  ).toBe(true);
+  expect(
+    allowsNativeImageGeneration({
+      ...request,
+      imageGenerationPreference: { mode: "auto", models: [] },
+    }),
+  ).toBe(true);
+  expect(
+    allowsNativeImageGeneration({
+      ...request,
+      imageGenerationPreference: { mode: "agent-native", models: [] },
+      mentions: [{ mentionType: "image-model", id: "other", label: "Other" }],
+    }),
+  ).toBe(false);
+  expect(
+    allowsNativeImageGeneration({
+      ...request,
+      imageGenerationPreference: { mode: "manual", models: ["other"] },
+    }),
+  ).toBe(false);
+  expect(
+    allowsNativeImageGeneration({
+      ...request,
+      imageGenerationPreference: { mode: "auto", models: [] },
+      mentions: [{ mentionType: "image-model", id: "other", label: "Other" }],
+    }),
+  ).toBe(false);
+  const root = await mkdtemp(join(tmpdir(), "codex-image-policy-"));
+  try {
+    const spec = await buildCodexSpawnSpec(
+      { enabled: true, defaultReasoningEffort: "default" },
+      root,
+      undefined,
+      undefined,
+      { allowNativeImageGeneration: false },
+    );
+    expect(spec.args).toContain("image_generation");
+    expect(spec.args[spec.args.indexOf("image_generation") - 1]).toBe(
+      "--disable",
+    );
+    await spec.cleanup();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 it("isolates both modes and rejects data aliases and ancestors", async () => {
   const root = await mkdtemp(join(tmpdir(), "codex-sandbox-"));

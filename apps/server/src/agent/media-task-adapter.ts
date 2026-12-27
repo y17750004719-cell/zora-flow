@@ -515,12 +515,13 @@ export function createMediaTaskAdapterFactory(options: {
           url: string,
           mime: string,
           prompt: string,
+          maxFileSize?: 26214400,
         ) => Promise<{ url: string; assetId: string }>)
       | undefined;
     if (options.createUserClient && run.accessToken) {
       const createClient = options.createUserClient;
       const accessToken = run.accessToken;
-      persistImage = async (sourceUrl, mimeType, prompt) => {
+      persistImage = async (sourceUrl, mimeType, prompt, maxFileSize) => {
         const client = createClient(accessToken) as LocalClient;
         const buffer = await downloadGeneratedImage(sourceUrl, run.signal);
         const ext =
@@ -580,6 +581,7 @@ export function createMediaTaskAdapterFactory(options: {
             fileName,
             fileBuffer: buffer,
             mimeType,
+            ...(maxFileSize ? { maxFileSize } : {}),
             workspaceId,
           },
         );

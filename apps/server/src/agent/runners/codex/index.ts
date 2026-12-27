@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { SAFE_THINKING_EFFORT_PATTERN, type StreamEvent } from "@zora/shared";
 import {
@@ -10,6 +12,8 @@ import { AsyncPushChannel } from "../event-channel.js";
 import type { ExternalAgentRunner } from "../types.js";
 import { CodexAppServerClient } from "./app-server-client.js";
 import { createCodexEventMapper } from "./event-mapper.js";
+import { allowsNativeImageGeneration } from "./image-policy.js";
+import { createNativeImageEvents } from "./native-image-events.js";
 import { createCodexProbe, resolveCodexBinary } from "./probe.js";
 import { CodexRateLimits } from "./rate-limits.js";
 import {
@@ -77,7 +81,12 @@ export function createCodexRunner(dataRoot: string) {
         dataRoot,
         context.canvasMcp,
         context.managedAccountHome,
-        { effectivePermissionMode },
+        {
+          effectivePermissionMode,
+          allowNativeImageGeneration: allowsNativeImageGeneration(
+            context.request,
+          ),
+        },
       );
       const channel = new AsyncPushChannel<StreamEvent>();
       const accountId = context.request.agentAccountId ?? "system";
@@ -111,12 +120,22 @@ export function createCodexRunner(dataRoot: string) {
       let threadId: string | undefined;
       let model = context.model;
       let interrupt: Promise<unknown> | undefined;
+      const nativeImages = createNativeImageEvents({
+        runId,
+        home: context.managedAccountHome ?? join(homedir(), ".codex"),
+        threadId: () => threadId,
+        signal,
+        enabled: allowsNativeImageGeneration(context.request),
+        ingest: context.canvasMcp?.ingestNativeImage,
+        emit: (event) => channel.push(event),
+      });
       const abort = () => {
         if (client && threadId && turnId)
           interrupt ??= Promise.race([
             client.turnInterrupt({ threadId, turnId }).catch(() => {}),
             delay(300, undefined, { ref: false }),
           ]);
+        nativeImages.cancel();
         channel.close();
       };
       signal.addEventListener("abort", abort, { once: true });
@@ -128,6 +147,7 @@ export function createCodexRunner(dataRoot: string) {
           processes,
           runId,
           (method, params) => {
+            if (nativeImages.handle(method, params)) return;
             const event = mapper(method, params);
             if (!event) return;
             if (
@@ -146,11 +166,17 @@ export function createCodexRunner(dataRoot: string) {
                 ...(model ? { model } : {}),
                 ...(event.usage ? { usage: event.usage } : {}),
               });
-              channel.push(event);
-              channel.close();
+              void nativeImages.settle("图片生成未完成。").then(() => {
+                channel.push(event);
+                channel.close();
+              });
             } else channel.push(event);
           },
-          (error) => channel.close({ error }),
+          (error) => {
+            void nativeImages
+              .settle("图片生成中断。")
+              .then(() => channel.close({ error }));
+          },
           (method, params) => {
             if (method !== "item/tool/requestUserInput") return undefined;
             return (async () => {
@@ -282,6 +308,7 @@ export function createCodexRunner(dataRoot: string) {
         channel.close();
         try {
           await interrupt;
+          await nativeImages.settle("图片生成中断。");
           await client?.close();
         } finally {
           await spec.cleanup();

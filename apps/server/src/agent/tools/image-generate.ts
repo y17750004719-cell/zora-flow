@@ -133,6 +133,7 @@ export type PersistImageFn = (
   sourceUrl: string,
   mimeType: string,
   prompt: string,
+  maxFileSize?: 26214400,
 ) => Promise<{ url: string; assetId: string }>;
 
 /**

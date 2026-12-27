@@ -29,6 +29,7 @@ export {
 } from "../../storage/local-assets.js";
 
 export type UploadFileInput = {
+  maxFileSize?: 26214400 | undefined;
   bucket: AssetBucket;
   fileName: string;
   fileBuffer: Buffer;
@@ -72,7 +73,10 @@ export function createUploadService(options: {
   return {
     async uploadFile(user, sourceInput) {
       try {
-        validateFileSize(sourceInput.fileBuffer.length);
+        validateFileSize(
+          sourceInput.fileBuffer.length,
+          sourceInput.maxFileSize,
+        );
       } catch (error) {
         throw new UploadServiceError(
           "upload_failed",
@@ -121,7 +125,8 @@ export function createUploadService(options: {
       }
 
       try {
-        if (input !== sourceInput) validateFileSize(input.fileBuffer.length);
+        if (input !== sourceInput)
+          validateFileSize(input.fileBuffer.length, input.maxFileSize);
         await validateFileType(input.fileBuffer, input.mimeType);
       } catch (error) {
         throw new UploadServiceError(

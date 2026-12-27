@@ -27,6 +27,7 @@ import {
   formatVideoModelCatalogForAgent,
 } from "../agent/media-model-catalog-prompt.js";
 import { buildAttachmentDataMap } from "../agent/runners/builtin/index.js";
+import { allowsNativeImageGeneration } from "../agent/runners/codex/image-policy.js";
 import type { ExternalAgentRunContext } from "../agent/runners/types.js";
 import type {
   RuntimeBaseOptions,
@@ -40,6 +41,7 @@ import {
 import { askUserInputSchema } from "../agent/tools/ask-user.js";
 import { createMainAgentTools } from "../agent/tools/index.js";
 import { loadWorkspaceSkills } from "../agent/workspace-skills.js";
+import { insertExternalGeneratedMedia } from "../features/canvas/generated-media-writer.js";
 import {
   getAvailableImageModels,
   getAvailableVideoModels,
@@ -197,6 +199,10 @@ export async function createCanvasMcpTools(
         preferences: {
           image: {
             mode: mediaPreferences.imageGenerationPreference?.mode ?? "auto",
+            nativeAllowed:
+              (run.agentEngine === "codex" ||
+                run.agentEngine === "antigravity-acp") &&
+              allowsNativeImageGeneration(run),
             models: mediaPreferences.imageGenerationPreference?.models ?? [],
             params: readMediaGenerationParams(
               mediaPreferences.imageGenerationPreference?.params ?? {},
@@ -268,6 +274,8 @@ export async function createCanvasMcpTools(
   async function recordImage(
     input: Record<string, unknown>,
     output: Record<string, unknown>,
+    strict = false,
+    externalId?: string,
   ) {
     const args = readImageGenerationToolInput(input);
     const pending = output.jobPending === true;
@@ -289,6 +297,15 @@ export async function createCanvasMcpTools(
     const timestamp = now();
     try {
       await ledgerStore.update(scope, async (ledger) => {
+        const existing =
+          externalId &&
+          ledger.tasks
+            .flatMap((task) => task.revisions)
+            .find((revision) => revision.jobId === `external-${externalId}`);
+        if (existing) {
+          output.ledgerRev = existing.rev;
+          return false;
+        }
         if (client)
           await reconcilePendingLedgerRevisions(
             ledger,
@@ -335,7 +352,11 @@ export async function createCanvasMcpTools(
             : output.error
               ? ("failed" as const)
               : ("completed" as const),
-          jobId: typeof output.jobId === "string" ? output.jobId : undefined,
+          jobId: externalId
+            ? `external-${externalId}`
+            : typeof output.jobId === "string"
+              ? output.jobId
+              : undefined,
           assetId:
             typeof output.assetId === "string" ? output.assetId : undefined,
           outputImageRef,
@@ -354,15 +375,118 @@ export async function createCanvasMcpTools(
         output.ledgerRev = revision.rev;
         return true;
       });
-    } catch {
+    } catch (error) {
       structuredLogger.warn("mcp_creative_revision_save_failed", {
         runId: run.runId,
       });
+      if (strict) throw error;
     }
   }
 
   return {
     list,
+    async ingestNativeImage(
+      id: string,
+      image: {
+        buffer: Buffer;
+        mimeType: string;
+        width: number;
+        height: number;
+      },
+      prompt: string,
+      engine: "codex" | "antigravity-acp" = "codex",
+    ) {
+      if (!client || !run.canvasId || !mediaTasks?.persistImage)
+        throw new Error("Image persistence is unavailable.");
+      if (
+        !allowsNativeImageGeneration(run) ||
+        (run.agentEngine && run.agentEngine !== engine)
+      )
+        throw new Error("当前图片模型已锁定，拒绝保存原生生图。");
+      signal.throwIfAborted();
+      const model =
+        engine === "codex" ? "codex/native-image" : "antigravity/native-image";
+      const modelDisplayName =
+        engine === "codex" ? "Codex 原生生图" : "Antigravity 原生生图";
+      const effectivePrompt = prompt || run.prompt;
+      const title =
+        effectivePrompt.replace(/\s+/g, " ").trim().slice(0, 40) || "生成图片";
+      const persisted = await mediaTasks.persistImage(
+        `data:${image.mimeType};base64,${image.buffer.toString("base64")}`,
+        image.mimeType,
+        effectivePrompt,
+        26214400,
+      );
+      signal.throwIfAborted();
+      const placement = await insertExternalGeneratedMedia(
+        client,
+        run.canvasId,
+        id,
+        {
+          asset_id: persisted.assetId,
+          signed_url: persisted.url,
+          object_path: "",
+          width: image.width,
+          height: image.height,
+          mime_type: image.mimeType,
+        },
+        {
+          title,
+          prompt: effectivePrompt,
+          model,
+          placement: {
+            run_id: run.runId,
+            ...(run.canvasVisibleBounds
+              ? { visible_bounds: run.canvasVisibleBounds }
+              : {}),
+          },
+        },
+      );
+      const output = {
+        assetId: persisted.assetId,
+        imageUrl: persisted.url,
+        width: image.width,
+        height: image.height,
+        mimeType: image.mimeType,
+        title,
+        summary: title,
+        source: engine === "antigravity-acp" ? "Antigravity CLI" : "Codex CLI",
+        canvasNodeId: placement.canvas_node_id,
+        canvasInsertError: placement.canvas_insert_error,
+        generationDetails: {
+          version: 1,
+          medium: "image",
+          preferenceMode: "auto",
+          modelSource: "agent_auto",
+          model,
+          modelDisplayName,
+          submission: "submitted",
+          effective: {},
+          task: { inputImageCount: 0, hasInputVideo: false },
+        },
+      };
+      const imageRef = imageVision.rememberGenerated(config, {
+        ...output,
+        prompt: effectivePrompt,
+      });
+      try {
+        await recordImage(
+          { prompt: effectivePrompt, title: output.title },
+          { ...output, imageRef },
+          true,
+          id,
+        );
+      } catch (error) {
+        if (placement.canvas_node_id)
+          emitEvent({
+            type: "canvas.sync",
+            runId: run.runId,
+            timestamp: now(),
+          });
+        throw error;
+      }
+      return output;
+    },
     async dispose() {
       imageVision.dispose();
       ledgerStore.dispose();

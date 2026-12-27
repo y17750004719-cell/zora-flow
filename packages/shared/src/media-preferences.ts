@@ -1,4 +1,8 @@
 import { z } from "zod";
+
+export function supportsAgentNativeImageGeneration(engine: string | undefined) {
+  return engine === "codex" || engine === "antigravity-acp";
+}
 import {
   imageOutputFields,
   imageOutputFormatField,
@@ -28,6 +32,7 @@ const preferenceFields = {
 };
 export const imageGenerationPreferenceSchema = z.object({
   ...preferenceFields,
+  mode: z.enum(["auto", "agent-native", "manual"]),
   params: imagePreferenceParamsSchema.optional(),
 });
 export const videoGenerationPreferenceSchema = z.object({

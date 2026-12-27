@@ -130,10 +130,10 @@ export async function validateFileType(
  */
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
-export function validateFileSize(size: number): void {
-  if (size > MAX_FILE_SIZE) {
+export function validateFileSize(size: number, limit = MAX_FILE_SIZE): void {
+  if (size > limit) {
     throw new FileValidationError(
-      `File size ${size} exceeds maximum of ${MAX_FILE_SIZE} bytes`,
+      `File size ${size} exceeds maximum of ${limit} bytes`,
     );
   }
 }

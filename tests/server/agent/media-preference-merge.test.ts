@@ -114,6 +114,15 @@ beforeEach(() => {
 afterEach(clearProviders);
 
 describe("Agent media preferences", () => {
+  it("treats agent-native as project auto when a canvas tool is used, including mentions", () => {
+    const native = { mode: "agent-native" as const, models: [] };
+    expect(resolveImageRequestWithPreference(image, native)).toEqual(
+      resolveImageRequestWithPreference(image, { mode: "auto", models: [] }),
+    );
+    expect(
+      resolveImageRequestWithPreference(image, native, ["image/manual"]).model,
+    ).toBe("image/manual");
+  });
   it("matches canvas payloads and provider args with manual image overrides", async () => {
     const savedImage = resolveImageRequestWithPreference(
       image,

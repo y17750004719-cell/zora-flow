@@ -26,6 +26,7 @@ export type CodexSpawnPermissionConfig = Omit<
 };
 
 export type BuildCodexSpawnSpecOptions = {
+  allowNativeImageGeneration?: boolean | undefined;
   effectivePermissionMode?: "safe" | "workspace" | undefined;
   globalPermissionMode?: "safe" | "workspace" | undefined;
 };
@@ -165,6 +166,8 @@ export async function buildCodexSpawnSpec(
     extraProviderEnvKeys,
   );
   const args = ["app-server", "--listen", "stdio://", "--disable", "apps"];
+  if (options?.allowNativeImageGeneration === false)
+    args.push("--disable", "image_generation");
   if (safe) args.push("--disable", "shell_tool", "--disable", "unified_exec");
   const sandbox = safe ? "read-only" : "workspace-write";
   args.push(

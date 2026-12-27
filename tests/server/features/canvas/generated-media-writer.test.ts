@@ -16,7 +16,10 @@ import {
 import { runInspectCanvas } from "../../../../apps/server/src/agent/tools/inspect-canvas.js";
 import { loadServerEnv } from "../../../../apps/server/src/config/env.js";
 import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
-import { insertGeneratedMedia } from "../../../../apps/server/src/features/canvas/generated-media-writer.js";
+import {
+  insertExternalGeneratedMedia,
+  insertGeneratedMedia,
+} from "../../../../apps/server/src/features/canvas/generated-media-writer.js";
 import { createGeneratedWorkflowNode } from "../../../../apps/server/src/features/canvas/generated-workflow-node.js";
 import { emptyWorkflowContent } from "../../../../apps/server/src/features/canvas/workflow-canvas-service.js";
 import { createJobService } from "../../../../apps/server/src/features/jobs/job-service.js";
@@ -214,6 +217,40 @@ async function fixture(content: WorkflowCanvasContent = emptyWorkflowContent) {
     },
   };
 }
+
+it("inserts external media idempotently without a background job", async () => {
+  const f = await fixture();
+  try {
+    const media = await f.media();
+    const first = await insertExternalGeneratedMedia(
+      f.client,
+      f.canvasId,
+      "external",
+      media,
+      { placement: { run_id: "run" } },
+    );
+    expect(first).toEqual({ canvas_node_id: "agent-external" });
+    expect(
+      await insertExternalGeneratedMedia(
+        f.client,
+        f.canvasId,
+        "external",
+        media,
+        {},
+      ),
+    ).toEqual(first);
+    const { nodes } = workflowCanvasContentSchema.parse(
+      (await f.load()).content,
+    );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]?.data).toMatchObject({
+      assetId: media.asset_id,
+      originRunId: "run",
+    });
+  } finally {
+    await f.close();
+  }
+});
 
 it.each([512, 256])(
   "wraps six %s px-wide results after four columns without overlap",

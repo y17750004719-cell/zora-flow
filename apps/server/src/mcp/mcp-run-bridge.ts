@@ -4,7 +4,10 @@ import type { createCanvasMcpTools } from "./canvas-mcp-tools.js";
 type RunContext = {
   runId: string;
   signal: AbortSignal;
-  tools: Awaited<ReturnType<typeof createCanvasMcpTools>>;
+  tools: Pick<
+    Awaited<ReturnType<typeof createCanvasMcpTools>>,
+    "list" | "call" | "dispose"
+  >;
 };
 
 const ttlMs = 15 * 60 * 1000;

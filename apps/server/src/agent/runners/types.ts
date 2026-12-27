@@ -22,6 +22,17 @@ export type ExternalAgentRunContext = {
     token: string;
     systemPrompt: string;
     consumeToolStart?: (name: string) => boolean;
+    ingestNativeImage?: (
+      id: string,
+      image: {
+        buffer: Buffer;
+        mimeType: string;
+        width: number;
+        height: number;
+      },
+      prompt: string,
+      engine?: "codex" | "antigravity-acp",
+    ) => Promise<Record<string, unknown>>;
   };
   request: Omit<RunCreateRequest, "accessToken" | "attachments">;
   config: CodexRunnerConfig;

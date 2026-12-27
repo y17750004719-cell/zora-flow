@@ -12,6 +12,58 @@ type Placement = {
   canvas_insert_error?: string;
 };
 
+export async function insertExternalGeneratedMedia(
+  client: LocalClient,
+  canvasId: string,
+  externalId: string,
+  result: MediaResult,
+  payload: Record<string, unknown>,
+): Promise<Placement> {
+  return client.database.transaction(
+    (state) => {
+      const canvas = tableRows(state, "canvases").find(
+        (row) => row.id === canvasId,
+      );
+      if (!canvas || canvas.deleted_at || canvas.canvas_type !== "workflow")
+        return { canvas_insert_error: "素材已保存，画布已不可用。" };
+      const parsed = workflowCanvasContentSchema.safeParse(canvas.content);
+      if (!parsed.success)
+        return {
+          canvas_insert_error: "素材已保存，画布内容异常，暂时无法添加。",
+        };
+      const content = parsed.data;
+      const nodeId = `agent-${externalId}`;
+      if (content.nodes.some((node) => node.id === nodeId))
+        return { canvas_node_id: nodeId };
+      if (content.nodes.length >= 500)
+        return {
+          canvas_insert_error:
+            "素材已保存，画布已达到 500 个节点，请删除部分节点后重试添加。",
+        };
+      const node = createGeneratedWorkflowNode(
+        content,
+        externalId,
+        result,
+        payload,
+      );
+      const next = workflowCanvasContentSchema.safeParse({
+        ...content,
+        nodes: [...content.nodes, node],
+      });
+      if (!next.success)
+        return {
+          canvas_insert_error: "素材已保存，生成参数无法转换为画布节点。",
+        };
+      canvas.content = next.data;
+      canvas.version = Number(canvas.version ?? 1) + 1;
+      canvas.updated_at = new Date().toISOString();
+      return { canvas_node_id: nodeId };
+    },
+    ["canvases"],
+    { table: "canvases", ids: [canvasId] },
+  );
+}
+
 export async function insertGeneratedMedia(
   client: LocalClient,
   canvasId: string,
