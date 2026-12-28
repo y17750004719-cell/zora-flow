@@ -108,6 +108,11 @@ export function buildSanitizedCodexEnv(
   for (const key of [
     "PATH",
     "HOME",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "PATHEXT",
+    "ComSpec",
     "USER",
     "LOGNAME",
     "LANG",
@@ -136,12 +141,36 @@ export function buildSanitizedCodexEnv(
       }
     }
   }
+  if (!env.HOME && env.USERPROFILE) env.HOME = env.USERPROFILE;
   if (mcpToken) env.ZORA_MCP_TOKEN = mcpToken;
   if (managedHome) {
     env.CODEX_HOME = managedHome;
     env.HOME = managedHome;
   }
   return env;
+}
+
+export async function cleanupCodexTempDir(
+  path: string,
+  remove: typeof rm = rm,
+  warn: (code: string) => void = (code) =>
+    structuredLogger.warn("codex_temp_cleanup_failed", { code }),
+) {
+  try {
+    await remove(path, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 120,
+    });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EBUSY" || code === "EPERM" || code === "ENOENT") {
+      warn(code);
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function buildCodexSpawnSpec(
@@ -176,7 +205,7 @@ export async function buildCodexSpawnSpec(
     "-c",
     'approval_policy="never"',
     "-c",
-    'web_search="disabled"',
+    'web_search="live"',
   );
   args.push("-c", "mcp_servers={}");
   const serverNames = new Set(await listUserCodexMcpServerNames(codexHome));
@@ -211,9 +240,7 @@ export async function buildCodexSpawnSpec(
     if ((await realpath(parent)) !== parent)
       throw new Error("Codex 临时目录不能使用符号链接。");
     cwd = await mkdtemp(join(parent, "run-"));
-    cleanup = async () => {
-      await rm(cwd, { recursive: true, force: true });
-    };
+    cleanup = () => cleanupCodexTempDir(cwd);
     try {
       await chmod(cwd, 0o500);
     } catch (error) {

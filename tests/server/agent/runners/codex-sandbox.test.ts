@@ -18,6 +18,7 @@ import * as sandbox from "../../../../apps/server/src/agent/runners/codex/sandbo
 import {
   buildCodexSpawnSpec,
   buildSanitizedCodexEnv,
+  cleanupCodexTempDir,
   listUserCodexMcpServerNames,
   listUserCodexProviderEnvKeys,
   resolveCodexEffectivePermissionMode,
@@ -25,6 +26,35 @@ import {
 } from "../../../../apps/server/src/agent/runners/codex/sandbox.js";
 
 import { writeMockCodex } from "./mock-codex.js";
+
+it.each(["EBUSY", "EPERM", "ENOENT"])(
+  "warns without failing when temp cleanup reports %s",
+  async (code) => {
+    const remove = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("cleanup failed"), { code }));
+    const warn = vi.fn();
+    await expect(
+      cleanupCodexTempDir("fixture", remove as never, warn),
+    ).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledWith("fixture", {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 120,
+    });
+    expect(warn).toHaveBeenCalledWith(code);
+  },
+);
+
+it("surfaces unexpected temp cleanup failures", async () => {
+  const remove = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error("broken"), { code: "EIO" }));
+  await expect(cleanupCodexTempDir("fixture", remove as never)).rejects.toThrow(
+    "broken",
+  );
+});
 
 it("disables native generation for locked or mentioned other models", async () => {
   const request = { sessionId: "s", conversationId: "c", prompt: "" };
@@ -137,6 +167,8 @@ it("isolates both modes and rejects data aliases and ancestors", async () => {
         "unified_exec",
       ]),
     );
+    expect(safe.args).toContain('web_search="live"');
+    expect(safe.args).not.toContain('web_search="disabled"');
     const clearAt = safe.args.indexOf("mcp_servers={}");
     expect(safe.args[clearAt + 2]).toBe(
       String.raw`mcp_servers={"inline"={enabled=false},"a.b c"={enabled=false},"other.with-dot"={enabled=false},"a\"quote"={enabled=false}}`,
@@ -177,6 +209,8 @@ it("isolates both modes and rejects data aliases and ancestors", async () => {
       type: "workspaceWrite",
       writableRoots: [await validateCodexWorkspaceDir(workspace, data)],
     });
+    expect(write.args).toContain('web_search="live"');
+    expect(write.sandboxPolicy).toMatchObject({ networkAccess: false });
   } finally {
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });

@@ -2,13 +2,18 @@ import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import {
   type AgentCatalogItem,
   type AgentConfig,
   agentEngineIdSchema,
 } from "@zora/shared";
+import {
+  type CliResolverOptions,
+  resolveCliBinary,
+  spawnCliCommand,
+} from "../agent/cli-resolver.js";
 
 export type AgentDetectionSource = "native" | "system" | "managed";
 export type AgentDetection = {
@@ -38,15 +43,24 @@ const commands: Record<string, string> = {
 };
 const execFileAsync = promisify(execFile);
 const defaultVersionProbe: VersionProbe = async (path, args) => {
-  const { stdout } = await execFileAsync(path, [...args, "--version"], {
+  const env = {
+    PATH: process.env.PATH ?? "",
+    LANG: "C",
+    ...(process.env.ComSpec ? { ComSpec: process.env.ComSpec } : {}),
+    ...(process.env.SYSTEMROOT ? { SYSTEMROOT: process.env.SYSTEMROOT } : {}),
+  };
+  const launch = spawnCliCommand(
+    path,
+    [...args, "--version"],
+    process.platform,
+    env,
+  );
+  const { stdout } = await execFileAsync(launch.command, launch.args, {
     timeout: 3000,
     maxBuffer: 32 * 1024,
     windowsHide: true,
-    env: {
-      PATH: process.env.PATH ?? "",
-      LANG: "C",
-      ...(process.env.SYSTEMROOT ? { SYSTEMROOT: process.env.SYSTEMROOT } : {}),
-    },
+    windowsVerbatimArguments: launch.windowsVerbatimArguments,
+    env,
   });
   return stdout.trim().slice(0, 256) || undefined;
 };
@@ -101,16 +115,19 @@ async function executable(path: string): Promise<string | undefined> {
 async function systemBinary(
   command: string,
   configured: string | undefined,
-  paths: string[],
+  options: {
+    path: string;
+    home: string;
+    platform: NodeJS.Platform;
+    pathApi?: CliResolverOptions["pathApi"];
+  },
 ) {
-  if (configured)
-    return isAbsolute(configured) ? executable(configured) : undefined;
-  for (const dir of paths) {
-    if (!dir || !isAbsolute(dir)) continue;
-    const found = await executable(join(dir, command));
-    if (found) return found;
-  }
-  return undefined;
+  return resolveCliBinary(command, configured, {
+    ...(options.platform ? { platform: options.platform } : {}),
+    home: options.home,
+    ...(options.pathApi ? { pathApi: options.pathApi } : {}),
+    env: { ...process.env, PATH: options.path },
+  });
 }
 async function managedBinary(
   root: string,
@@ -142,17 +159,13 @@ export function createAgentDetector(
     probeNativeCodex?: NativeProbe;
     path?: string;
     home?: string;
+    platform?: NodeJS.Platform;
+    pathApi?: CliResolverOptions["pathApi"];
     now?: () => number;
   } = {},
 ) {
   const probe = options.probeVersion ?? defaultVersionProbe;
   const now = options.now ?? Date.now;
-  const paths = [
-    ...(options.path ?? process.env.PATH ?? "").split(delimiter),
-    join(options.home ?? homedir(), ".local/bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ];
   let cached: { key: string; at: number; value: DetectedAgent[] } | undefined;
   let running = 0;
   const waiting: Array<() => void> = [];
@@ -212,17 +225,25 @@ export function createAgentDetector(
                     const binaryPath = await systemBinary(
                       "codex",
                       config?.binaryPath,
-                      paths,
+                      {
+                        path: options.path ?? process.env.PATH ?? "",
+                        home: options.home ?? homedir(),
+                        platform: options.platform ?? process.platform,
+                        pathApi: options.pathApi,
+                      },
                     );
-                    return binaryPath
+                    const version =
+                      binaryPath && !config?.explicitlyDisabled
+                        ? await probe(binaryPath, []).catch(() => undefined)
+                        : undefined;
+                    return binaryPath &&
+                      (!config?.binaryPath ||
+                        config.explicitlyDisabled ||
+                        version)
                       ? {
                           installed: true,
                           binaryPath,
-                          version: config?.explicitlyDisabled
-                            ? undefined
-                            : await probe(binaryPath, []).catch(
-                                () => undefined,
-                              ),
+                          version,
                         }
                       : { installed: false };
                   })();
@@ -232,15 +253,21 @@ export function createAgentDetector(
         const command = commands[agent.id] ?? agent.id;
         if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(command))
           tasks.push(async () => {
-            const path = await systemBinary(command, config?.binaryPath, paths);
-            if (path)
-              add(
-                "system",
-                path,
-                config?.explicitlyDisabled
-                  ? undefined
-                  : await probe(path, []).catch(() => undefined),
-              );
+            const path = await systemBinary(command, config?.binaryPath, {
+              path: options.path ?? process.env.PATH ?? "",
+              home: options.home ?? homedir(),
+              platform: options.platform ?? process.platform,
+              pathApi: options.pathApi,
+            });
+            const version =
+              path && !config?.explicitlyDisabled
+                ? await probe(path, []).catch(() => undefined)
+                : undefined;
+            if (
+              path &&
+              (!config?.binaryPath || config.explicitlyDisabled || version)
+            )
+              add("system", path, version);
           });
         if (config?.managedInstall)
           tasks.push(async () => {

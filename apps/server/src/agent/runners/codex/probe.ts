@@ -1,10 +1,6 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { access, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { join } from "node:path";
 import {
   type AgentRunnerModel,
   type AgentRunnerProbeResult,
@@ -15,6 +11,10 @@ import {
   credentialWatchPaths,
   readCredentialPathsFingerprint,
 } from "../../accounts/account-fingerprint.js";
+import {
+  type CliResolverOptions,
+  resolveCliBinary,
+} from "../../cli-resolver.js";
 import { ActiveProcessRegistry } from "../../process-registry.js";
 import { CodexAppServerClient } from "./app-server-client.js";
 import { resolveCodexModelCatalogPath } from "./config-toml.js";
@@ -27,31 +27,14 @@ import {
 
 export async function resolveCodexBinary(
   config: Pick<CodexRunnerConfig, "binaryPath">,
+  options?: CliResolverOptions,
 ) {
-  const fromPath = config.binaryPath
-    ? ""
-    : await promisify(execFile)("which", ["codex"], {
-        env: buildSanitizedCodexEnv(),
-        timeout: 1000,
-      }).then(
-        ({ stdout }) => stdout.trim(),
-        () => "",
-      );
-  const candidates = config.binaryPath
-    ? [config.binaryPath]
-    : [
-        fromPath,
-        join(homedir(), ".local/bin/codex"),
-        "/opt/homebrew/bin/codex",
-        "/usr/local/bin/codex",
-      ];
-  for (const candidate of candidates.filter(Boolean)) {
-    const path = resolve(candidate);
-    try {
-      await access(path, constants.X_OK);
-      if ((await stat(path)).isFile()) return path;
-    } catch {}
-  }
+  const path = await resolveCliBinary(
+    "codex",
+    config.binaryPath,
+    options ?? { env: process.env },
+  );
+  if (path) return path;
   throw new Error("找不到可执行的 Codex CLI。");
 }
 

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { spawnCliCommand } from "../../cli-resolver.js";
 import type { ActiveProcessRegistry } from "../../process-registry.js";
 import type { buildCodexSpawnSpec } from "./sandbox.js";
 
@@ -50,10 +51,18 @@ export class CodexAppServerClient {
       params: unknown,
     ) => Promise<unknown> | undefined,
   ) {
-    const child = spawn(binary, spec.args, {
+    const launch = spawnCliCommand(
+      binary,
+      spec.args,
+      process.platform,
+      spec.env,
+    );
+    const child = spawn(launch.command, launch.args, {
       cwd: spec.cwd,
       env: spec.env,
-      detached: true,
+      detached: process.platform !== "win32",
+      windowsHide: true,
+      windowsVerbatimArguments: launch.windowsVerbatimArguments,
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child = child;
@@ -97,7 +106,8 @@ export class CodexAppServerClient {
       try {
         processes.register(runId, child.pid);
       } catch (error) {
-        process.kill(-child.pid, "SIGKILL");
+        if (process.platform === "win32") child.kill();
+        else process.kill(-child.pid, "SIGKILL");
         throw error;
       }
     }
