@@ -4,6 +4,54 @@ import { useChatStream } from "@/hooks/use-chat-stream";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 
+it("merges streamed web input while running and ignores late updates", () => {
+  let messages: Message[] = [{ id: "m", role: "assistant", contentBlocks: [] }];
+  const hook = renderHook(() =>
+    useChatStream((_session, update) => {
+      messages = update(messages);
+    }),
+  );
+  const common = {
+    runId: "r",
+    toolCallId: "t",
+    toolName: "web_search",
+    timestamp: "2026-12-27T14:53:02.000Z",
+  };
+  act(() => {
+    const send = hook.result.current.applyStreamEvent;
+    send(
+      { ...common, type: "tool.updated", input: { query: "orphan" } },
+      "m",
+      "s",
+    );
+    send(
+      { ...common, type: "tool.started", input: { source: "Claude" } },
+      "m",
+      "s",
+    );
+    send(
+      { ...common, type: "tool.updated", input: { query: "news" } },
+      "m",
+      "s",
+    );
+  });
+  expect(messages[0]?.contentBlocks).toMatchObject([
+    { status: "running", input: { source: "Claude", query: "news" } },
+  ]);
+  act(() => {
+    const send = hook.result.current.applyStreamEvent;
+    send({ ...common, type: "tool.completed" }, "m", "s");
+    send(
+      { ...common, type: "tool.updated", input: { query: "late" } },
+      "m",
+      "s",
+    );
+  });
+  expect(messages[0]?.contentBlocks).toMatchObject([
+    { status: "completed", input: { source: "Claude", query: "news" } },
+  ]);
+});
+
 it("keeps the run start through deltas, tools and persisted ID reconciliation", () => {
   const start = "2026-12-27T14:53:00.000Z";
   const later = "2026-12-27T14:53:02.000Z";

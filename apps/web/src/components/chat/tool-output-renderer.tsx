@@ -1,7 +1,13 @@
+// Adapted from stablyai/orca, commit 4182feee1eec6adb631e6157673b8d93bd1b4c80 (MIT), Copyright (c) 2026 Lovecast Inc.
 import { imageSearchOutputSchema, linkPreviewOutputSchema } from "@zora/shared";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { MarkdownRenderer } from "./markdown-renderer";
-import { formatParamName, getToolConfig, safeHttpUrl } from "./utils";
+import {
+  formatParamName,
+  getToolConfig,
+  resolveWebToolAction,
+  safeHttpUrl,
+} from "./utils";
 
 type BrandKitData = {
   kit_name?: string;
@@ -45,7 +51,138 @@ type WebFetchData = {
 export function ToolOutputRenderer({
   output,
   toolName,
-}: { output: Record<string, unknown>; toolName: string }) {
+  input,
+  outputSummary,
+  failed,
+}: {
+  output: Record<string, unknown>;
+  toolName: string;
+  input?: Record<string, unknown> | undefined;
+  outputSummary?: string | undefined;
+  failed?: boolean | undefined;
+}) {
+  const web = resolveWebToolAction(toolName, input, output);
+  if (
+    web &&
+    (input?.actionType ||
+      output.actionType ||
+      failed ||
+      output.error ||
+      (input && !Object.keys(output).length))
+  ) {
+    const data = { ...input, ...output };
+    const results = Array.isArray(data.results) ? data.results : [];
+    const url =
+      typeof data.url === "string" ? safeHttpUrl(data.url) : undefined;
+    const queries = Array.isArray(data.queries)
+      ? data.queries.filter(
+          (q): q is string => typeof q === "string" && q !== data.query,
+        )
+      : [];
+    return (
+      <div className="space-y-2.5 rounded-lg border border-border/60 bg-muted/30 p-2.5 text-foreground">
+        <div className="flex gap-2">
+          <span>{web.label}</span>
+          {web.source && (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+              {web.source}
+            </span>
+          )}
+          {results.length > 0 && <span>{results.length} 条结果</span>}
+        </div>
+        {web.query && <div>查询词：{web.query}</div>}
+        {queries.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {queries.map((query) => (
+              <span key={query} className="mr-1 rounded bg-muted px-1.5 py-0.5">
+                {query}
+              </span>
+            ))}
+          </div>
+        )}
+        {web.url && (
+          <div>
+            目标网页：
+            {url ? (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-all underline"
+              >
+                {url}
+              </a>
+            ) : (
+              web.url
+            )}
+          </div>
+        )}
+        {web.pattern && <div>查找词：{web.pattern}</div>}
+        {(failed || typeof data.error === "string") && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+            {typeof data.error === "string"
+              ? data.error
+              : (outputSummary ?? "联网搜索失败，请稍后重试。")}
+          </div>
+        )}
+        {results.map((item, index) => {
+          if (!item || typeof item !== "object") return null;
+          const result = item as Record<string, unknown>;
+          const href =
+            typeof result.url === "string"
+              ? safeHttpUrl(result.url)
+              : undefined;
+          return (
+            <div key={href ?? index}>
+              {href ? (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all underline"
+                >
+                  {String(result.title ?? new URL(href).hostname)}
+                </a>
+              ) : (
+                <span>{String(result.title ?? "")}</span>
+              )}
+              {href && (
+                <p className="break-all text-muted-foreground">
+                  {new URL(href).hostname}
+                </p>
+              )}
+              {typeof result.summary === "string" ? (
+                <p>{result.summary}</p>
+              ) : typeof result.snippet === "string" ? (
+                <p>{result.snippet}</p>
+              ) : null}
+              {typeof result.siteName === "string" && (
+                <span>{result.siteName} </span>
+              )}
+              {typeof result.date === "string" && <span>{result.date}</span>}
+            </div>
+          );
+        })}
+        {typeof data.content === "string" && (
+          <div>
+            {data.content.slice(0, 300)}
+            {data.content.length > 300 && (
+              <details>
+                <summary className="cursor-pointer text-xs font-medium underline-offset-2 hover:underline">
+                  展开全文
+                </summary>
+                {data.content}
+              </details>
+            )}
+            <p>{data.content.length} 字符</p>
+          </div>
+        )}
+        {typeof data.summary === "string" &&
+          !results.length &&
+          !data.content && <p>{data.summary}</p>}
+      </div>
+    );
+  }
   if (toolName === "image_search" || toolName === "link_preview") {
     const parsed = (
       toolName === "image_search"

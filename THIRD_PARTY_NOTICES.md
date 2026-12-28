@@ -11,6 +11,8 @@ The Antigravity session isolation and image capture adapt `antigravity-session-s
 
 The live turn activity line and ACP text extraction also adapt `NativeChatTurnActivityLine.tsx` and `acp-tool-timeline.ts` at `a4f86ffa47b83fbfdd602fe8a5c4eef880cb02c7`.
 
+Web search event normalization and rendering adapt Orca at `4182feee1eec6adb631e6157673b8d93bd1b4c80` (MIT, Copyright (c) 2026 Lovecast Inc.) in `apps/server/src/agent/runners/web-search-events.ts`, `codex/event-mapper.ts`, `acp/event-mapper.ts`, and `apps/web/src/components/chat/{utils.ts,native-chat-tool-summary.ts,native-chat-tool-line.tsx,tool-output-renderer.tsx}`.
+
 Includes adapted implementations for managed account directories, staged account login/deduplication (`staged-account-login.ts`, `login-manager.ts`), inline sign-in row (`account-sign-in-row.tsx`), rate-limit reset countdown & Antigravity multi-pool aggregation (`reset-countdown.ts`, `use-reset-countdown-clock.ts`, `antigravity-pools.ts`), and workspace quota status bar & account quick-switch popover (`workspace-quota-status-bar.tsx`, `status-bar-provider-chip.tsx`, `provider-quick-switch-popover.tsx`).
 
 The unified quota roster, percentage options, provider identity/details and account submenus also adapt Orca’s `StatusBarUsageArea`, `StatusBarUsageMenuPanel`, `UsageRosterPanel`, `UsageRosterRowSummary`, `usage-roster-metrics`, `UsageOptionsMenu`, `ProviderDetailsMenu`, `provider-usage-panel`, `PrepaidBalanceDetails`, `ProviderIdentityCard`, `AccountSwitchList`, `AccountSwitchRowItem` and Codex/Claude/Antigravity switcher menus at `77cb0af3e8aed70aa1cc823c63283e9c7c4056be`.
@@ -79,3 +81,29 @@ Lovecast Inc.). The MIT license text appears above. Source-to-target mapping:
 The Zora assistant settings rows, inline identity editor and subpage composition adapt `BotSettingsRows.tsx`, `BotNameInlineEdit.tsx`, and `BotSettingsSubpage.tsx` from stablyai/orca at commit `01a1c30f7c14377447543bff090d305c3462111c`, MIT License, Copyright (c) 2026 Lovecast Inc. The topic files panel also adapts `BotMemoryTopicFiles.tsx` from that commit.
 
 The memory and soul panels adapt `BotMemoryList.tsx` and `BotSoulEditor.tsx` from stablyai/orca at commit `01a1c30f7c14377447543bff090d305c3462111c`, MIT License, Copyright (c) 2026 Lovecast Inc.
+
+## node-cross-spawn
+
+Windows command escaping in `apps/server/src/agent/cli-resolver.ts` is adapted from node-cross-spawn v7.0.6.
+
+The MIT License (MIT)
+
+Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

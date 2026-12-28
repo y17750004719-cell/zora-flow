@@ -1,4 +1,5 @@
 // Adapted from stablyai/orca (native-chat module @ 6c9fe0e2), MIT License, Copyright (c) 2026 Lovecast Inc.
+// Also adapted from stablyai/orca at 4182feee1eec6adb631e6157673b8d93bd1b4c80.
 "use client";
 import {
   type ToolBlock,
@@ -27,6 +28,7 @@ import {
   getToolConfig,
   getToolSummary,
   isToolFailure,
+  resolveWebToolAction,
 } from "./utils";
 export function NativeChatToolLine({
   block,
@@ -44,6 +46,8 @@ export function NativeChatToolLine({
   }, [expanded]);
   const id = useId();
   const config = getToolConfig(block.toolName);
+  const web = resolveWebToolAction(block.toolName, block.input, block.output);
+  const label = web?.label ?? config.label;
   const icons = {
     eye: Eye,
     globe: Globe,
@@ -52,7 +56,8 @@ export function NativeChatToolLine({
     palette: Palette,
     search: Search,
   };
-  const Icon = icons[config.icon as keyof typeof icons] ?? Wrench;
+  const Icon =
+    icons[(web?.icon ?? config.icon) as keyof typeof icons] ?? Wrench;
   const running =
     block.status !== "completed" || block.output?.jobPending === true;
   const failed = !running && isToolFailure(block);
@@ -74,10 +79,12 @@ export function NativeChatToolLine({
       ? parsed.data
       : undefined;
   const summary = redactMediaDetailText(
-    getToolSummary(block.toolName, block.input),
+    web
+      ? `${web.label}${web.target ? `：${web.target}` : ""}`
+      : getToolSummary(block.toolName, block.input),
   );
-  const detail = summary.startsWith(config.label)
-    ? summary.slice(config.label.length).replace(/^：/, "")
+  const detail = summary.startsWith(label)
+    ? summary.slice(label.length).replace(/^：/, "")
     : summary;
   return (
     <div>
@@ -97,9 +104,12 @@ export function NativeChatToolLine({
         ) : (
           <Icon className="size-3.5 shrink-0" />
         )}
-        <span className="shrink-0 font-medium text-foreground/85">
-          {config.label}
-        </span>
+        <span className="shrink-0 font-medium text-foreground/85">{label}</span>
+        {web?.source && (
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {web.source}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-muted-foreground/80">
           {detail}
         </span>
@@ -120,7 +130,7 @@ export function NativeChatToolLine({
         <div className="overflow-hidden">
           <section
             id={id}
-            aria-label={`${config.label}详情`}
+            aria-label={`${label}详情`}
             aria-hidden={!expanded}
             inert={!expanded}
             className="ml-2 mt-1 max-h-80 overflow-auto border-l border-border/45 pl-3 text-xs text-muted-foreground"
@@ -128,6 +138,14 @@ export function NativeChatToolLine({
             {expanded &&
               (media ? (
                 <MediaGenerationDetailsView block={block} details={details} />
+              ) : web ? (
+                <ToolOutputRenderer
+                  toolName={block.toolName}
+                  input={block.input}
+                  output={block.output ?? {}}
+                  outputSummary={block.outputSummary}
+                  failed={failed}
+                />
               ) : (
                 <>
                   {block.input && (

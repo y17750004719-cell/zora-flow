@@ -229,6 +229,29 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
           );
           break;
 
+        case "tool.updated":
+          update((prev) =>
+            prev.map((message) =>
+              message.id !== assistantId
+                ? message
+                : {
+                    ...message,
+                    contentBlocks: message.contentBlocks.map((block) =>
+                      block.type === "tool" &&
+                      block.toolCallId === event.toolCallId &&
+                      block.status === "running"
+                        ? {
+                            ...block,
+                            toolName: event.toolName,
+                            input: { ...block.input, ...event.input },
+                          }
+                        : block,
+                    ),
+                  },
+            ),
+          );
+          break;
+
         case "tool.completed":
           update((prev) =>
             prev.map((m) => {

@@ -1,3 +1,4 @@
+// Adapted from stablyai/orca, commit 4182feee1eec6adb631e6157673b8d93bd1b4c80 (MIT), Copyright (c) 2026 Lovecast Inc.
 /**
  * Shared utility functions for chat components.
  *
@@ -69,7 +70,7 @@ const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
     icon: "search",
   },
   web_search: { label: "\u7f51\u9875\u641c\u7d22", icon: "search" },
-  web_fetch: { label: "\u7f51\u9875\u6293\u53d6", icon: "search" },
+  web_fetch: { label: "\u7f51\u9875\u6293\u53d6", icon: "globe" },
   task: { label: "子任务", icon: "tool" },
 };
 
@@ -82,6 +83,13 @@ const TOOL_ALIASES: Record<string, string> = {
   Grep: "grep",
   WebSearch: "web_search",
   WebFetch: "web_fetch",
+  websearch: "web_search",
+  search_web: "web_search",
+  google_web_search: "web_search",
+  "web search": "web_search",
+  webfetch: "web_fetch",
+  read_url_content: "web_fetch",
+  fetch_url: "web_fetch",
   Agent: "task",
   TodoWrite: "write_todos",
   run_command: "bash",
@@ -103,6 +111,8 @@ export function getToolSummary(
   input?: Record<string, unknown>,
 ): string {
   const normalized = TOOL_ALIASES[toolName] ?? toolName;
+  const web = resolveWebToolAction(toolName, input);
+  if (web) return web.target ? `${web.label}：${web.target}` : web.label;
   switch (normalized) {
     case "task": {
       const value = [input?.subagent_type, input?.description]
@@ -172,14 +182,6 @@ export function getToolSummary(
       return typeof input?.query === "string" && input.query.trim()
         ? `搜索项目：${input.query.replace(/\s+/g, " ").trim()}`
         : getToolConfig(toolName).label;
-    case "web_search":
-      return typeof input?.query === "string" && input.query.trim()
-        ? `\u7f51\u9875\u641c\u7d22\uff1a${input.query.replace(/\s+/g, " ").trim()}`
-        : getToolConfig(toolName).label;
-    case "web_fetch":
-      return typeof input?.url === "string" && input.url
-        ? `\u7f51\u9875\u6293\u53d6\uff1a${input.url}`
-        : getToolConfig(toolName).label;
     case "ls":
     case "glob":
     case "grep": {
@@ -199,11 +201,83 @@ export function isToolFailure(block: ToolBlock): boolean {
   const text = block.outputSummary ?? "";
   return Boolean(
     output?.error ||
+      output?.errorCode ||
       output?.success === false ||
       (typeof exitCode === "number" && exitCode !== 0) ||
       /^(?:Error:|处理失败：)/.test(text) ||
       /\[Command failed with exit code -?\d+\]/.test(text),
   );
+}
+
+export function formatToolSourceBrand(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const brands = [
+    "Codex",
+    "Antigravity",
+    "Claude",
+    "Gemini",
+    "OpenCode",
+    "Copilot",
+  ];
+  return brands.find((brand) =>
+    raw.toLowerCase().includes(brand.toLowerCase()),
+  );
+}
+
+export function resolveWebToolAction(
+  toolName: string,
+  input?: Record<string, unknown>,
+  output?: Record<string, unknown>,
+) {
+  const normalized =
+    TOOL_ALIASES[toolName] ??
+    TOOL_ALIASES[toolName.toLowerCase()] ??
+    toolName.toLowerCase();
+  if (normalized !== "web_search" && normalized !== "web_fetch") return null;
+  const data = { ...output, ...input };
+  if (output?.actionType !== undefined) data.actionType = output.actionType;
+  const query = typeof data.query === "string" ? data.query : undefined;
+  const pattern = typeof data.pattern === "string" ? data.pattern : undefined;
+  const url = typeof data.url === "string" ? data.url : undefined;
+  const safe = url && safeHttpUrl(url);
+  const domain = safe ? new URL(safe).hostname : undefined;
+  const kind =
+    data.actionType === "find_in_page"
+      ? "find_in_page"
+      : data.actionType === "open_page" || normalized === "web_fetch"
+        ? "open_page"
+        : "search";
+  const label =
+    kind === "find_in_page"
+      ? "页内查找"
+      : kind === "open_page"
+        ? data.actionType
+          ? "浏览网页"
+          : "网页抓取"
+        : "网页搜索";
+  const target =
+    kind === "search"
+      ? query
+      : kind === "find_in_page"
+        ? pattern && domain
+          ? `${pattern}（${domain}）`
+          : pattern
+        : data.actionType
+          ? safe
+            ? `${domain}${new URL(safe).pathname === "/" ? "" : new URL(safe).pathname}`
+            : undefined
+          : url;
+  return {
+    kind,
+    label,
+    icon: kind === "open_page" ? "globe" : "search",
+    target,
+    domain,
+    query,
+    pattern,
+    url,
+    source: formatToolSourceBrand(data.source),
+  };
 }
 
 /** Convert raw tool name to human-readable: "generate_image" -> "Generate Image" */

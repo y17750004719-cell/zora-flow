@@ -269,6 +269,7 @@ export function ImageLightbox({
           </div>
         ) : (
           <img
+            referrerPolicy="no-referrer"
             key={imageKey}
             onLoad={onImageLoad}
             ref={imageRef}

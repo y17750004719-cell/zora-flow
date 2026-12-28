@@ -1,6 +1,12 @@
 // Adapted from stablyai/orca (native-chat module @ 6c9fe0e2), MIT License, Copyright (c) 2026 Lovecast Inc.
+// Also adapted from stablyai/orca at 4182feee1eec6adb631e6157673b8d93bd1b4c80.
 import type { ToolBlock } from "@zora/shared";
-import { getToolConfig, isToolFailure } from "./utils";
+import {
+  formatToolSourceBrand,
+  getToolConfig,
+  isToolFailure,
+  resolveWebToolAction,
+} from "./utils";
 
 export function summarizeToolRun(steps: ToolBlock[]) {
   const failures = steps.filter(
@@ -10,8 +16,32 @@ export function summarizeToolRun(steps: ToolBlock[]) {
       isToolFailure(step),
   ).length;
   const names = [
-    ...new Set(steps.map(({ toolName }) => getToolConfig(toolName).label)),
+    ...new Set(
+      steps.map(
+        (step) =>
+          resolveWebToolAction(step.toolName, step.input, step.output)?.label ??
+          getToolConfig(step.toolName).label,
+      ),
+    ),
   ];
+  const sources = [
+    ...new Set(
+      steps
+        .map((step) =>
+          formatToolSourceBrand(step.input?.source ?? step.output?.source),
+        )
+        .filter(Boolean),
+    ),
+  ];
+  const counts = names.map(
+    (name) =>
+      `${name} ${steps.filter((step) => (resolveWebToolAction(step.toolName, step.input, step.output)?.label ?? getToolConfig(step.toolName).label) === name).length} 次`,
+  );
+  const first = steps[0];
+  const oneWeb =
+    steps.length === 1 && first
+      ? resolveWebToolAction(first.toolName, first.input, first.output)
+      : null;
   const nativeImage =
     steps.length === 1 &&
     steps[0]?.toolName === "generate_image" &&
@@ -32,7 +62,8 @@ export function summarizeToolRun(steps: ToolBlock[]) {
           : `${steps.length} 项操作`,
     detail: nativeImage
       ? `${steps[0]?.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : steps[0]?.input?.model === "codex/native-image" ? "Codex 原生生图" : steps[0]?.input?.title} · ${running ? "运行中" : "已完成"}`
-      : `${names.join("、")} · ${running ? "运行中" : "已完成"}`,
+      : `${oneWeb?.target ?? (steps.length > 1 && steps.some((step) => resolveWebToolAction(step.toolName, step.input, step.output)) ? counts.join("、") : names.join("、"))} · ${running ? "运行中" : "已完成"}`,
     failures,
+    source: sources.length === 1 ? sources[0] : undefined,
   };
 }

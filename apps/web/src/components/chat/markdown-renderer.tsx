@@ -6,7 +6,10 @@ import remarkGfm from "remark-gfm";
 
 import { ChatImage } from "./image-lightbox";
 import { NativeChatCodeBlock } from "./native-chat-code-block";
-import { isImageUrl } from "./utils";
+import { isImageUrl, safeHttpUrl } from "./utils";
+
+const safeImageUrl = (src: string) =>
+  (src.startsWith("/") && !src.startsWith("//")) || !!safeHttpUrl(src);
 
 /**
  * Pre-built markdown component overrides.
@@ -56,6 +59,7 @@ const markdownComponents = {
   },
   a({ href, children }) {
     if (href && isImageUrl(href)) {
+      if (!safeImageUrl(href)) return <span>{children}</span>;
       return (
         <ChatImage
           src={href}
@@ -76,6 +80,8 @@ const markdownComponents = {
     );
   },
   img({ src, alt }) {
+    if (typeof src !== "string" || !safeImageUrl(src))
+      return <span>{alt}</span>;
     return (
       <ChatImage
         src={typeof src === "string" ? src : ""}

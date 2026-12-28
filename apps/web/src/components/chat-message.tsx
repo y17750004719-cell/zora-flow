@@ -19,7 +19,7 @@ import { NativeChatMessageActions } from "./chat/native-chat-message-actions";
 import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
 import { NativeChatTurnStatus } from "./chat/native-chat-turn-status";
 import { RememberPreferencePopover } from "./chat/remember-preference-popover";
-import { getToolConfig } from "./chat/utils";
+import { getToolConfig, resolveWebToolAction } from "./chat/utils";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -446,7 +446,9 @@ function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
         (block.status === "running" || block.output?.jobPending === true),
     );
   let label = "正在思考…";
+  let source: string | undefined;
   if (tool?.type === "tool") {
+    const web = resolveWebToolAction(tool.toolName, tool.input, tool.output);
     const names: Record<string, string> = {
       generate_image: "正在生成图片…",
       generate_video: "正在生成视频…",
@@ -463,6 +465,16 @@ function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
         ? `正在使用 ${tool.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : tool.input?.model === "codex/native-image" ? "Codex 原生生图" : tool.input?.title}…`
         : (names[tool.toolName] ??
           `正在调用${getToolConfig(tool.toolName).label}…`);
+    if (web) {
+      const target =
+        web.kind === "search"
+          ? web.query?.slice(0, 48)
+          : web.kind === "find_in_page"
+            ? web.pattern?.slice(0, 40)
+            : web.domain;
+      label = `${web.kind === "search" ? "正在联网搜索" : web.kind === "find_in_page" ? "正在页内查找" : "正在浏览网页"}${target ? `：${target}` : ""}…`;
+      source = web.source;
+    }
   } else {
     const last = [...blocks]
       .reverse()
@@ -479,6 +491,11 @@ function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
         className="size-3.5 motion-safe:animate-spin"
       />
       <span className="shimmer">{label}</span>
+      {source && (
+        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+          {source}
+        </span>
+      )}
     </output>
   );
 }

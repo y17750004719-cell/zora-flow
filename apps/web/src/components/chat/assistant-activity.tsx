@@ -107,6 +107,11 @@ function ToolGroup({
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {summary.detail}
         </span>
+        {summary.source && (
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {summary.source}
+          </span>
+        )}
         {summary.failures > 0 && (
           <span className="shrink-0 font-medium text-destructive">
             {summary.failures} 次失败
