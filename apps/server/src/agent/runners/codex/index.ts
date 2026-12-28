@@ -150,6 +150,12 @@ export function createCodexRunner(dataRoot: string) {
             if (nativeImages.handle(method, params)) return;
             const event = mapper(method, params);
             if (!event) return;
+            if (event.type === "run.failed") {
+              for (const pending of mapper.settleFailedWebSearches(
+                event.error.message,
+              ))
+                channel.push(pending);
+            }
             if (
               event.type === "message.delta" ||
               event.type === "thinking.delta"

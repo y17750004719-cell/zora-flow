@@ -218,7 +218,7 @@ function validateFetchUrl(rawUrl: string): string | undefined {
   return undefined;
 }
 
-function isLocalOrPrivateHost(rawHostname: string): boolean {
+export function isLocalOrPrivateHost(rawHostname: string): boolean {
   const hostname = rawHostname
     .replace(/^\[|\]$/g, "")
     .replace(/\.$/, "")

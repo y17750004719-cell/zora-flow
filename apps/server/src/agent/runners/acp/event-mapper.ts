@@ -2,8 +2,14 @@
 // and src/main/acp/timeline/acp-session-update.ts
 // Also adapted from src/main/acp/timeline/acp-tool-timeline.ts @ a4f86ffa.
 // Source revision: d79403de. MIT License, Copyright (c) 2026 Lovecast Inc.
+// Also adapted from stablyai/orca, commit 4182feee1eec6adb631e6157673b8d93bd1b4c80.
 import { redactMediaDetailText, streamEventSchema } from "@zora/shared";
 import { z } from "zod";
+import {
+  classifyAcpWebTool,
+  extractAcpWebInput,
+  extractBoundedWebResults,
+} from "../web-search-events.js";
 
 const textChunk = z.object({
   content: z.object({ type: z.literal("text"), text: z.string() }),
@@ -15,6 +21,8 @@ const toolUpdate = z.object({
   status: z.string().nullable().optional(),
   kind: z.string().nullable().optional(),
   content: z.array(z.unknown()).optional(),
+  rawInput: z.unknown().optional(),
+  rawOutput: z.unknown().optional(),
 });
 const usageUpdate = z.object({
   used: z.number().int().nonnegative().safe(),
@@ -32,6 +40,10 @@ export function createAcpEventMapper(
   const completed = new Set<string>();
   const suppressedCalls = new Set<string>();
   const canvasCalls = new Map<string, string>();
+  const webCalls = new Map<
+    string,
+    { toolName: string; input: Record<string, unknown> }
+  >();
   return (update: unknown) => {
     const envelope = z
       .object({ sessionUpdate: z.string() })
@@ -138,6 +150,88 @@ export function createAcpEventMapper(
               };
           }
           return undefined;
+        }
+        const web = classifyAcpWebTool(
+          call.data.name ??
+            (call.data.kind === "fetch" ? undefined : call.data.title),
+          call.data.kind,
+        );
+        const previous = webCalls.get(toolCallId);
+        if (web || previous) {
+          const toolName = web?.toolName ?? previous?.toolName ?? "web_search";
+          const actionType =
+            web?.actionType ?? (previous?.input.actionType as string);
+          const details = {
+            ...previous?.input,
+            ...extractAcpWebInput(
+              call.data.rawInput,
+              actionType,
+              agentId,
+              safe,
+            ),
+          };
+          webCalls.set(toolCallId, { toolName, input: details });
+          if (
+            (status === "completed" || status === "failed") &&
+            !completed.has(toolCallId)
+          ) {
+            completed.add(toolCallId);
+            const contentJson = (call.data.content ?? []).flatMap((part) => {
+              if (!part || typeof part !== "object") return [];
+              const record = part as Record<string, unknown>;
+              const nested = record.content;
+              if (!nested || typeof nested !== "object") return [];
+              const text = (nested as Record<string, unknown>).text;
+              return typeof text === "string" ? [text] : [];
+            });
+            const results = extractBoundedWebResults(
+              call.data.rawOutput ?? contentJson[0],
+              safe,
+            );
+            const error = "联网工具调用失败，请稍后重试。";
+            event = {
+              ...base,
+              type: "tool.completed",
+              toolCallId,
+              toolName,
+              input: details,
+              output: {
+                ...details,
+                ...(results.length
+                  ? { results, resultCount: results.length }
+                  : {}),
+                ...(content
+                  ? toolName === "web_fetch"
+                    ? { content, contentLength: content.length }
+                    : { summary: content }
+                  : {}),
+                ...(status === "failed"
+                  ? { error, errorCode: "web_search_failed" }
+                  : {}),
+              },
+              ...(status === "failed" ? { outputSummary: error } : {}),
+            };
+          } else if (value.sessionUpdate === "tool_call")
+            event = {
+              ...base,
+              type: "tool.started",
+              toolCallId,
+              toolName,
+              input: details,
+            };
+          else if (
+            !completed.has(toolCallId) &&
+            call.data.rawInput !== undefined
+          )
+            event = {
+              ...base,
+              type: "tool.updated",
+              toolCallId,
+              toolName,
+              input: details,
+            };
+          const parsed = streamEventSchema.safeParse(event);
+          return parsed.success ? parsed.data : undefined;
         }
         if (value.sessionUpdate === "tool_call")
           event = {

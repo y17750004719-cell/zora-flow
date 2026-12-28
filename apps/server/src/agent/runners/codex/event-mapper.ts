@@ -1,5 +1,6 @@
 // Adapted from stablyai/orca (MIT), codex structured timeline, commit 8fd66e8.
 // Copyright (c) 2026 Lovecast Inc.
+// Also adapted from stablyai/orca, commit 4182feee1eec6adb631e6157673b8d93bd1b4c80.
 import {
   type TokenUsage,
   type ZoraError,
@@ -7,6 +8,10 @@ import {
   streamEventSchema,
   tokenUsageSchema,
 } from "@zora/shared";
+import {
+  isCodexWebSearchUnsupportedError,
+  normalizeCodexWebSearchItem,
+} from "../web-search-events.js";
 import {
   type CodexRateLimits,
   formatCodexRateLimitError,
@@ -21,7 +26,11 @@ const tools: Record<string, string> = {
   plan: "plan",
 };
 
-type CodexFailure = { codexErrorInfo?: unknown; message?: unknown };
+type CodexFailure = {
+  codexErrorInfo?: unknown;
+  message?: unknown;
+  additionalDetails?: unknown;
+};
 
 function classifyFailure(
   error: CodexFailure | undefined,
@@ -52,6 +61,12 @@ function classifyFailure(
       code: "run_failed",
       message: "所选 Codex 模型不可用，请刷新模型列表后重新选择。",
     };
+  if (isCodexWebSearchUnsupportedError(error))
+    return {
+      code: "run_failed",
+      message:
+        "当前 Codex 模型提供方或中转接口不支持原生联网搜索，请切换官方账号或支持 Responses API web_search 的接口后重试。",
+    };
   return { code: "run_failed", message: "Codex 对话失败，请重试。" };
 }
 
@@ -75,7 +90,8 @@ export function createCodexEventMapper(
 ) {
   let usage: TokenUsage | undefined;
   const plans = new Map<string, string>();
-  return (method: string, params: unknown) => {
+  const activeWebSearches = new Map<string, Record<string, unknown>>();
+  const map = (method: string, params: unknown) => {
     const p = params as {
       delta?: string;
       itemId?: string;
@@ -92,6 +108,8 @@ export function createCodexEventMapper(
         changes?: unknown;
         path?: unknown;
         query?: unknown;
+        action?: unknown;
+        results?: unknown;
         text?: unknown;
         aggregatedOutput?: unknown;
       };
@@ -193,11 +211,48 @@ export function createCodexEventMapper(
           ? tools[item.type]
           : undefined;
         if (!toolName) break;
+        if (item.type === "webSearch") {
+          const normalized = normalizeCodexWebSearchItem(item, safeToolDetail);
+          const previous = activeWebSearches.get(item.id);
+          const input = {
+            ...previous,
+            ...normalized.input,
+            ...(!item.action && previous?.actionType
+              ? { actionType: previous.actionType }
+              : {}),
+          };
+          if (method === "item/started") {
+            activeWebSearches.set(item.id, input);
+            event = {
+              ...base,
+              type: "tool.started",
+              toolCallId: item.id,
+              toolName,
+              input,
+            };
+          } else {
+            activeWebSearches.delete(item.id);
+            const failed = item.status === "failed" || item.error;
+            const error = "联网搜索失败，请稍后重试。";
+            event = {
+              ...base,
+              type: "tool.completed",
+              toolCallId: item.id,
+              toolName,
+              input,
+              output: {
+                ...normalized.output,
+                ...input,
+                ...(failed ? { error, errorCode: "web_search_failed" } : {}),
+              },
+              ...(failed ? { outputSummary: error } : {}),
+            };
+          }
+          break;
+        }
         const details: Record<string, unknown> = {};
         if (item.type === "imageView" && typeof item.path === "string")
           details.path = item.path.split(/[\\/]/).pop();
-        if (item.type === "webSearch" && typeof item.query === "string")
-          details.query = safeToolDetail(item.query);
         if (item.type === "mcpToolCall") {
           details.server = safeToolDetail(item.server ?? "");
           details.tool = safeToolDetail(item.tool ?? "");
@@ -296,4 +351,26 @@ export function createCodexEventMapper(
     const result = streamEventSchema.safeParse(event);
     return result.success ? result.data : undefined;
   };
+  return Object.assign(map, {
+    settleFailedWebSearches(message: string) {
+      const events = Array.from(activeWebSearches, ([toolCallId, input]) => ({
+        runId,
+        timestamp: new Date().toISOString(),
+        type: "tool.completed" as const,
+        toolCallId,
+        toolName: "web_search",
+        input,
+        output: {
+          ...input,
+          error: message,
+          errorCode: message.includes("不支持原生联网")
+            ? "web_search_unsupported"
+            : "web_search_failed",
+        },
+        outputSummary: message,
+      }));
+      activeWebSearches.clear();
+      return events;
+    },
+  });
 }

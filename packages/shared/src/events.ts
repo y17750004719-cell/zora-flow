@@ -55,6 +55,11 @@ export const toolStartedEventSchema = z.object({
   timestamp: timestampSchema,
 });
 
+export const toolUpdatedEventSchema = toolStartedEventSchema.extend({
+  type: z.literal("tool.updated"),
+  input: z.record(z.unknown()),
+});
+
 export const toolCompletedEventSchema = z.object({
   type: z.literal("tool.completed"),
   runId: runIdSchema,
@@ -181,6 +186,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   messageDeltaEventSchema,
   thinkingDeltaEventSchema,
   toolStartedEventSchema,
+  toolUpdatedEventSchema,
   toolCompletedEventSchema,
   runCanceledEventSchema,
   runCompletedEventSchema,

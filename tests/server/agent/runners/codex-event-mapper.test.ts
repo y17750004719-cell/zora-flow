@@ -2,6 +2,54 @@ import { expect, it } from "vitest";
 import { createCodexEventMapper } from "../../../../apps/server/src/agent/runners/codex/event-mapper.js";
 import { CodexRateLimits } from "../../../../apps/server/src/agent/runners/codex/rate-limits.js";
 
+it("retains web action details and settles failed searches", () => {
+  const map = createCodexEventMapper("run", new CodexRateLimits());
+  const item = {
+    id: "web",
+    type: "webSearch",
+    query: "first",
+    action: { type: "search", queries: ["first", "second"] },
+  };
+  expect(map("item/started", { item })).toMatchObject({
+    type: "tool.started",
+    input: { query: "first", source: "Codex" },
+  });
+  expect(
+    map("item/completed", {
+      item: {
+        ...item,
+        action: { type: "openPage", url: "https://example.com" },
+        results: [{ title: "Example", url: "https://example.com" }],
+      },
+    }),
+  ).toMatchObject({
+    type: "tool.completed",
+    input: { actionType: "open_page", domain: "example.com" },
+    output: { results: [{ title: "Example" }] },
+  });
+  map("item/started", { item });
+  expect(
+    map("turn/completed", {
+      turn: {
+        status: "failed",
+        error: {
+          codexErrorInfo: "badRequest",
+          message: "web_search not supported",
+        },
+      },
+    }),
+  ).toMatchObject({
+    type: "run.failed",
+    error: { message: expect.stringContaining("不支持原生联网搜索") },
+  });
+  expect(map.settleFailedWebSearches("不支持原生联网搜索")).toMatchObject([
+    {
+      input: { query: "first" },
+      output: { errorCode: "web_search_unsupported" },
+    },
+  ]);
+});
+
 it("maps text, context, native tools and terminal errors", () => {
   const map = createCodexEventMapper("run", new CodexRateLimits());
   for (const method of [

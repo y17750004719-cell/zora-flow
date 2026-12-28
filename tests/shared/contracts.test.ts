@@ -1501,6 +1501,16 @@ describe("@zora/shared contracts", () => {
   });
 
   it("keeps stable messageId and toolCallId correlation fields", () => {
+    const updated = {
+      type: "tool.updated",
+      runId: "run_123",
+      timestamp: "2026-03-23T12:00:00.000Z",
+      toolCallId: "tool_123",
+      toolName: "web_search",
+      input: { query: "news" },
+    };
+    expect(normalizeStreamEvent(updated)).toMatchObject(updated);
+    expect(normalizeStreamEvent({ ...updated, input: undefined })).toBeNull();
     const messageEvent = streamEventSchema.parse({
       type: "message.delta",
       runId: "run_123",

@@ -58,6 +58,16 @@ export function createAssistantBlockAccumulator() {
         startedAt: eventTime,
         ...(normalizedEvent.input ? { input: normalizedEvent.input } : {}),
       });
+    } else if (normalizedEvent.type === "tool.updated") {
+      const tool = assistantBlocks.find(
+        (block): block is ToolBlock =>
+          block.type === "tool" &&
+          block.toolCallId === normalizedEvent.toolCallId,
+      );
+      if (tool?.status === "running") {
+        tool.toolName = normalizedEvent.toolName;
+        tool.input = { ...tool.input, ...normalizedEvent.input };
+      }
     } else if (normalizedEvent.type === "tool.completed") {
       const idx = assistantBlocks.findIndex(
         (b) =>
