@@ -202,10 +202,16 @@ it("retains plan deltas and the updated steps", () => {
   map("item/plan/delta", { itemId: "plan", delta: "first " });
   expect(
     map("item/plan/delta", { itemId: "plan", delta: "step" }),
-  ).toMatchObject({ toolName: "plan", outputSummary: "first step" });
+  ).toMatchObject({
+    toolName: "step_progress",
+    input: { explanation: "first step" },
+  });
   expect(
     map("turn/plan/updated", {
       plan: [{ step: "检查画布", status: "pending" }],
     }),
-  ).toMatchObject({ toolName: "plan", outputSummary: "检查画布" });
+  ).toMatchObject({
+    toolName: "step_progress",
+    output: { steps: [{ content: "检查画布", status: "pending" }] },
+  });
 });

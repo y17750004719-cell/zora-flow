@@ -4,6 +4,7 @@ import {
   AIMessage as AIMessageClass,
 } from "@langchain/core/messages";
 import type { StreamEvent } from "@zora/shared";
+import { planEvent } from "./plan-events.js";
 import {
   extractChunkText,
   formatToolCompletedEvent,
@@ -58,11 +59,43 @@ const SUB_AGENT_PARENT_TOOLS = new Set(["video_generate"]);
 /** Inner tools that may be suppressed when running inside a sub-agent. */
 const INNER_SUB_AGENT_TOOLS = new Set(["generate_video"]);
 
+function todoCallId(data: unknown): string | undefined {
+  if (!isRecord(data)) return undefined;
+  const input = isRecord(data.input) ? data.input : undefined;
+  const call = isRecord(input?.tool_call) ? input.tool_call : undefined;
+  const output = isRecord(data.output) ? data.output : undefined;
+  return (
+    readString(data.toolCallId) ??
+    readString(data.tool_call_id) ??
+    readString(call?.id) ??
+    readString(input?.id) ??
+    readString(output?.tool_call_id)
+  );
+}
+
+function todoSnapshot(value: unknown): unknown {
+  if (typeof value === "string") {
+    try {
+      return todoSnapshot(JSON.parse(value));
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isRecord(value)) return undefined;
+  if (Array.isArray(value.todos)) return value.todos;
+  for (const key of ["args", "input", "tool_call", "update"]) {
+    const found = todoSnapshot(value[key]);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 export async function* adaptDeepAgentStream(
   options: AdaptDeepAgentStreamOptions,
 ): AsyncGenerator<StreamEvent> {
   const now = options.now ?? (() => new Date().toISOString());
   const seenCompletedToolCalls = new Set<string>();
+  const seenTodoSnapshots = new Set<string>();
   const seenStreamedMessageIds = new Set<string>();
   const seenStartedToolCalls = new Set<string>();
   /** Tracks active sub-agent parent runs so we can detect nested inner tools. */
@@ -299,7 +332,10 @@ export async function* adaptDeepAgentStream(
       if (evt.event === "on_tool_start") {
         const toolName = evt.name ?? "unknown_tool";
         // Use run_id as the tool call identifier for consistent start/end pairing
-        const toolCallId = readString(evt.run_id) ?? `tool_${Date.now()}`;
+        const toolCallId =
+          readString(evt.run_id) ??
+          todoCallId(evt.data) ??
+          `tool_${Date.now()}`;
 
         if (seenStartedToolCalls.has(toolCallId)) continue;
         seenStartedToolCalls.add(toolCallId);
@@ -307,6 +343,16 @@ export async function* adaptDeepAgentStream(
         // Track sub-agent parent tools so we can detect nested inner calls.
         if (SUB_AGENT_PARENT_TOOLS.has(toolName)) {
           activeSubAgentRuns.add(toolCallId);
+        }
+
+        if (toolName === "write_todos") {
+          const input = evt.data?.input;
+          const plan = planEvent(options.runId, now(), todoSnapshot(input));
+          if (plan) {
+            seenTodoSnapshots.add(toolCallId);
+            yield plan;
+          }
+          continue;
         }
 
         yield formatToolStartedEvent(
@@ -320,12 +366,22 @@ export async function* adaptDeepAgentStream(
       if (evt.event === "on_tool_end") {
         const toolName = evt.name ?? "unknown_tool";
         // Use run_id for consistent pairing with on_tool_start
-        const toolCallId = readString(evt.run_id) ?? `tool_${Date.now()}`;
+        const toolCallId =
+          readString(evt.run_id) ??
+          todoCallId(evt.data) ??
+          `tool_${Date.now()}`;
 
         if (seenCompletedToolCalls.has(toolCallId)) continue;
         seenCompletedToolCalls.add(toolCallId);
 
         const output = evt.data?.output;
+        if (toolName === "write_todos") {
+          if (!seenTodoSnapshots.has(toolCallId)) {
+            const plan = planEvent(options.runId, now(), todoSnapshot(output));
+            if (plan) yield plan;
+          }
+          continue;
+        }
 
         // When an inner tool runs inside an active sub-agent parent,
         // suppress its artifacts because the parent will re-emit them.

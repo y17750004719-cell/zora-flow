@@ -5,6 +5,7 @@
 // Also adapted from stablyai/orca, commit 4182feee1eec6adb631e6157673b8d93bd1b4c80.
 import { redactMediaDetailText, streamEventSchema } from "@zora/shared";
 import { z } from "zod";
+import { planEvent } from "../../plan-events.js";
 import {
   classifyAcpWebTool,
   extractAcpWebInput,
@@ -68,6 +69,8 @@ export function createAcpEventMapper(
           messageId,
           delta: text.data.content.text,
         };
+    } else if (value.sessionUpdate === "plan") {
+      event = planEvent(runId, base.timestamp, value.entries);
     } else if (value.sessionUpdate === "usage_update") {
       const usage = usageUpdate.safeParse(value);
       if (usage.success)

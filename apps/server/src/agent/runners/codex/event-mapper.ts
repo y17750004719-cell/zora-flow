@@ -4,10 +4,11 @@
 import {
   type TokenUsage,
   type ZoraError,
-  redactMediaDetailText,
   streamEventSchema,
   tokenUsageSchema,
 } from "@zora/shared";
+import { planEvent } from "../../plan-events.js";
+import { safeToolDetail } from "../../safe-tool-detail.js";
 import {
   isCodexWebSearchUnsupportedError,
   normalizeCodexWebSearchItem,
@@ -24,6 +25,7 @@ const tools: Record<string, string> = {
   webSearch: "web_search",
   mcpToolCall: "mcp_tool",
   plan: "plan",
+  collabAgentToolCall: "collab_agent",
 };
 
 type CodexFailure = {
@@ -70,17 +72,6 @@ function classifyFailure(
   return { code: "run_failed", message: "Codex 对话失败，请重试。" };
 }
 
-function safeToolDetail(value: string) {
-  return redactMediaDetailText(
-    value.replace(
-      /(--(?:api[-_]?key|(?:access[-_]?)?token|secret|password|authorization)\s+)(?:"[^"]*"|'[^']*'|\S+)/gi,
-      "$1[已隐藏]",
-    ),
-  )
-    .replace(/(?:\/(?:Users|home|private|tmp|var)\/)[^\s"'<>]+/g, "[已隐藏]")
-    .slice(0, 500);
-}
-
 export function createCodexEventMapper(
   runId: string,
   rateLimits: CodexRateLimits,
@@ -96,6 +87,7 @@ export function createCodexEventMapper(
       delta?: string;
       itemId?: string;
       plan?: unknown;
+      explanation?: unknown;
       item?: {
         id: string;
         type: string;
@@ -112,6 +104,10 @@ export function createCodexEventMapper(
         results?: unknown;
         text?: unknown;
         aggregatedOutput?: unknown;
+        receiverThreadIds?: unknown;
+        senderThreadId?: unknown;
+        prompt?: unknown;
+        agentsStates?: unknown;
       };
       tokenUsage?: {
         last: unknown;
@@ -150,35 +146,31 @@ export function createCodexEventMapper(
         event = {
           ...base,
           type: "tool.completed",
-          toolCallId: id,
-          toolName: "plan",
-          outputSummary: text,
+          toolCallId: "turn-plan",
+          toolName: "step_progress",
+          input: { explanation: text },
         };
         break;
       }
       case "turn/plan/updated":
-        event = {
-          ...base,
-          type: "tool.completed",
-          toolCallId: "turn-plan",
-          toolName: "plan",
-          outputSummary: Array.isArray(p?.plan)
-            ? p.plan
-                .slice(0, 20)
-                .map((step) =>
-                  typeof step?.step === "string"
-                    ? safeToolDetail(step.step)
-                    : "",
-                )
-                .filter(Boolean)
-                .join("；") || "计划已更新"
-            : "计划已更新",
-        };
+        event = planEvent(runId, base.timestamp, p?.plan, p?.explanation);
         break;
       case "item/started":
       case "item/completed": {
         const item = p?.item;
         if (!item) break;
+        if (item.type === "plan") {
+          if (typeof item.text === "string" && item.text) {
+            event = {
+              ...base,
+              type: "tool.completed",
+              toolCallId: "turn-plan",
+              toolName: "step_progress",
+              input: { explanation: safeToolDetail(item.text) },
+            };
+          }
+          break;
+        }
         if (item.type === "contextCompaction") {
           if (method === "item/completed")
             event = { ...base, type: "context.compacted" };
@@ -250,6 +242,100 @@ export function createCodexEventMapper(
           }
           break;
         }
+        if (item.type === "collabAgentToolCall") {
+          const actions = new Set([
+            "spawnAgent",
+            "sendInput",
+            "resumeAgent",
+            "wait",
+            "closeAgent",
+            "sendMessage",
+            "followupTask",
+            "interruptAgent",
+            "listAgents",
+          ]);
+          const statuses = new Set([
+            "pendingInit",
+            "running",
+            "interrupted",
+            "completed",
+            "errored",
+            "shutdown",
+            "notFound",
+          ]);
+          const input: Record<string, unknown> = {
+            action: actions.has(item.tool ?? "") ? item.tool : "unknown",
+            ...(typeof item.senderThreadId === "string"
+              ? { sender: safeToolDetail(item.senderThreadId).slice(0, 80) }
+              : {}),
+            ...(Array.isArray(item.receiverThreadIds)
+              ? {
+                  agents: item.receiverThreadIds
+                    .filter((v): v is string => typeof v === "string")
+                    .slice(0, 20)
+                    .map((v) => safeToolDetail(v).slice(0, 80)),
+                }
+              : {}),
+            ...(typeof item.prompt === "string"
+              ? { prompt: safeToolDetail(item.prompt).slice(0, 300) }
+              : {}),
+          };
+          const states =
+            item.agentsStates &&
+            typeof item.agentsStates === "object" &&
+            !Array.isArray(item.agentsStates)
+              ? Object.entries(item.agentsStates)
+                  .slice(0, 20)
+                  .flatMap(([id, raw]) => {
+                    if (!raw || typeof raw !== "object") return [];
+                    const state = raw as Record<string, unknown>;
+                    return [
+                      {
+                        agent: safeToolDetail(id).slice(0, 80),
+                        status: statuses.has(String(state.status))
+                          ? state.status
+                          : "unknown",
+                        ...(typeof state.message === "string"
+                          ? {
+                              summary: safeToolDetail(state.message).slice(
+                                0,
+                                300,
+                              ),
+                            }
+                          : {}),
+                      },
+                    ];
+                  })
+              : [];
+          event = {
+            ...base,
+            type: method === "item/started" ? "tool.started" : "tool.completed",
+            toolCallId: item.id,
+            toolName,
+            input,
+            ...(method === "item/completed"
+              ? {
+                  output: {
+                    status: ["completed", "failed", "interrupted"].includes(
+                      item.status ?? "",
+                    )
+                      ? item.status
+                      : "unknown",
+                    states,
+                    ...(["failed", "interrupted"].includes(item.status ?? "")
+                      ? {
+                          error:
+                            item.status === "failed"
+                              ? "子代理协作失败。"
+                              : "子代理协作已中断。",
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+          };
+          break;
+        }
         const details: Record<string, unknown> = {};
         if (item.type === "imageView" && typeof item.path === "string")
           details.path = item.path.split(/[\\/]/).pop();
@@ -257,8 +343,6 @@ export function createCodexEventMapper(
           details.server = safeToolDetail(item.server ?? "");
           details.tool = safeToolDetail(item.tool ?? "");
         }
-        if (item.type === "plan" && typeof item.text === "string")
-          details.text = safeToolDetail(item.text);
         if (includeWorkspaceDetails && item.type === "commandExecution") {
           if (typeof item.command === "string")
             details.command = safeToolDetail(item.command);
