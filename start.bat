@@ -65,7 +65,12 @@ if !PORT_ERROR! equ 1 (
 echo     Ports 3000 and 3001 are available
 
 echo Starting the development server in a new window...
-start "Zora Dev Server" cmd /k "chcp 65001 >nul && pnpm.cmd dev"
+where powershell >nul 2>&1
+if errorlevel 1 (
+    start "Zora Dev Server" cmd /k "chcp 65001 >nul && pnpm.cmd dev"
+) else (
+    start "Zora Dev Server" cmd /k "chcp 65001 >nul && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win-run-dev.ps1"
+)
 echo Waiting for startup...
 timeout /t 5 /nobreak >nul
 echo Opening the browser...
