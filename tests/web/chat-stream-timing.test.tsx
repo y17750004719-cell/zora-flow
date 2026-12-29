@@ -167,3 +167,43 @@ it("inserts orphan completed tool events with input and result", () => {
     },
   ]);
 });
+
+it("preserves plan steps and merges explanation across partial completions", () => {
+  let messages: Message[] = [{ id: "m", role: "assistant", contentBlocks: [] }];
+  const hook = renderHook(() =>
+    useChatStream((_session, update) => {
+      messages = update(messages);
+    }),
+  );
+  const base = {
+    type: "tool.completed" as const,
+    runId: "r",
+    toolCallId: "turn-plan",
+    toolName: "step_progress",
+    timestamp: "2026-12-27T14:53:02.000Z",
+  };
+  act(() => {
+    hook.result.current.applyStreamEvent(
+      {
+        ...base,
+        output: { steps: [{ content: "one", status: "pending" }] },
+        outputSummary: "saved",
+        input: { previous: "value" },
+      },
+      "m",
+      "s",
+    );
+    hook.result.current.applyStreamEvent(
+      { ...base, input: { explanation: "plan" } },
+      "m",
+      "s",
+    );
+  });
+  expect(messages[0]?.contentBlocks).toMatchObject([
+    {
+      output: { steps: [{ content: "one", status: "pending" }] },
+      outputSummary: "saved",
+      input: { previous: "value", explanation: "plan" },
+    },
+  ]);
+});

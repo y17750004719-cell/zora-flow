@@ -790,3 +790,60 @@ it("shows the live stage and removes it after the turn", () => {
     container.querySelector("[data-turn-activity]"),
   ).not.toBeInTheDocument();
 });
+
+it("uses Chinese activity labels for plans and collaboration", () => {
+  const { container, rerender } = render(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[
+        {
+          type: "tool",
+          toolCallId: "plan",
+          toolName: "step_progress",
+          status: "completed",
+          output: { steps: [] },
+        },
+      ]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在规划步骤",
+  );
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[
+        {
+          type: "tool",
+          toolCallId: "child",
+          toolName: "collab_agent",
+          status: "running",
+          input: { action: "wait" },
+        },
+      ]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在等待子代理",
+  );
+  rerender(
+    <ChatMessage
+      role={assistantRole}
+      isStreaming
+      contentBlocks={[
+        {
+          type: "tool",
+          toolCallId: "child",
+          toolName: "collab_agent",
+          status: "running",
+          input: { action: "spawnAgent" },
+        },
+      ]}
+    />,
+  );
+  expect(container.querySelector("[data-turn-activity]")).toHaveTextContent(
+    "正在协同子代理",
+  );
+});

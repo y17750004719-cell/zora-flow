@@ -8,6 +8,7 @@ import { NativeChatQuestionReceipt } from "./native-chat-question-receipt";
 import { NativeChatReasoningRow } from "./native-chat-reasoning-row";
 import { NativeChatToolLine } from "./native-chat-tool-line";
 import { summarizeToolRun } from "./native-chat-tool-summary";
+import { StepProgress } from "./step-progress";
 import { ToolBlockView } from "./tool-block-view";
 
 export type ActivityStep = ThinkingBlock | ToolBlock;
@@ -21,6 +22,7 @@ const mediaTools = [
 
 export function AssistantActivity({
   steps = [],
+  running,
   accessToken,
 }: {
   steps?: ActivityStep[];
@@ -31,9 +33,14 @@ export function AssistantActivity({
   for (const step of steps) {
     if (step.type === "thinking") groups.push(step);
     else if (
-      ["ask_user", "remember_fact", "forget_fact", "update_soul"].includes(
-        step.toolName,
-      )
+      [
+        "ask_user",
+        "remember_fact",
+        "forget_fact",
+        "update_soul",
+        "step_progress",
+        "collab_agent",
+      ].includes(step.toolName)
     )
       groups.push(step);
     else {
@@ -46,6 +53,16 @@ export function AssistantActivity({
     <>
       {groups.map((group, index) => {
         if (!Array.isArray(group)) {
+          if (group.type === "tool" && group.toolName === "step_progress")
+            return (
+              <StepProgress
+                key={group.toolCallId}
+                block={group}
+                running={running}
+              />
+            );
+          if (group.type === "tool" && group.toolName === "collab_agent")
+            return <NativeChatToolLine key={group.toolCallId} block={group} />;
           if (group.type === "tool" && group.toolName !== "ask_user")
             return (
               <NativeChatMemoryPill

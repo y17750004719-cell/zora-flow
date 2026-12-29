@@ -34,6 +34,7 @@ const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
   write_file: { label: "写入文件", icon: "tool" },
   write_todos: { label: "更新待办", icon: "tool" },
   plan: { label: "执行计划", icon: "tool" },
+  collab_agent: { label: "协同子代理", icon: "tool" },
   mcp_tool: { label: "外部工具", icon: "tool" },
   tool: { label: "工具", icon: "tool" },
   remember_fact: { label: "记住偏好", icon: "tool" },
@@ -114,6 +115,25 @@ export function getToolSummary(
   const web = resolveWebToolAction(toolName, input);
   if (web) return web.target ? `${web.label}：${web.target}` : web.label;
   switch (normalized) {
+    case "collab_agent": {
+      const labels: Record<string, string> = {
+        spawnAgent: "启动子代理",
+        sendInput: "通知子代理",
+        sendMessage: "发送消息",
+        followupTask: "追加子任务",
+        wait: "等待子代理",
+        closeAgent: "关闭子代理",
+        resumeAgent: "恢复子代理",
+        interruptAgent: "中断子代理",
+        listAgents: "查看子代理",
+      };
+      const label = labels[String(input?.action)] ?? "协同子代理";
+      return typeof input?.prompt === "string" && input.prompt
+        ? `${label}：${input.prompt}`
+        : Array.isArray(input?.agents) && typeof input.agents[0] === "string"
+          ? `${label}：${input.agents[0]}`
+          : label;
+    }
     case "task": {
       const value = [input?.subagent_type, input?.description]
         .filter((v) => typeof v === "string" && v)

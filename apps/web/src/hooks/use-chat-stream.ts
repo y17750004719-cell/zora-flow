@@ -310,8 +310,12 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                             ),
                           }
                         : {}),
-                      output: event.output,
-                      outputSummary: event.outputSummary,
+                      ...(event.output !== undefined
+                        ? { output: event.output }
+                        : {}),
+                      ...(event.outputSummary !== undefined
+                        ? { outputSummary: event.outputSummary }
+                        : {}),
                       ...(event.artifacts
                         ? { artifacts: event.artifacts }
                         : {}),

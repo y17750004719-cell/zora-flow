@@ -237,9 +237,8 @@ const AssistantMessage = React.memo(function AssistantMessage({
     return -1;
   }, [contentBlocks]);
 
-  const { items: blocksWithKeys, lastActivity } = useMemo(() => {
+  const blocksWithKeys = useMemo(() => {
     const occurrences = new Map<ContentBlock["type"], number>();
-    let lastActivity = -1;
     const items: {
       block: ContentBlock;
       key: string;
@@ -255,7 +254,6 @@ const AssistantMessage = React.memo(function AssistantMessage({
         else {
           const ordinal = occurrences.get("thinking") ?? 0;
           occurrences.set("thinking", ordinal + 1);
-          lastActivity = items.length;
           items.push({
             block,
             key: `activity-${ordinal}`,
@@ -278,7 +276,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
       occurrences.set(block.type, occurrence + 1);
       items.push({ block, key: `${block.type}-${occurrence}`, index });
     }
-    return { items, lastActivity };
+    return items;
   }, [contentBlocks]);
 
   const lastText = contentBlocks[lastTextIdx];
@@ -364,13 +362,13 @@ const AssistantMessage = React.memo(function AssistantMessage({
           ) : null}
         </div>
       )}
-      {blocksWithKeys.map(({ block, key, index: idx, steps }, position) => {
+      {blocksWithKeys.map(({ block, key, index: idx, steps }) => {
         if (steps) {
           return (
             <AssistantActivity
               key={key}
               steps={steps}
-              running={isStreaming && position === lastActivity}
+              running={isStreaming && !terminalMeta?.status}
               accessToken={accessToken}
             />
           );
@@ -455,6 +453,9 @@ function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
       web_search: "正在搜索网页…",
       inspect_canvas: "正在读取画布…",
       view_images: "正在查看图片…",
+      step_progress: "正在规划步骤…",
+      collab_agent:
+        tool.input?.action === "wait" ? "正在等待子代理…" : "正在协同子代理…",
     };
     label =
       tool.toolName === "generate_image" &&
@@ -476,10 +477,18 @@ function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
       source = web.source;
     }
   } else {
+    const plan = blocks.at(-1);
+    if (plan?.type === "tool" && plan.toolName === "step_progress")
+      label = "正在规划步骤…";
     const last = [...blocks]
       .reverse()
       .find((block) => block.type === "text" || block.type === "thinking");
-    if (last?.type === "text" && last.text) label = "正在输出回复…";
+    if (
+      !(plan?.type === "tool" && plan.toolName === "step_progress") &&
+      last?.type === "text" &&
+      last.text
+    )
+      label = "正在输出回复…";
   }
   return (
     <output

@@ -47,7 +47,11 @@ export function NativeChatToolLine({
   const id = useId();
   const config = getToolConfig(block.toolName);
   const web = resolveWebToolAction(block.toolName, block.input, block.output);
-  const label = web?.label ?? config.label;
+  const label =
+    block.toolName === "collab_agent"
+      ? (getToolSummary(block.toolName, block.input).split("：")[0] ??
+        config.label)
+      : (web?.label ?? config.label);
   const icons = {
     eye: Eye,
     globe: Globe,
@@ -61,6 +65,11 @@ export function NativeChatToolLine({
   const running =
     block.status !== "completed" || block.output?.jobPending === true;
   const failed = !running && isToolFailure(block);
+  const stopped =
+    !running &&
+    block.toolName === "collab_agent" &&
+    (block.outputSummary === "已停止生成。" ||
+      block.output?.status === "interrupted");
   const hasDetails = Boolean(
     Object.keys(block.input ?? {}).length ||
       Object.keys(block.output ?? {}).length ||
@@ -93,14 +102,16 @@ export function NativeChatToolLine({
         disabled={!hasDetails}
         aria-expanded={hasDetails ? expanded : undefined}
         aria-controls={hasDetails ? id : undefined}
-        aria-label={`${summary}，${running ? "运行中" : failed ? "失败" : "已完成"}`}
+        aria-label={`${summary}，${running ? "运行中" : stopped ? "已中断" : failed ? "失败" : "已完成"}`}
         onClick={() => setExpanded(!expanded)}
         className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors enabled:hover:bg-foreground/[0.05]"
       >
         {running ? (
           <LoaderCircle className="size-3.5 shrink-0 motion-safe:animate-spin" />
         ) : failed ? (
-          <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+          <AlertCircle
+            className={`size-3.5 shrink-0 ${block.toolName === "collab_agent" ? "text-muted-foreground" : "text-destructive"}`}
+          />
         ) : (
           <Icon className="size-3.5 shrink-0" />
         )}
@@ -136,7 +147,9 @@ export function NativeChatToolLine({
             className="ml-2 mt-1 max-h-80 overflow-auto border-l border-border/45 pl-3 text-xs text-muted-foreground"
           >
             {expanded &&
-              (media ? (
+              (block.toolName === "collab_agent" ? (
+                <CollabDetails block={block} label={label} running={running} />
+              ) : media ? (
                 <MediaGenerationDetailsView block={block} details={details} />
               ) : web ? (
                 <ToolOutputRenderer
@@ -203,6 +216,63 @@ export function NativeChatToolLine({
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function CollabDetails({
+  block,
+  label,
+  running,
+}: { block: ToolBlock; label: string; running: boolean }) {
+  const names: Record<string, string> = {
+    inProgress: "进行中",
+    running: "运行中",
+    pendingInit: "等待启动",
+    completed: "已完成",
+    failed: "失败",
+    errored: "失败",
+    interrupted: "已中断",
+    shutdown: "已关闭",
+    notFound: "未找到",
+    unknown: "未知",
+  };
+  const states = Array.isArray(block.output?.states) ? block.output.states : [];
+  const agents = Array.isArray(block.input?.agents)
+    ? block.input.agents.filter((v): v is string => typeof v === "string")
+    : [];
+  return (
+    <div className="space-y-1 rounded bg-muted/40 p-2">
+      <div>动作：{label}</div>
+      <div>
+        状态：
+        {running
+          ? "进行中"
+          : (names[String(block.output?.status)] ??
+            (block.outputSummary || "已完成"))}
+      </div>
+      {agents.length > 0 && <div>子代理：{agents.join("、")}</div>}
+      {typeof block.input?.prompt === "string" && (
+        <div className="whitespace-pre-wrap break-words">
+          任务：{block.input.prompt}
+        </div>
+      )}
+      {states.map((value, index) => {
+        if (!value || typeof value !== "object") return null;
+        const state = value as Record<string, unknown>;
+        return (
+          <div
+            key={`${String(state.agent)}-${index}`}
+            className="whitespace-pre-wrap break-words"
+          >
+            {typeof state.agent === "string" ? state.agent : "子代理"}：
+            {names[String(state.status)] ?? "未知"}
+            {typeof state.summary === "string" && state.summary
+              ? ` · ${state.summary}`
+              : ""}
+          </div>
+        );
+      })}
     </div>
   );
 }
