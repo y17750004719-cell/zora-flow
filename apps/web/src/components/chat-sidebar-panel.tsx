@@ -38,7 +38,6 @@ import { MessageThread } from "./chat/message-thread";
 import {
   distanceFromBottom,
   isNearBottom,
-  nextFollowingEnd,
 } from "./chat/native-chat-autoscroll";
 import { NativeChatJumpToLatest } from "./chat/native-chat-jump-to-latest";
 import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
@@ -194,10 +193,35 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
   const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
   const messageScroll = React.useRef({
     top: 0,
-    width: 0,
-    height: 0,
     following: true,
   });
+  const userScroll = React.useRef({ until: 0, pointer: false });
+  const pendingPlacement = React.useRef(false);
+  const scrollUpdates = React.useRef({
+    streaming,
+    loading: sessionsLoading || messagesLoading,
+  });
+  scrollUpdates.current = {
+    streaming,
+    loading: sessionsLoading || messagesLoading,
+  };
+  const readingAnchor = React.useRef<{ element: Element; y: number } | null>(
+    null,
+  );
+  React.useEffect(() => {
+    const releasePointer = () => {
+      if (userScroll.current.pointer) {
+        userScroll.current.pointer = false;
+        userScroll.current.until = Date.now() + 1200;
+      }
+    };
+    window.addEventListener("pointerup", releasePointer);
+    window.addEventListener("pointercancel", releasePointer);
+    return () => {
+      window.removeEventListener("pointerup", releasePointer);
+      window.removeEventListener("pointercancel", releasePointer);
+    };
+  }, []);
   const prependAnchor = React.useRef<{
     sessionId: string | null;
     element: Element | undefined;
@@ -235,7 +259,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
         anchor.y
       : anchor.top + viewport.scrollHeight - anchor.height;
     messageScroll.current.top = viewport.scrollTop;
-  }, [activeSessionId]);
+  });
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const { toast } = useToast();
   const { model } = useAgentModel();
@@ -340,16 +364,37 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     if (!viewport || !content) return;
 
     const scroll = messageScroll.current;
-    const followBottom = () => {
-      if (!scroll.following) return;
+    scroll.following = true;
+    pendingPlacement.current = scrollUpdates.current.loading;
+    userScroll.current = { until: 0, pointer: false };
+    readingAnchor.current = null;
+    const followBottom = (initial = false) => {
+      const anchor = readingAnchor.current;
+      if (anchor) {
+        readingAnchor.current = null;
+        if (anchor.element.isConnected) {
+          viewport.scrollTop +=
+            anchor.element.getBoundingClientRect().top - anchor.y;
+          scroll.top = viewport.scrollTop;
+        }
+      }
+      if (!scroll.following) {
+        setShowJumpToLatest(!isNearBottom(distanceFromBottom(viewport)));
+        return;
+      }
+      if (
+        !initial &&
+        !scrollUpdates.current.streaming &&
+        !pendingPlacement.current
+      )
+        return;
       viewport.scrollTop = viewport.scrollHeight;
       scroll.top = viewport.scrollTop;
-      scroll.width = viewport.clientWidth;
-      scroll.height = viewport.clientHeight;
+      if (!scrollUpdates.current.loading) pendingPlacement.current = false;
     };
-    followBottom();
+    followBottom(true);
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(followBottom);
+    const observer = new ResizeObserver(() => followBottom());
     observer.observe(content);
     observer.observe(viewport);
     return () => observer.disconnect();
@@ -358,9 +403,17 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     const viewport = messageViewportRef.current;
     if (!viewport) return;
     messageScroll.current.following = true;
-    viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+    readingAnchor.current = null;
+    viewport.scrollTop = viewport.scrollHeight;
+    messageScroll.current.top = viewport.scrollTop;
     setShowJumpToLatest(false);
   }, []);
+
+  const sendMessage = (text: string) => {
+    pendingPlacement.current = true;
+    jumpToLatest();
+    void onSend(text);
+  };
 
   return (
     <div
@@ -463,17 +516,67 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
             className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden [overflow-anchor:none]"
             aria-live="polite"
             aria-relevant="additions"
+            onWheel={(event) => {
+              if (event.deltaY === 0) return;
+              userScroll.current.until = Date.now() + 1200;
+              readingAnchor.current = null;
+              if (event.deltaY < 0) messageScroll.current.following = false;
+            }}
+            onPointerDownCapture={() => {
+              userScroll.current.pointer = true;
+              userScroll.current.until = Date.now() + 1200;
+            }}
+            onPointerUpCapture={() => {
+              userScroll.current.pointer = false;
+              userScroll.current.until = Date.now() + 1200;
+            }}
+            onPointerCancelCapture={() => {
+              userScroll.current.pointer = false;
+            }}
+            onKeyDownCapture={(event) => {
+              if (
+                [
+                  "ArrowUp",
+                  "ArrowDown",
+                  "PageUp",
+                  "PageDown",
+                  "Home",
+                  "End",
+                  " ",
+                ].includes(event.key)
+              )
+                userScroll.current.until = Date.now() + 1200;
+            }}
+            onClickCapture={(event) => {
+              const target = event.target as Element;
+              const control = target.closest("[aria-expanded], summary");
+              if (!control || !event.currentTarget.contains(control)) return;
+              messageScroll.current.following = false;
+              userScroll.current = { until: 0, pointer: false };
+              const anchor = {
+                element: control,
+                y: control.getBoundingClientRect().top,
+              };
+              readingAnchor.current = anchor;
+              window.setTimeout(() => {
+                if (readingAnchor.current === anchor)
+                  readingAnchor.current = null;
+              }, 300);
+            }}
             onScroll={({ currentTarget }) => {
-              const { scrollTop, scrollHeight, clientWidth, clientHeight } =
-                currentTarget;
+              const { scrollTop } = currentTarget;
               const scroll = messageScroll.current;
               const previousTop = scroll.top;
-              const resized =
-                clientWidth !== scroll.width || clientHeight !== scroll.height;
               const distance = distanceFromBottom(currentTarget);
-              scroll.following = nextFollowingEnd(distance, scroll.following);
+              const fromUser =
+                userScroll.current.pointer ||
+                Date.now() <= userScroll.current.until;
+              if (fromUser && scrollTop < previousTop) scroll.following = false;
+              else if (fromUser && scrollTop > previousTop && distance <= 4)
+                scroll.following = true;
               setShowJumpToLatest(!isNearBottom(distance));
               if (
+                fromUser &&
                 scrollTop < previousTop &&
                 scrollTop < 80 &&
                 hasOlder &&
@@ -482,10 +585,6 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
               )
                 loadPrevious();
               scroll.top = scrollTop;
-              scroll.width = clientWidth;
-              scroll.height = clientHeight;
-              if (resized && scroll.following)
-                currentTarget.scrollTop = scrollHeight;
             }}
           >
             <div
@@ -512,7 +611,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
                 </div>
               ) : messages.length === 0 ? (
                 <div className="flex flex-1 flex-col justify-center">
-                  <ChatSkills onSend={(text) => void onSend(text)} />
+                  <ChatSkills onSend={sendMessage} />
                 </div>
               ) : (
                 <ChatCanvasActionsProvider
@@ -620,7 +719,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
             contextStatus={contextStatus}
             sessionStats={sessionStats}
             ref={inputRef}
-            onSend={(text) => void onSend(text)}
+            onSend={sendMessage}
             onStop={streaming && connected ? onStop : undefined}
             disabled={
               sessionsLoading ||

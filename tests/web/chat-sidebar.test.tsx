@@ -1491,6 +1491,213 @@ describe("ChatSidebar", () => {
     expect(saveMessageMock).toHaveBeenCalledOnce();
   });
 
+  describe("message scroll behavior", () => {
+    let resize: ResizeObserverCallback;
+    let viewport: HTMLElement;
+    let height: number;
+    let listeners: Set<(event: StreamEvent) => void>;
+
+    beforeEach(async () => {
+      resize = () => {};
+      listeners = new Set();
+      vi.mocked(mockWs.onEvent).mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      });
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resize = callback;
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      fetchSessionsMock.mockResolvedValue({
+        sessions: [
+          {
+            id: "session-real",
+            title: "Existing Chat",
+            updatedAt: "2026-03-24T00:00:00.000Z",
+          },
+          {
+            id: "session-other",
+            title: "Other Chat",
+            updatedAt: "2026-03-24T00:00:00.000Z",
+          },
+        ],
+      });
+      fetchMessagesMock.mockResolvedValue({
+        messages: [
+          {
+            id: "message-1",
+            role: "assistant",
+            contentBlocks: [
+              { type: "thinking", thinking: "Thought" },
+              { type: "text", text: "Hello" },
+            ],
+          },
+        ],
+      });
+      renderSelection();
+      await screen.findByText("Hello");
+      const element = document.querySelector<HTMLElement>(
+        "[data-message-viewport]",
+      );
+      if (!element) throw new Error("message viewport missing");
+      viewport = element;
+      height = 1000;
+      Object.defineProperty(viewport, "scrollHeight", {
+        configurable: true,
+        get: () => height,
+      });
+      Object.defineProperty(viewport, "clientHeight", {
+        configurable: true,
+        value: 500,
+      });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+    const changeHeight = (value: number) => {
+      height = value;
+      act(() => resize([], {} as ResizeObserver));
+    };
+    const startStream = async () => {
+      await typeAtEnd(screen.getByRole("textbox"), "start{Enter}");
+      await waitFor(() => expect(mockWs.startRun).toHaveBeenCalled());
+    };
+    const scrollUp = () => {
+      fireEvent.wheel(viewport, { deltaY: -20 });
+      viewport.scrollTop = 300;
+      fireEvent.scroll(viewport);
+    };
+
+    it("follows content growth during a live run at the bottom", async () => {
+      await startStream();
+      act(() => {
+        for (const listener of listeners)
+          listener({
+            type: "message.delta",
+            runId: "run_123",
+            messageId: "live-reply",
+            delta: "Live streamed text",
+            timestamp: new Date().toISOString(),
+          });
+      });
+      expect(await screen.findByText("Live streamed text")).toBeInTheDocument();
+      changeHeight(1100);
+      expect(viewport.scrollTop).toBe(1100);
+    });
+
+    it("pauses immediately when the reader scrolls upward during a run", async () => {
+      await startStream();
+      changeHeight(1100);
+      scrollUp();
+      changeHeight(1200);
+      expect(viewport.scrollTop).toBe(300);
+    });
+
+    it("does not force the bottom on static resize and preserves a disclosure position", () => {
+      viewport.scrollTop = 240;
+      changeHeight(1100);
+      expect(viewport.scrollTop).toBe(240);
+      const control = screen.getByRole("button", { name: "思考过程" });
+      let top = 100;
+      control.getBoundingClientRect = () => ({ top }) as DOMRect;
+      fireEvent.click(control);
+      top = 140;
+      changeHeight(1200);
+      expect(viewport.scrollTop).toBe(280);
+      fireEvent.click(control);
+      changeHeight(1000);
+      expect(viewport.scrollTop).toBe(280);
+    });
+
+    it("pauses live following when a reader expands a disclosure", async () => {
+      await startStream();
+      changeHeight(1100);
+      fireEvent.click(screen.getByRole("button", { name: "思考过程" }));
+      changeHeight(1300);
+      expect(viewport.scrollTop).toBe(1100);
+      changeHeight(1400);
+      expect(viewport.scrollTop).toBe(1100);
+    });
+
+    it("resumes live following after the jump to latest", async () => {
+      await startStream();
+      changeHeight(1100);
+      scrollUp();
+      fireEvent.click(screen.getByRole("button", { name: "回到底部" }));
+      changeHeight(1300);
+      expect(viewport.scrollTop).toBe(1300);
+    });
+
+    it("repositions after sending while paused", async () => {
+      scrollUp();
+      await typeAtEnd(screen.getByRole("textbox"), "send{Enter}");
+      expect(viewport.scrollTop).toBe(1000);
+      changeHeight(1200);
+      expect(viewport.scrollTop).toBe(1200);
+    });
+
+    it("starts the newly selected session at the latest message", async () => {
+      scrollUp();
+      fireEvent.click(screen.getByRole("button", { name: "Existing Chat" }));
+      fireEvent.click(screen.getByRole("button", { name: "Other Chat" }));
+      await waitFor(() => expect(viewport.scrollTop).toBe(1000));
+    });
+
+    it("does not treat a programmatic scroll as a user gesture", async () => {
+      await startStream();
+      changeHeight(1100);
+      viewport.scrollTop = 800;
+      fireEvent.scroll(viewport);
+      changeHeight(1200);
+      expect(viewport.scrollTop).toBe(1200);
+    });
+  });
+
+  it("keeps the visible message anchored when older messages are prepended", async () => {
+    fetchMessagesMock.mockImplementation(async (_token, _id, options) =>
+      options?.before
+        ? {
+            messages: [{ id: "older", role: "user", content: "Older message" }],
+            nextCursor: null,
+          }
+        : {
+            messages: [
+              { id: "current", role: "user", content: "Current message" },
+            ],
+            nextCursor: "cursor",
+          },
+    );
+    renderSelection();
+    await screen.findByText("Current message");
+    const viewport = document.querySelector<HTMLElement>(
+      "[data-message-viewport]",
+    );
+    const current = document.querySelector<HTMLElement>(
+      '[data-message-id="current"]',
+    );
+    expect(viewport).not.toBeNull();
+    expect(current).not.toBeNull();
+    if (!viewport || !current) return;
+    viewport.scrollTop = 50;
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    current.getBoundingClientRect = () =>
+      ({
+        top: screen.queryByText("Older message") ? 240 : 40,
+        bottom: 300,
+      }) as DOMRect;
+    fireEvent.click(screen.getByRole("button", { name: "载入较早消息" }));
+    await screen.findByText("Older message");
+    expect(viewport.scrollTop).toBe(250);
+  });
+
   it("loads another requested session and reloads when the canvas changes", async () => {
     fetchSessionsMock.mockResolvedValue({
       sessions: ["first", "second"].map((id) => ({
