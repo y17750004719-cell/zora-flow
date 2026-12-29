@@ -26,6 +26,7 @@ import { createImageSearchTool } from "./image-search.js";
 import { createInspectCanvasTool } from "./inspect-canvas.js";
 import { createLinkPreviewTool } from "./link-preview.js";
 import { createProjectSearchTool } from "./project-search.js";
+import { createSuggestNextStepsTool } from "./suggest-next-steps.js";
 import {
   type SubmitVideoJobFn,
   createVideoGenerateTool,
@@ -82,6 +83,7 @@ export function createMainAgentTools(
   const registry = deps.webImageProxyRegistry ?? new WebImageProxyRegistry();
   const tools: StructuredTool[] = [
     createProjectSearchTool(backend),
+    createSuggestNextStepsTool(),
     createInspectCanvasTool({ createUserClient: deps.createUserClient }),
     ...deps.imageVision.tools,
     createLinkPreviewTool({ registry, imageVision: deps.imageVision }),

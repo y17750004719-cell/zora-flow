@@ -9,6 +9,7 @@ import { getJobPolicy } from "./job-executor.js";
 export function reconcileImageJobBlocks(
   blocks: ContentBlock[] | null,
   jobs: Map<string, Record<string, unknown>>,
+  turnCanceled = false,
 ): ContentBlock[] | null {
   if (!blocks) return null;
   return blocks.map((block) => {
@@ -22,6 +23,7 @@ export function reconcileImageJobBlocks(
       job.job_type === "video_generation" ||
       block.output.jobType === "video_generation";
     if (job.status === "succeeded") {
+      const late = turnCanceled && block.output.jobPending === true;
       const result =
         typeof job.result === "object" && job.result !== null
           ? (job.result as Record<string, unknown>)
@@ -63,7 +65,9 @@ export function reconcileImageJobBlocks(
           summary:
             typeof result.canvas_insert_error === "string"
               ? result.canvas_insert_error
-              : "生成完成",
+              : late
+                ? "生成完成（取消后到达）"
+                : "生成完成",
           ...(typeof result.canvas_node_id === "string"
             ? { canvasNodeId: result.canvas_node_id }
             : {}),
@@ -88,7 +92,7 @@ export function reconcileImageJobBlocks(
             ? { durationSeconds: result.duration_seconds }
             : {}),
         },
-        outputSummary: "生成完成",
+        outputSummary: late ? "生成完成（取消后到达）" : "生成完成",
       };
     }
 

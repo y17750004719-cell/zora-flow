@@ -13,6 +13,7 @@ import {
   messageIdSchema,
   runIdSchema,
   sessionIdSchema,
+  textBlockPhaseSchema,
   timestampSchema,
   toolCallIdSchema,
 } from "./contracts.js";
@@ -43,6 +44,15 @@ export const messageDeltaEventSchema = z.object({
   runId: runIdSchema,
   messageId: messageIdSchema,
   delta: z.string(),
+  phase: textBlockPhaseSchema.optional(),
+  timestamp: timestampSchema,
+});
+
+export const messagePhaseEventSchema = z.object({
+  type: z.literal("message.phase"),
+  runId: runIdSchema,
+  messageId: messageIdSchema,
+  phase: textBlockPhaseSchema,
   timestamp: timestampSchema,
 });
 
@@ -184,6 +194,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   }),
   runStartedEventSchema,
   messageDeltaEventSchema,
+  messagePhaseEventSchema,
   thinkingDeltaEventSchema,
   toolStartedEventSchema,
   toolUpdatedEventSchema,

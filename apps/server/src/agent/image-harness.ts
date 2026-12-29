@@ -1,3 +1,4 @@
+import { dispatchCustomEvent } from "@langchain/core/callbacks/dispatch";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import { HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
@@ -7,6 +8,8 @@ import {
   mediaGenerationDetailsSchema,
   nearestImageAspectRatio,
   parseImageRatio,
+  redactMediaDetailText,
+  visualCheckSummarySchema,
 } from "@zora/shared";
 import { createMiddleware } from "langchain";
 import { z } from "zod";
@@ -696,6 +699,36 @@ export function createImageHarness(deps: {
           jobId: revision.jobId,
         });
       }
+      const emitVisualCheck = async (value: unknown) => {
+        const parsed = visualCheckSummarySchema.safeParse(value);
+        if (!parsed.success) return;
+        const clean = (text: string) =>
+          redactMediaDetailText(text).replace(
+            /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+            "[已隐藏]",
+          );
+        const visualCheck = {
+          ...parsed.data,
+          passedChecks: parsed.data.passedChecks.map(clean),
+          objectiveIssues: parsed.data.objectiveIssues.map(clean),
+          suggestedTweaks: parsed.data.suggestedTweaks.map(clean),
+          ...(parsed.data.skipReason
+            ? { skipReason: clean(parsed.data.skipReason) }
+            : {}),
+          ...(revision.assetId ? { checkedAssetId: revision.assetId } : {}),
+        };
+        try {
+          await dispatchCustomEvent("zora.visual_check.recorded", {
+            toolCallId: toolCall.id,
+            jobId: revision.jobId,
+            assetId: revision.assetId,
+            visualCheck,
+          });
+        } catch {
+          structuredLogger.warn("image_harness_visual_check_event_failed", {});
+        }
+      };
+      if (pending) await emitVisualCheck(skippedCritic("job_pending"));
       if (pending)
         return withContent(
           response,
@@ -734,6 +767,7 @@ export function createImageHarness(deps: {
       });
       if (runtime.signal?.aborted) return response;
       revision.criticReport = report;
+      await emitVisualCheck(report);
       if (taskId) {
         try {
           turn.ledger = await store.update(scope(runtime), (ledger) => {

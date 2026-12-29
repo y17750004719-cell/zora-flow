@@ -63,3 +63,28 @@ it("persists an orphan completion with its details", () => {
     },
   ]);
 });
+
+it("keeps a single terminal tool when starts are duplicated or late", () => {
+  const accumulator = createAssistantBlockAccumulator();
+  const common = {
+    runId: "run",
+    timestamp: "2026-12-27T00:00:00.000Z",
+    toolCallId: "call",
+    toolName: "tool",
+  };
+  accumulator.applyEvent({
+    ...common,
+    type: "tool.completed",
+    input: { a: 1 },
+  });
+  accumulator.applyEvent({
+    ...common,
+    type: "tool.started",
+    input: { a: 2, b: 3 },
+  });
+  accumulator.applyEvent({ ...common, type: "tool.started" });
+  expect(accumulator.assistantBlocks).toMatchObject([
+    { status: "completed", input: { a: 1, b: 3 } },
+  ]);
+  expect(accumulator.assistantBlocks).toHaveLength(1);
+});

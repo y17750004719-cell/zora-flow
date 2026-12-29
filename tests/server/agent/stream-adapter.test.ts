@@ -537,3 +537,152 @@ it.each(["image_search", "link_preview"])(
     );
   },
 );
+
+it("T25 keeps the creative rules in the static prompt before dynamic context", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const prompt = await readFile("src/agent/prompts/zora-main.ts", "utf8");
+  const agent = await readFile("src/agent/deep-agent.ts", "utf8");
+  expect(prompt).toContain("## 过程说明、技能与交付汇报");
+  expect(prompt).not.toContain("${");
+  expect(agent.indexOf("let systemPrompt = ZORA_SYSTEM_PROMPT")).toBeLessThan(
+    agent.indexOf("systemPrompt +="),
+  );
+});
+
+it("passes a validated visual check to the matching image result after the tool completes", async () => {
+  const events = await collect(
+    adaptDeepAgentStream({
+      ...options,
+      stream: (async function* () {
+        yield {
+          event: "on_tool_end",
+          name: "generate_image",
+          run_id: "tool-run",
+          data: {
+            tool_call_id: "original-call",
+            output: JSON.stringify({
+              url: "https://example.com/a.png",
+              mimeType: "image/png",
+              width: 1,
+              height: 1,
+              summary: "done",
+            }),
+          },
+        };
+        yield {
+          event: "on_custom_event",
+          name: "zora.visual_check.recorded",
+          data: {
+            toolCallId: "original-call",
+            visualCheck: {
+              status: "skipped",
+              skipReason: "timeout",
+              passedChecks: ["Bearer secret /Users/example/file"],
+            },
+          },
+        };
+      })(),
+    }),
+  );
+  const completed = events.filter(
+    (event): event is { type: string; output?: Record<string, unknown> } =>
+      typeof event === "object" &&
+      event !== null &&
+      "type" in event &&
+      event.type === "tool.completed",
+  );
+  expect(completed).toHaveLength(2);
+  expect(completed[0]).toHaveProperty("artifacts");
+  expect(completed[1]).not.toHaveProperty("artifacts");
+  const { createAssistantBlockAccumulator } = await import(
+    "../../../apps/server/src/ws/stream-accumulator.js"
+  );
+  const { normalizeStreamEvent } = await import("@zora/shared");
+  const accumulator = createAssistantBlockAccumulator();
+  for (const event of completed) {
+    const parsed = normalizeStreamEvent(event);
+    if (parsed) accumulator.applyEvent(parsed);
+  }
+  expect(accumulator.assistantBlocks[0]).toMatchObject({
+    artifacts: expect.any(Array),
+    output: { visualCheck: { status: "skipped" } },
+  });
+  expect(completed[1]?.output?.visualCheck).toMatchObject({
+    status: "skipped",
+    skipReason: "timeout",
+  });
+  expect(JSON.stringify(completed[1])).not.toContain("secret");
+  expect(JSON.stringify(completed[1])).not.toContain("/Users/example");
+});
+
+it("provides bounded redacted suggestions without side effects", async () => {
+  const { createSuggestNextStepsTool } = await import(
+    "../../../apps/server/src/agent/tools/suggest-next-steps.js"
+  );
+  const result = await createSuggestNextStepsTool().invoke({
+    suggestions: [
+      { label: "调整光线", prompt: "请调整画面光线 Bearer secret" },
+    ],
+  });
+  expect(result).toMatchObject({
+    ok: true,
+    suggestions: [{ id: "sug-1", label: "调整光线" }],
+  });
+  expect(JSON.stringify(result)).not.toContain("secret");
+  await expect(
+    createSuggestNextStepsTool().invoke({ suggestions: [] }),
+  ).rejects.toThrow();
+});
+
+it("marks streamed builtin narration from actual tool calls and leaves the final answer final", async () => {
+  const { AIMessage } = await import("@langchain/core/messages");
+  const events = await collect(
+    adaptDeepAgentStream({
+      ...options,
+      stream: (async function* () {
+        yield {
+          event: "on_chat_model_stream",
+          data: { chunk: new AIMessageChunk({ id: "first", content: "准备" }) },
+        };
+        yield {
+          event: "on_chat_model_end",
+          data: {
+            output: new AIMessage({
+              id: "first",
+              content: "准备",
+              tool_calls: [{ name: "read_file", args: {}, id: "call" }],
+            }),
+          },
+        };
+        yield {
+          event: "on_chat_model_stream",
+          data: { chunk: new AIMessageChunk({ id: "last", content: "完成" }) },
+        };
+        yield {
+          event: "on_chat_model_end",
+          data: {
+            output: new AIMessage({
+              id: "last",
+              content: "完成",
+              tool_calls: [
+                { name: "suggest_next_steps", args: {}, id: "suggest" },
+              ],
+            }),
+          },
+        };
+      })(),
+    }),
+  );
+  expect(
+    events.filter(
+      (event) =>
+        typeof event === "object" &&
+        event !== null &&
+        "type" in event &&
+        event.type === "message.phase",
+    ),
+  ).toEqual([
+    expect.objectContaining({ messageId: "first", phase: "progress" }),
+    expect.objectContaining({ messageId: "last", phase: "final" }),
+  ]);
+});

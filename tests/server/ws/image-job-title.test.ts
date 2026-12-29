@@ -33,3 +33,40 @@ it("restores a pending video title from its input", () => {
     { artifacts: [{ type: "video", title: "作品" }] },
   ]);
 });
+
+it("marks a result reconciled after a canceled turn without changing job status", () => {
+  const blocks = reconcileImageJobBlocks(
+    [
+      {
+        type: "tool",
+        toolName: "generate_image",
+        toolCallId: "call",
+        status: "completed",
+        output: { jobId: "job", jobPending: true },
+      },
+    ],
+    new Map([
+      [
+        "job",
+        {
+          status: "succeeded",
+          job_type: "image_generation",
+          result: {
+            signed_url: "https://example.com/image.png",
+            mime_type: "image/png",
+            width: 10,
+            height: 10,
+          },
+        },
+      ],
+    ]),
+    true,
+  );
+  expect(blocks).toMatchObject([
+    {
+      outputSummary: "生成完成（取消后到达）",
+      output: { jobStatus: "succeeded", jobPending: false },
+      artifacts: [{ type: "image" }],
+    },
+  ]);
+});

@@ -147,3 +147,22 @@ export function redactMediaDetailText(value: string) {
       "[已隐藏]",
     );
 }
+
+export const visualCheckSummarySchema = z.object({
+  status: z.enum(["completed", "skipped"]),
+  verdict: z.enum(["pass", "minor_issues", "major_issues"]).optional(),
+  skipReason: z.string().max(64).optional(),
+  passedChecks: z.array(z.string().max(240)).max(4).default([]),
+  objectiveIssues: z.array(z.string().max(240)).max(4).default([]),
+  suggestedTweaks: z.array(z.string().max(240)).max(3).default([]),
+  inspectedRefCount: z.number().int().min(0).max(3).optional(),
+  checkedAssetId: z.string().max(128).optional(),
+});
+export type VisualCheckSummary = z.infer<typeof visualCheckSummarySchema>;
+export const followUpSuggestionSchema = z.object({
+  id: z.string().min(1).max(64),
+  label: z.string().trim().min(2).max(48),
+  prompt: z.string().trim().min(4).max(400),
+  targetAssetId: z.string().min(1).max(128).optional(),
+});
+export type FollowUpSuggestion = z.infer<typeof followUpSuggestionSchema>;

@@ -252,7 +252,7 @@ function extractOutput(
   return result;
 }
 
-function parseToolOutputRecord(output: unknown) {
+export function parseToolOutputRecord(output: unknown) {
   const text = ToolMessageClass.isInstance(output)
     ? extractChunkText(output)
     : typeof output === "string"

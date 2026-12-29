@@ -88,9 +88,14 @@ export const chatSessionSummarySchema = z.object({
   updatedAt: timestampSchema,
 });
 
+export const textBlockPhaseSchema = z.enum(["progress", "final"]);
+export type TextBlockPhase = z.infer<typeof textBlockPhaseSchema>;
+
 export const textBlockSchema = z.object({
   type: z.literal("text"),
   text: z.string(),
+  phase: textBlockPhaseSchema.optional(),
+  sourceMessageId: z.string().min(1).max(200).optional(),
 });
 
 export const thinkingBlockSchema = z.object({

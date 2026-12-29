@@ -10,10 +10,16 @@ import {
   formatToolCompletedEvent,
   formatToolStartedEvent,
   isRecord,
+  parseToolOutputRecord,
 } from "./tool-stream-events.js";
 
 import { contextCompactedEventSchema, streamEventSchema } from "@zora/shared";
-import { contextStatusSchema, tokenUsageSchema } from "@zora/shared";
+import {
+  contextStatusSchema,
+  redactMediaDetailText,
+  tokenUsageSchema,
+  visualCheckSummarySchema,
+} from "@zora/shared";
 import type { TokenUsage } from "@zora/shared";
 import {
   classifyRunError,
@@ -94,9 +100,23 @@ export async function* adaptDeepAgentStream(
   options: AdaptDeepAgentStreamOptions,
 ): AsyncGenerator<StreamEvent> {
   const now = options.now ?? (() => new Date().toISOString());
+  const pendingVisualChecks: Array<{ ids: string[]; visualCheck: unknown }> =
+    [];
+  const completedImages: Array<{
+    ids: string[];
+    event: Extract<StreamEvent, { type: "tool.completed" }>;
+  }> = [];
   const seenCompletedToolCalls = new Set<string>();
   const seenTodoSnapshots = new Set<string>();
   const seenStreamedMessageIds = new Set<string>();
+  const phasedMessageIds = new Set<string>();
+  let lastTextMessageId: string | undefined;
+  const silentTools = new Set([
+    "remember_fact",
+    "forget_fact",
+    "update_soul",
+    "suggest_next_steps",
+  ]);
   const seenStartedToolCalls = new Set<string>();
   /** Tracks active sub-agent parent runs so we can detect nested inner tools. */
   const activeSubAgentRuns = new Set<string>();
@@ -135,6 +155,47 @@ export async function* adaptDeepAgentStream(
       metrics.observe(evt);
       if (evt.event === "on_chat_model_error" && evt.run_id)
         requestUsage.delete(evt.run_id);
+
+      if (
+        evt.event === "on_custom_event" &&
+        evt.name === "zora.visual_check.recorded"
+      ) {
+        const parsed = visualCheckSummarySchema.safeParse(
+          evt.data?.visualCheck,
+        );
+        if (parsed.success) {
+          const ids = [
+            evt.data?.toolCallId,
+            evt.data?.jobId,
+            evt.data?.assetId,
+            ...(evt.parent_ids ?? []),
+          ].filter(
+            (id): id is string => typeof id === "string" && id.length > 0,
+          );
+          const clean = (text: string) =>
+            redactMediaDetailText(text).replace(
+              /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+              "[已隐藏]",
+            );
+          const visualCheck = {
+            ...parsed.data,
+            passedChecks: parsed.data.passedChecks.map(clean),
+            objectiveIssues: parsed.data.objectiveIssues.map(clean),
+            suggestedTweaks: parsed.data.suggestedTweaks.map(clean),
+          };
+          const index = completedImages.findIndex((item) =>
+            ids.some((id) => item.ids.includes(id)),
+          );
+          if (index >= 0) {
+            const [item] = completedImages.splice(index, 1);
+            if (item) {
+              const { artifacts: _artifacts, ...event } = item.event;
+              yield { ...event, output: { ...item.event.output, visualCheck } };
+            }
+          } else pendingVisualChecks.push({ ids, visualCheck });
+        }
+        continue;
+      }
 
       if (
         evt.event === "on_custom_event" &&
@@ -271,6 +332,7 @@ export async function* adaptDeepAgentStream(
                     : "";
               if (text) {
                 seenStreamedMessageIds.add(messageId);
+                lastTextMessageId = messageId;
                 yield {
                   type: "message.delta" as const,
                   runId: options.runId,
@@ -289,6 +351,7 @@ export async function* adaptDeepAgentStream(
         if (!delta) continue;
 
         seenStreamedMessageIds.add(messageId);
+        lastTextMessageId = messageId;
         yield {
           delta,
           messageId,
@@ -310,20 +373,34 @@ export async function* adaptDeepAgentStream(
           const msg = output as AIMessage | AIMessageChunk;
           const messageId = msg.id ?? `message_${options.runId}`;
 
-          // Skip if this was a tool call message (tool lifecycle via on_tool_*)
-          if ((msg.tool_calls?.length ?? 0) > 0) continue;
-          if (seenStreamedMessageIds.has(messageId)) continue;
-
+          const hasWorkingTool = (msg.tool_calls ?? []).some(
+            (call) => !silentTools.has(call.name),
+          );
           const delta = extractChunkText(msg);
-          if (!delta) continue;
-
-          yield {
-            delta,
-            messageId,
-            runId: options.runId,
-            timestamp: now(),
-            type: "message.delta",
-          };
+          if (!seenStreamedMessageIds.has(messageId) && delta) {
+            seenStreamedMessageIds.add(messageId);
+            lastTextMessageId = messageId;
+            yield {
+              type: "message.delta",
+              delta,
+              messageId,
+              runId: options.runId,
+              timestamp: now(),
+            };
+          }
+          if (
+            seenStreamedMessageIds.has(messageId) &&
+            !phasedMessageIds.has(messageId)
+          ) {
+            phasedMessageIds.add(messageId);
+            yield {
+              type: "message.phase",
+              messageId,
+              phase: hasWorkingTool ? "progress" : "final",
+              runId: options.runId,
+              timestamp: now(),
+            };
+          }
         }
         continue;
       }
@@ -331,6 +408,20 @@ export async function* adaptDeepAgentStream(
       // Tool execution started
       if (evt.event === "on_tool_start") {
         const toolName = evt.name ?? "unknown_tool";
+        if (
+          !silentTools.has(toolName) &&
+          lastTextMessageId &&
+          !phasedMessageIds.has(lastTextMessageId)
+        ) {
+          phasedMessageIds.add(lastTextMessageId);
+          yield {
+            type: "message.phase",
+            messageId: lastTextMessageId,
+            phase: "progress",
+            runId: options.runId,
+            timestamp: now(),
+          };
+        }
         // Use run_id as the tool call identifier for consistent start/end pairing
         const toolCallId =
           readString(evt.run_id) ??
@@ -387,11 +478,33 @@ export async function* adaptDeepAgentStream(
         // suppress its artifacts because the parent will re-emit them.
         const isNestedInSubAgent =
           INNER_SUB_AGENT_TOOLS.has(toolName) && activeSubAgentRuns.size > 0;
-        yield formatToolCompletedEvent(
+        const completed = formatToolCompletedEvent(
           { runId: options.runId, timestamp: now(), toolCallId, toolName },
           output,
           isNestedInSubAgent,
         );
+        if (toolName === "generate_image") {
+          const record = parseToolOutputRecord(output);
+          const ids = [
+            toolCallId,
+            todoCallId(evt.data),
+            record?.jobId,
+            record?.assetId,
+          ].filter((id): id is string => typeof id === "string");
+          completedImages.push({ ids, event: completed });
+          const index = pendingVisualChecks.findIndex((entry) =>
+            ids.some((id) => entry.ids.includes(id)),
+          );
+          if (index >= 0) {
+            const [entry] = pendingVisualChecks.splice(index, 1);
+            if (entry)
+              completed.output = {
+                ...completed.output,
+                visualCheck: entry.visualCheck,
+              };
+          }
+        }
+        yield completed;
 
         // Clean up sub-agent parent tracking after its tool.completed is emitted.
         if (SUB_AGENT_PARENT_TOOLS.has(toolName)) {

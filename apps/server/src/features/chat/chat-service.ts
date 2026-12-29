@@ -557,12 +557,24 @@ async function hydrateMessages(
     ]),
   );
 
-  return rows.map((row) => {
+  const canceledTurns: boolean[] = [];
+  let canceled = false;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (row?.role !== "assistant") canceled = false;
+    else {
+      const activity = activityMetaSchema.safeParse(row.activity_meta);
+      canceled ||= activity.success && activity.data.status === "canceled";
+    }
+    canceledTurns[index] = canceled;
+  }
+  return rows.map((row, index) => {
+    const activity = activityMetaSchema.safeParse(row.activity_meta);
     const contentBlocks = reconcileImageJobBlocks(
       row.content_blocks as ContentBlock[] | null,
       imageJobs,
+      canceledTurns[index] ?? false,
     );
-    const activity = activityMetaSchema.safeParse(row.activity_meta);
     return {
       id: row.id,
       role: row.role as "user" | "assistant",

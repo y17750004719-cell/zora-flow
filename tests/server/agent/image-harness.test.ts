@@ -816,6 +816,20 @@ it("streams pending status with old pixels and tools removed, then reconciles th
     ]),
   );
   expect(f.model.criticCalls).toBe(0);
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: "tool.completed",
+        toolName: "generate_image",
+        output: expect.objectContaining({
+          visualCheck: expect.objectContaining({
+            status: "skipped",
+            skipReason: "job_pending",
+          }),
+        }),
+      }),
+    ]),
+  );
   expect(f.submit).toHaveBeenCalledTimes(1);
   const pending = activeCreativeTask(await f.snapshots());
   expect(pending?.activeBaselineRev).toBeNull();
@@ -866,6 +880,20 @@ it("streams completed images, isolates and meters the critic, and rejects model-
     },
   ]);
   expect(f.model.criticCalls).toBe(1);
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: "tool.completed",
+        toolName: "generate_image",
+        output: expect.objectContaining({
+          visualCheck: expect.objectContaining({
+            status: "completed",
+            verdict: "major_issues",
+          }),
+        }),
+      }),
+    ]),
+  );
   expect(f.submit).toHaveBeenCalledTimes(1);
   expect(events.find(({ type }) => type === "run.completed")).toMatchObject({
     performance: {
@@ -976,6 +1004,21 @@ it("retains original refs and full rollback prompt through repeated compaction w
     f.urls(),
   );
   compacted += result.filter(({ type }) => type === "context.compacted").length;
+  expect(result).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: "tool.completed",
+        toolName: "generate_image",
+        output: expect.objectContaining({
+          visualCheck: expect.objectContaining({
+            status: "skipped",
+            skipReason: "vision_unsupported_by_profile",
+          }),
+        }),
+      }),
+    ]),
+  );
+  expect(f.model.criticCalls).toBe(0);
   expect(compacted).toBeGreaterThanOrEqual(2);
   expect(f.model.summaryCalls).toBeGreaterThanOrEqual(2);
   const tuple = JSON.stringify(await f.checkpoint());

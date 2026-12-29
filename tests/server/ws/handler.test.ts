@@ -125,7 +125,15 @@ describe("Agent WebSocket stream", () => {
           content: hasToken ? "Partial reply\n\n已停止生成。" : "已停止生成。",
           activityMeta: expect.objectContaining({ status: "canceled" }),
           contentBlocks: [
-            ...(hasToken ? [{ type: "text", text: "Partial reply" }] : []),
+            ...(hasToken
+              ? [
+                  {
+                    type: "text",
+                    text: "Partial reply",
+                    sourceMessageId: "message-1",
+                  },
+                ]
+              : []),
             { type: "text", text: "已停止生成。" },
           ],
         }),
@@ -670,6 +678,7 @@ describe("Agent WebSocket stream", () => {
       "context.updated",
       "message.delta",
       "context.updated",
+      "message.phase",
       "tool.started",
       "tool.completed",
       "tool.started",
@@ -713,7 +722,12 @@ describe("Agent WebSocket stream", () => {
                 historyVersion: 1,
               },
             },
-            { type: "text", text: "Hello" },
+            {
+              type: "text",
+              text: "Hello",
+              sourceMessageId: "message-1",
+              phase: "progress",
+            },
             {
               type: "tool",
               toolCallId: "image-tool",

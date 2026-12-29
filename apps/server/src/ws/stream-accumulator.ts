@@ -33,13 +33,31 @@ export function createAssistantBlockAccumulator() {
     } else if (normalizedEvent.type === "account.switched") {
       assistantBlocks.push(accountSwitchNotice(normalizedEvent));
     } else if (normalizedEvent.type === "message.delta") {
-      if (lastBlock && lastBlock.type === "text") {
+      if (
+        lastBlock &&
+        lastBlock.type === "text" &&
+        lastBlock.phase === normalizedEvent.phase &&
+        (normalizedEvent.phase === undefined ||
+          lastBlock.sourceMessageId === normalizedEvent.messageId)
+      ) {
         (lastBlock as { type: "text"; text: string }).text +=
           normalizedEvent.delta;
       } else {
-        assistantBlocks.push({ type: "text", text: normalizedEvent.delta });
+        assistantBlocks.push({
+          type: "text",
+          text: normalizedEvent.delta,
+          sourceMessageId: normalizedEvent.messageId,
+          ...(normalizedEvent.phase ? { phase: normalizedEvent.phase } : {}),
+        });
       }
       assistantText.push(normalizedEvent.delta);
+    } else if (normalizedEvent.type === "message.phase") {
+      for (const block of assistantBlocks)
+        if (
+          block.type === "text" &&
+          block.sourceMessageId === normalizedEvent.messageId
+        )
+          block.phase = normalizedEvent.phase;
     } else if (normalizedEvent.type === "thinking.delta") {
       if (lastBlock?.type === "thinking")
         lastBlock.thinking += normalizedEvent.delta;
@@ -50,6 +68,21 @@ export function createAssistantBlockAccumulator() {
           startedAt: eventTime,
         });
     } else if (normalizedEvent.type === "tool.started") {
+      const existing = assistantBlocks.find(
+        (block): block is ToolBlock =>
+          block.type === "tool" &&
+          block.toolCallId === normalizedEvent.toolCallId,
+      );
+      if (existing) {
+        if (normalizedEvent.input)
+          existing.input = { ...normalizedEvent.input, ...existing.input };
+        if (existing.startedAt === undefined) {
+          existing.startedAt = eventTime;
+          if (existing.completedAt !== undefined)
+            existing.durationMs = Math.max(0, existing.completedAt - eventTime);
+        }
+        return;
+      }
       assistantBlocks.push({
         type: "tool",
         toolCallId: normalizedEvent.toolCallId,
@@ -104,7 +137,7 @@ export function createAssistantBlockAccumulator() {
           ...(normalizedEvent.outputSummary
             ? { outputSummary: normalizedEvent.outputSummary }
             : {}),
-          ...(normalizedEvent.artifacts
+          ...(normalizedEvent.artifacts?.length
             ? { artifacts: normalizedEvent.artifacts }
             : {}),
         };

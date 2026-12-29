@@ -1802,3 +1802,40 @@ it.each([
     );
   },
 );
+
+it("keeps optional timeline phases and identities through the message response", () => {
+  const timestamp = "2026-01-01T00:00:00.000Z";
+  const phase = {
+    type: "message.phase",
+    runId: "run",
+    messageId: "m",
+    phase: "progress",
+    timestamp,
+  };
+  expect(normalizeStreamEvent(phase)).toEqual(phase);
+  expect(normalizeStreamEvent({ ...phase, phase: "unknown" })).toBeNull();
+  const response = sharedExports.messageListResponseSchema.parse({
+    messages: [
+      {
+        id: "reply",
+        role: "assistant",
+        content: "准备",
+        createdAt: timestamp,
+        contentBlocks: [
+          {
+            type: "text",
+            text: "准备",
+            phase: "progress",
+            sourceMessageId: "m",
+          },
+        ],
+      },
+    ],
+  });
+  expect(response.messages[0]?.contentBlocks).toEqual([
+    { type: "text", text: "准备", phase: "progress", sourceMessageId: "m" },
+  ]);
+  expect(
+    sharedExports.textBlockSchema.parse({ type: "text", text: "旧消息" }),
+  ).toEqual({ type: "text", text: "旧消息" });
+});

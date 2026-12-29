@@ -256,6 +256,7 @@ export function createZoraDeepAgent(options: {
     ] as const,
   });
   const excludedSubagentTools = new Set([
+    "suggest_next_steps",
     "generate_image",
     "ask_user",
     "remember_fact",
