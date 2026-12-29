@@ -31,7 +31,7 @@ export function WorkflowViewportControls({
           zoom={zoom}
           backgroundColor={
             backgroundColor ??
-            (resolvedTheme === "dark" ? "#1A1A1A" : "#FFFFFF")
+            (resolvedTheme === "dark" ? "#111111" : "#FFFFFF")
           }
           onZoomChange={(value) =>
             void zoomTo(value, { duration: reducedMotion ? 0 : 180 })

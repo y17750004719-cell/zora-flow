@@ -156,7 +156,7 @@ function SettingsPageContent() {
   };
   const token = session?.access_token;
   return (
-    <div className="h-full w-full overflow-hidden bg-muted/35 dark:bg-[oklch(0.185_0_0)]">
+    <div className="h-full w-full overflow-hidden bg-muted/35 dark:bg-background">
       <div
         data-settings-shell
         className="flex h-full w-full min-h-0 flex-col overflow-hidden md:flex-row"

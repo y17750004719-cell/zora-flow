@@ -153,7 +153,7 @@ it("shows the themed default swatch without overwriting a saved canvas color", (
   expect(swatch).toHaveStyle({ backgroundColor: "#FFFFFF" });
   probes.resolvedTheme = "dark";
   view.rerender(controls(undefined));
-  expect(swatch).toHaveStyle({ backgroundColor: "#1A1A1A" });
+  expect(swatch).toHaveStyle({ backgroundColor: "#111111" });
   view.rerender(controls("#d3f256"));
   expect(swatch).toHaveStyle({ backgroundColor: "#d3f256" });
   probes.resolvedTheme = "light";
