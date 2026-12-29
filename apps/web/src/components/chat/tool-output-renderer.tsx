@@ -2,6 +2,7 @@
 import { imageSearchOutputSchema, linkPreviewOutputSchema } from "@zora/shared";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { MarkdownRenderer } from "./markdown-renderer";
+import { sanitizeToolText } from "./tool-sanitize";
 import {
   formatParamName,
   getToolConfig,
@@ -48,19 +49,60 @@ type WebFetchData = {
   content_length: number;
 };
 
-export function ToolOutputRenderer({
-  output,
-  toolName,
-  input,
-  outputSummary,
-  failed,
-}: {
+function sanitizeToolValue(
+  value: unknown,
+  seen = new WeakSet<object>(),
+): unknown {
+  if (typeof value === "string") return sanitizeToolText(value);
+  if (!value || typeof value !== "object") return value;
+  if (seen.has(value)) return "[已隐藏]";
+  seen.add(value);
+  if (Array.isArray(value))
+    return value.map((item) => sanitizeToolValue(item, seen));
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      /^(?:api[_-]?key|(?:access[_-]?)?token|authorization|secret|password)$/i.test(
+        key,
+      )
+        ? "[已隐藏]"
+        : sanitizeToolValue(item, seen),
+    ]),
+  );
+}
+
+type ToolOutputProps = {
   output: Record<string, unknown>;
   toolName: string;
   input?: Record<string, unknown> | undefined;
   outputSummary?: string | undefined;
   failed?: boolean | undefined;
-}) {
+};
+export function ToolOutputRenderer(props: ToolOutputProps) {
+  const output = sanitizeToolValue(props.output) as Record<string, unknown>;
+  const input = props.input
+    ? (sanitizeToolValue(props.input) as Record<string, unknown>)
+    : undefined;
+  const outputSummary = props.outputSummary
+    ? String(sanitizeToolValue(props.outputSummary))
+    : undefined;
+  return (
+    <SafeToolOutputRenderer
+      {...props}
+      output={output}
+      input={input}
+      outputSummary={outputSummary}
+    />
+  );
+}
+
+function SafeToolOutputRenderer({
+  output,
+  toolName,
+  input,
+  outputSummary,
+  failed,
+}: ToolOutputProps) {
   const web = resolveWebToolAction(toolName, input, output);
   if (
     web &&

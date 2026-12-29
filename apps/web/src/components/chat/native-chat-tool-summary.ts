@@ -49,7 +49,16 @@ export function summarizeToolRun(steps: ToolBlock[]) {
       steps[0].input?.model === "antigravity/native-image" ||
       steps[0].input?.title === "Codex 原生生图" ||
       steps[0].input?.title === "Antigravity 原生生图");
-  const running = steps.some((step) => step.status === "running");
+  const running = steps.some(
+    (step) => step.status === "running" || step.output?.jobPending === true,
+  );
+  const status = steps.some((step) => step.output?.jobPending === true)
+    ? "已提交 · 后台生成中"
+    : running
+      ? "运行中"
+      : failures
+        ? "失败"
+        : "已完成";
   return {
     label: nativeImage
       ? running
@@ -61,8 +70,8 @@ export function summarizeToolRun(steps: ToolBlock[]) {
           ? names[0]
           : `${steps.length} 项操作`,
     detail: nativeImage
-      ? `${steps[0]?.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : steps[0]?.input?.model === "codex/native-image" ? "Codex 原生生图" : steps[0]?.input?.title} · ${running ? "运行中" : "已完成"}`
-      : `${oneWeb?.target ?? (steps.length > 1 && steps.some((step) => resolveWebToolAction(step.toolName, step.input, step.output)) ? counts.join("、") : names.join("、"))} · ${running ? "运行中" : "已完成"}`,
+      ? `${steps[0]?.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : steps[0]?.input?.model === "codex/native-image" ? "Codex 原生生图" : steps[0]?.input?.title} · ${status}`
+      : `${oneWeb?.target ?? (steps.length > 1 && steps.some((step) => resolveWebToolAction(step.toolName, step.input, step.output)) ? counts.join("、") : names.join("、"))} · ${status}`,
     failures,
     source: sources.length === 1 ? sources[0] : undefined,
   };

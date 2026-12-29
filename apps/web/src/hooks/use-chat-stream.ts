@@ -140,7 +140,13 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
               if (m.id !== assistantId) return m;
               const blocks = [...m.contentBlocks];
               const last = blocks[blocks.length - 1];
-              if (last && last.type === "text") {
+              if (
+                last &&
+                last.type === "text" &&
+                last.phase === event.phase &&
+                (event.phase === undefined ||
+                  last.sourceMessageId === event.messageId)
+              ) {
                 blocks[blocks.length - 1] = {
                   ...last,
                   text: last.text + delta,
@@ -155,10 +161,34 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                     ),
                   };
                 }
-                blocks.push({ type: "text", text: delta });
+                blocks.push({
+                  type: "text",
+                  text: delta,
+                  sourceMessageId: event.messageId,
+                  ...(event.phase ? { phase: event.phase } : {}),
+                });
               }
               return { ...m, contentBlocks: blocks };
             }),
+          );
+          break;
+        }
+
+        case "message.phase": {
+          update((prev) =>
+            prev.map((m) =>
+              m.id !== assistantId
+                ? m
+                : {
+                    ...m,
+                    contentBlocks: m.contentBlocks.map((block) =>
+                      block.type === "text" &&
+                      block.sourceMessageId === event.messageId
+                        ? { ...block, phase: event.phase }
+                        : block,
+                    ),
+                  },
+            ),
           );
           break;
         }
@@ -199,11 +229,29 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                 (b) => b.type === "tool" && b.toolCallId === event.toolCallId,
               );
               if (alreadyExists) {
-                console.warn(
-                  "[chat-stream] duplicate tool.started for:",
-                  event.toolCallId,
-                );
-                return m;
+                const startedAt = Date.parse(event.timestamp);
+                return {
+                  ...m,
+                  contentBlocks: m.contentBlocks.map((block) => {
+                    if (
+                      block.type !== "tool" ||
+                      block.toolCallId !== event.toolCallId
+                    )
+                      return block;
+                    const start = block.startedAt ?? startedAt;
+                    return {
+                      ...block,
+                      ...(event.input
+                        ? { input: { ...event.input, ...block.input } }
+                        : {}),
+                      startedAt: start,
+                      ...(block.startedAt === undefined &&
+                      block.completedAt !== undefined
+                        ? { durationMs: Math.max(0, block.completedAt - start) }
+                        : {}),
+                    };
+                  }),
+                };
               }
               const newBlock: ToolBlock = {
                 type: "tool",
@@ -284,7 +332,9 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                   ...(event.outputSummary !== undefined
                     ? { outputSummary: event.outputSummary }
                     : {}),
-                  ...(event.artifacts ? { artifacts: event.artifacts } : {}),
+                  ...(event.artifacts?.length
+                    ? { artifacts: event.artifacts }
+                    : {}),
                 });
                 return { ...m, contentBlocks: blocks };
               }
@@ -316,7 +366,7 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                       ...(event.outputSummary !== undefined
                         ? { outputSummary: event.outputSummary }
                         : {}),
-                      ...(event.artifacts
+                      ...(event.artifacts?.length
                         ? { artifacts: event.artifacts }
                         : {}),
                     };
@@ -451,6 +501,7 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                 message.id === savedId && optimistic && savedId !== assistantId
                   ? {
                       ...message,
+                      clientKey: optimistic.clientKey ?? optimistic.id,
                       ...(optimistic.startTime === undefined
                         ? {}
                         : { startTime: optimistic.startTime }),
@@ -463,7 +514,12 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
           }
           return messages.map((message) =>
             message.id === assistantId
-              ? { ...message, id: savedId, pending: false }
+              ? {
+                  ...message,
+                  clientKey: message.clientKey ?? message.id,
+                  id: savedId,
+                  pending: false,
+                }
               : message,
           );
         });

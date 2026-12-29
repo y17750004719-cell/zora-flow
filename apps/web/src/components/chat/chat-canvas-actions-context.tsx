@@ -14,6 +14,8 @@ export function webImageCanvasKey(
 type ChatCanvasActions = {
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
+  // biome-ignore lint/suspicious/noConfusingVoidType: legacy callbacks may return void.
+  onFocusCanvasNode?: ((id: string) => boolean | void) | undefined;
   sessionId: string | null;
   canvasId?: string;
   botMemoryState?: BotMemoryState | null;

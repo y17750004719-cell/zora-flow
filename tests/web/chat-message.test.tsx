@@ -150,7 +150,7 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
-    expect(screen.getByText(/已工作 2 秒/)).toBeInTheDocument();
+    expect(screen.getByText("· 2 秒")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-assistant-avatar]")).toHaveLength(
       1,
     );
@@ -206,9 +206,9 @@ describe("ChatMessage inline content", () => {
       );
       expect(screen.queryByText(/已工作.*4 秒/)).not.toBeInTheDocument();
       expect(
-        screen.getByText(
-          `${status === "canceled" ? "已停止" : "已中断"} · 9 秒`,
-        ),
+        screen.getByRole("button", {
+          name: `${status === "canceled" ? "已停止" : "处理失败"} · 9 秒`,
+        }),
       ).toBeInTheDocument();
     },
   );
@@ -233,7 +233,9 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
-    expect(screen.getByText("已停止 · 4 秒")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "已停止 · 4 秒" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/已工作/)).not.toBeInTheDocument();
     expect(screen.getByText("已停止生成。")).toBeInTheDocument();
   });
@@ -266,7 +268,7 @@ describe("ChatMessage inline content", () => {
       screen.queryByRole("button", { name: /网页搜索：DeepSeek/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("1 次失败")).toHaveClass("text-destructive");
-    await user.tab();
+    group.focus();
     await user.keyboard("{Enter}");
     expect(group).toHaveAttribute("aria-expanded", "true");
     const failed = screen.getByRole("button", {
@@ -336,6 +338,7 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: /已完成/ }));
     const [firstGroup, secondGroup] = screen.getAllByRole("button", {
       name: /\d+ 项操作/,
     });

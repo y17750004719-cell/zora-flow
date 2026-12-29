@@ -4,8 +4,12 @@
 import { motion } from "framer-motion";
 import React, { useMemo } from "react";
 
-import type { ActivityMeta, ContentBlock } from "@zora/shared";
-import { Check, Copy, LoaderCircle } from "lucide-react";
+import {
+  type ActivityMeta,
+  type ContentBlock,
+  redactMediaDetailText,
+} from "@zora/shared";
+import { Check, ChevronRight, Copy, LoaderCircle } from "lucide-react";
 import { BotIdentityAvatar } from "./bot/bot-identity-avatar";
 import {
   type ActivityStep,
@@ -14,12 +18,24 @@ import {
 } from "./chat/assistant-activity";
 import { ImagePill } from "./chat/image-lightbox";
 import { MarkdownRenderer } from "./chat/markdown-renderer";
+import { MediaDeliveryZone } from "./chat/media-delivery-zone";
 import { MentionPill } from "./chat/mention-pill";
 import { NativeChatMessageActions } from "./chat/native-chat-message-actions";
 import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
 import { NativeChatTurnStatus } from "./chat/native-chat-turn-status";
 import { RememberPreferencePopover } from "./chat/remember-preference-popover";
-import { getToolConfig, resolveWebToolAction } from "./chat/utils";
+import {
+  NestedDisclosureProvider,
+  TraceVisibleProvider,
+  type TurnDisclosure,
+  type TurnDisclosureStore,
+} from "./chat/turn-disclosure-store";
+import { type TraceStep, projectTurnBlocks } from "./chat/turn-timeline-model";
+import {
+  formatToolSourceBrand,
+  getToolConfig,
+  resolveWebToolAction,
+} from "./chat/utils";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -27,7 +43,10 @@ import { getToolConfig, resolveWebToolAction } from "./chat/utils";
 
 type ChatMessageProps = {
   role: "user" | "assistant";
+  turnKey?: string | undefined;
+  disclosureStore?: TurnDisclosureStore | undefined;
   contentBlocks: ContentBlock[];
+  suggestionBlocks?: ContentBlock[];
   isStreaming?: boolean;
   accessToken?: string;
   startTime?: number; // Unix timestamp when run.started
@@ -36,6 +55,7 @@ type ChatMessageProps = {
   isLatest?: boolean;
   onRetry?: () => void;
   onQuote?: (text: string) => void;
+  onApplySuggestion?: (text: string) => void;
 };
 
 /**
@@ -52,7 +72,10 @@ type ChatMessageProps = {
 export const ChatMessage = React.memo(
   function ChatMessage({
     role,
+    turnKey,
+    disclosureStore,
     contentBlocks,
+    suggestionBlocks,
     isStreaming,
     accessToken,
     startTime,
@@ -61,6 +84,7 @@ export const ChatMessage = React.memo(
     isLatest,
     onRetry,
     onQuote,
+    onApplySuggestion,
   }: ChatMessageProps) {
     const isUser = role === "user";
 
@@ -75,7 +99,10 @@ export const ChatMessage = React.memo(
 
     return (
       <AssistantMessage
+        turnKey={turnKey}
+        disclosureStore={disclosureStore}
         contentBlocks={contentBlocks}
+        {...(suggestionBlocks ? { suggestionBlocks } : {})}
         isStreaming={isStreaming ?? false}
         {...(accessToken ? { accessToken } : {})}
         {...(startTime != null ? { startTime } : {})}
@@ -84,6 +111,7 @@ export const ChatMessage = React.memo(
         {...(isLatest ? { isLatest } : {})}
         {...(onRetry ? { onRetry } : {})}
         {...(onQuote ? { onQuote } : {})}
+        {...(onApplySuggestion ? { onApplySuggestion } : {})}
       />
     );
   },
@@ -91,8 +119,11 @@ export const ChatMessage = React.memo(
     // Custom comparator: referential equality on contentBlocks is sufficient
     // because updateSessionMessages always creates a new array when content changes
     return (
+      prev.turnKey === next.turnKey &&
+      prev.disclosureStore === next.disclosureStore &&
       prev.role === next.role &&
       prev.contentBlocks === next.contentBlocks &&
+      prev.suggestionBlocks === next.suggestionBlocks &&
       prev.isStreaming === next.isStreaming &&
       prev.accessToken === next.accessToken &&
       prev.startTime === next.startTime &&
@@ -100,6 +131,7 @@ export const ChatMessage = React.memo(
       prev.activityMeta === next.activityMeta &&
       prev.isLatest === next.isLatest &&
       prev.onRetry === next.onRetry &&
+      prev.onApplySuggestion === next.onApplySuggestion &&
       prev.onQuote === next.onQuote
     );
   },
@@ -208,7 +240,10 @@ const UserMessage = React.memo(function UserMessage({
 /* ------------------------------------------------------------------ */
 
 const AssistantMessage = React.memo(function AssistantMessage({
+  turnKey,
+  disclosureStore,
   contentBlocks,
+  suggestionBlocks,
   isStreaming,
   accessToken,
   startTime,
@@ -217,8 +252,12 @@ const AssistantMessage = React.memo(function AssistantMessage({
   isLatest,
   onRetry,
   onQuote,
+  onApplySuggestion,
 }: {
+  turnKey?: string | undefined;
+  disclosureStore?: TurnDisclosureStore | undefined;
   contentBlocks: ContentBlock[];
+  suggestionBlocks?: ContentBlock[];
   isStreaming: boolean;
   accessToken?: string;
   startTime?: number;
@@ -227,6 +266,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
   isLatest?: boolean;
   onRetry?: () => void;
   onQuote?: (text: string) => void;
+  onApplySuggestion?: (text: string) => void;
 }) {
   // Find the last text block index for streaming cursor placement
   const lastTextIdx = useMemo(() => {
@@ -237,48 +277,10 @@ const AssistantMessage = React.memo(function AssistantMessage({
     return -1;
   }, [contentBlocks]);
 
-  const blocksWithKeys = useMemo(() => {
-    const occurrences = new Map<ContentBlock["type"], number>();
-    const items: {
-      block: ContentBlock;
-      key: string;
-      index: number;
-      steps?: ActivityStep[];
-    }[] = [];
-
-    for (const [index, block] of contentBlocks.entries()) {
-      if (block.type === "context_status") continue;
-      if (block.type === "thinking" || block.type === "tool") {
-        const previous = items.at(-1);
-        if (previous?.steps) previous.steps.push(block);
-        else {
-          const ordinal = occurrences.get("thinking") ?? 0;
-          occurrences.set("thinking", ordinal + 1);
-          items.push({
-            block,
-            key: `activity-${ordinal}`,
-            index,
-            steps: [block],
-          });
-        }
-        continue;
-      }
-      if (block.type === "image") {
-        items.push({ block, key: `image-${block.assetId}`, index });
-        continue;
-      }
-      if (block.type === "mention") {
-        items.push({ block, key: `mention-${block.id}`, index });
-        continue;
-      }
-
-      const occurrence = occurrences.get(block.type) ?? 0;
-      occurrences.set(block.type, occurrence + 1);
-      items.push({ block, key: `${block.type}-${occurrence}`, index });
-    }
-    return items;
-  }, [contentBlocks]);
-
+  const suggestionProjection = useMemo(
+    () => projectTurnBlocks(suggestionBlocks ?? contentBlocks, isStreaming),
+    [suggestionBlocks, contentBlocks, isStreaming],
+  );
   const lastText = contentBlocks[lastTextIdx];
   const terminalMeta =
     activityMeta ??
@@ -289,8 +291,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
       : undefined);
 
   const timedSteps = contentBlocks.filter(
-    (block): block is ActivityStep =>
-      block.type === "tool" || block.type === "thinking",
+    (block) => block.type === "tool" || block.type === "thinking",
   );
   const firstStart = Math.min(
     ...timedSteps.map((step) => step.startedAt ?? Number.POSITIVE_INFINITY),
@@ -311,7 +312,79 @@ const AssistantMessage = React.memo(function AssistantMessage({
     terminalMeta?.durationMs ??
     (Number.isFinite(firstStart) && Number.isFinite(lastEnd)
       ? Math.max(0, lastEnd - firstStart)
-      : undefined);
+      : Math.max(0, ...timedSteps.map((step) => step.durationMs ?? 0)) ||
+        undefined);
+  const projection = useMemo(
+    () => projectTurnBlocks(contentBlocks, isStreaming, terminalMeta),
+    [contentBlocks, isStreaming, terminalMeta],
+  );
+  const brands = [
+    ...new Set(
+      contentBlocks.flatMap((block) =>
+        block.type === "tool"
+          ? [
+              formatToolSourceBrand(
+                block.input?.source ?? block.output?.source,
+              ),
+            ].filter((brand): brand is string => Boolean(brand))
+          : [],
+      ),
+    ),
+  ];
+  const sourceIndices = useMemo(
+    () => new Map(contentBlocks.map((block, index) => [block, index])),
+    [contentBlocks],
+  );
+  const toggleId = React.useId();
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const traceRef = React.useRef<HTMLDivElement>(null);
+  const [disclosure, setDisclosure] = React.useState<TurnDisclosure>(
+    () =>
+      (turnKey && disclosureStore?.get(turnKey)) || {
+        expanded: !projection.canAutoCollapse,
+        autoCollapsedOnce: projection.canAutoCollapse,
+        userLocked: false,
+        nested: new Map(),
+      },
+  );
+  React.useEffect(() => {
+    if (turnKey && disclosureStore) disclosureStore.set(turnKey, disclosure);
+  }, [turnKey, disclosureStore, disclosure]);
+  React.useEffect(() => {
+    if (
+      projection.canAutoCollapse &&
+      !disclosure.autoCollapsedOnce &&
+      !disclosure.userLocked
+    ) {
+      if (
+        traceRef.current?.contains(document.activeElement) &&
+        document.activeElement?.closest("[data-turn-trace]")
+      )
+        toggleRef.current?.focus();
+      setDisclosure((state) => ({
+        ...state,
+        expanded: false,
+        autoCollapsedOnce: true,
+      }));
+    }
+  }, [
+    projection.canAutoCollapse,
+    disclosure.autoCollapsedOnce,
+    disclosure.userLocked,
+  ]);
+  const toggleAll = () => {
+    if (
+      disclosure.expanded &&
+      traceRef.current?.contains(document.activeElement) &&
+      document.activeElement?.closest("[data-turn-trace]")
+    )
+      toggleRef.current?.focus();
+    setDisclosure((state) => ({
+      ...state,
+      expanded: !state.expanded,
+      userLocked: true,
+    }));
+  };
 
   return (
     <motion.div
@@ -342,65 +415,154 @@ const AssistantMessage = React.memo(function AssistantMessage({
               working={isStreaming && !terminalMeta?.status}
             />
           </span>
-          {isStreaming && !terminalMeta?.status ? (
+          {projection.hasTrace ? (
+            <button
+              ref={toggleRef}
+              type="button"
+              aria-expanded={disclosure.expanded}
+              aria-controls={projection.nodes
+                .filter((node) => node.kind === "trace")
+                .map((node) => `${toggleId}-${node.id}`)
+                .join(" ")}
+              onClick={toggleAll}
+              className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-foreground/[0.05]"
+            >
+              <span aria-live="polite">
+                {projection.outcome === "pending_media"
+                  ? `回复已完成 · 仍有 ${projection.pendingMediaCount} 项生成中`
+                  : projection.outcome === "partial"
+                    ? "部分完成"
+                    : projection.outcome === "waiting_input"
+                      ? "等待回答"
+                      : projection.outcome === "canceled"
+                        ? "已停止"
+                        : projection.outcome === "failed"
+                          ? "处理失败"
+                          : projection.outcome === "running"
+                            ? "任务响应中"
+                            : "已完成"}
+              </span>
+              {projection.outcome === "running" && (
+                <NativeChatTurnStatus
+                  showPrefix={false}
+                  status="running"
+                  {...(startTime === undefined ? {} : { startedAt: startTime })}
+                />
+              )}
+              {projection.outcome !== "running" && durationMs !== undefined && (
+                <NativeChatTurnStatus
+                  showPrefix={false}
+                  status={
+                    terminalMeta?.status === "canceled" ||
+                    terminalMeta?.status === "failed"
+                      ? terminalMeta.status
+                      : "done"
+                  }
+                  durationMs={durationMs}
+                />
+              )}
+              {brands.length === 1 && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                  {brands[0]}
+                </span>
+              )}
+              <ChevronRight
+                aria-hidden="true"
+                className={`size-3.5 transition-transform duration-150 motion-reduce:transition-none ${disclosure.expanded ? "rotate-90" : ""}`}
+              />
+            </button>
+          ) : isStreaming && !terminalMeta?.status ? (
             <NativeChatTurnStatus
               status="running"
               {...(startTime === undefined ? {} : { startedAt: startTime })}
             />
-          ) : durationMs !== undefined ||
-            terminalMeta?.status === "canceled" ||
-            terminalMeta?.status === "failed" ? (
-            <NativeChatTurnStatus
-              status={
-                terminalMeta?.status === "canceled" ||
-                terminalMeta?.status === "failed"
-                  ? terminalMeta.status
-                  : "done"
-              }
-              {...(durationMs === undefined ? {} : { durationMs })}
-            />
           ) : null}
         </div>
       )}
-      {blocksWithKeys.map(({ block, key, index: idx, steps }) => {
-        if (steps) {
-          return (
-            <AssistantActivity
-              key={key}
-              steps={steps}
-              running={isStreaming && !terminalMeta?.status}
-              accessToken={accessToken}
-            />
-          );
-        }
-        if (block.type === "context_status") return null;
-        if (block.type === "system_notice") {
-          return (
-            <NativeChatNoticeRow
-              key={key}
-              title={block.message}
-              {...(block.details
-                ? {
-                    detail: `整理了 ${block.details.compactedMessageCount} 条消息，约 ${block.details.beforeTokens.toLocaleString()} → ${block.details.afterTokens.toLocaleString()} tokens；保留 ${block.details.retainedMessageCount} 条近期消息。`,
-                  }
-                : {})}
-            />
-          );
-        }
-        if (block.type === "text") {
-          const showCursor = isStreaming && idx === lastTextIdx;
-          return (
-            <MarkdownRenderer
-              key={key}
-              text={block.text}
-              showCursor={showCursor}
-            />
-          );
-        }
-
-        // ImageBlock -- skip in assistant messages (user-side only)
-        return null;
-      })}
+      <NestedDisclosureProvider store={disclosure.nested}>
+        <div ref={traceRef} className="space-y-2.5">
+          {projection.nodes.map((node) => {
+            if (node.kind === "trace") {
+              const expanded = disclosure.expanded;
+              return (
+                <div key={node.id}>
+                  <div
+                    id={`${toggleId}-${node.id}`}
+                    data-turn-trace
+                    aria-hidden={!expanded}
+                    inert={!expanded}
+                    className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                  >
+                    <div className="overflow-hidden">
+                      <TraceVisibleProvider value={expanded}>
+                        <TraceContent
+                          steps={node.steps}
+                          sourceIndices={sourceIndices}
+                          running={isStreaming && !terminalMeta?.status}
+                          accessToken={accessToken}
+                        />
+                      </TraceVisibleProvider>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            if (node.kind === "error") {
+              const raw =
+                typeof node.block.output?.error === "string"
+                  ? node.block.output.error
+                  : (node.block.outputSummary ?? "工具执行失败");
+              return (
+                <p
+                  key={node.id}
+                  className="break-words text-xs text-destructive"
+                >
+                  {redactMediaDetailText(raw).replace(
+                    /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+                    "[已隐藏]",
+                  )}
+                </p>
+              );
+            }
+            const { block, index } = node;
+            if (block.type === "tool")
+              return (
+                <AssistantActivity
+                  key={node.id}
+                  steps={[block]}
+                  running={isStreaming && !terminalMeta?.status}
+                  accessToken={accessToken}
+                  renderInlineMedia={false}
+                />
+              );
+            if (block.type === "system_notice")
+              return (
+                <NativeChatNoticeRow
+                  key={node.id}
+                  title={block.message}
+                  {...(block.details
+                    ? {
+                        detail: `整理了 ${block.details.compactedMessageCount} 条消息，约 ${block.details.beforeTokens.toLocaleString()} → ${block.details.afterTokens.toLocaleString()} tokens；保留 ${block.details.retainedMessageCount} 条近期消息。`,
+                      }
+                    : {})}
+                />
+              );
+            if (block.type === "text")
+              return (
+                <MarkdownRenderer
+                  key={node.id}
+                  text={block.text}
+                  showCursor={isStreaming && index === lastTextIdx}
+                />
+              );
+            return null;
+          })}
+        </div>
+      </NestedDisclosureProvider>
+      <MediaDeliveryZone
+        deliveries={projection.deliveries}
+        accessToken={accessToken}
+      />
       {isStreaming && !terminalMeta?.status && (
         <TurnActivityLine blocks={contentBlocks} />
       )}
@@ -431,9 +593,78 @@ const AssistantMessage = React.memo(function AssistantMessage({
             }
           : {})}
       />
+      {isLatest &&
+        !isStreaming &&
+        projection.outcome !== "waiting_input" &&
+        projection.outcome !== "canceled" &&
+        projection.outcome !== "failed" &&
+        projection.deliveries.some(({ artifact }) => artifact) &&
+        onApplySuggestion &&
+        suggestionProjection.suggestions.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs text-muted-foreground">下一步建议</p>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestionProjection.suggestions.map((suggestion, index) => (
+                <button
+                  type="button"
+                  key={`${suggestion.id}-${index}`}
+                  onClick={() => onApplySuggestion(suggestion.prompt)}
+                  className="max-w-full rounded-md border border-border px-2 py-1 text-left text-xs text-foreground/85 hover:bg-foreground/[0.05] break-words [overflow-wrap:anywhere]"
+                >
+                  {suggestion.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
     </motion.div>
   );
 });
+
+function TraceContent({
+  steps,
+  running,
+  accessToken,
+  sourceIndices,
+}: {
+  steps: TraceStep[];
+  running: boolean;
+  accessToken?: string | undefined;
+  sourceIndices: Map<ContentBlock, number>;
+}) {
+  const chunks: Array<
+    { text: string; key: string } | { steps: ActivityStep[]; key: string }
+  > = [];
+  steps.forEach((step, index) => {
+    if (step.type === "text")
+      chunks.push({ text: step.text, key: `text-${index}` });
+    else {
+      const previous = chunks.at(-1);
+      if (previous && "steps" in previous) previous.steps.push(step);
+      else chunks.push({ steps: [step], key: `activity-${index}` });
+    }
+  });
+  return (
+    <div className="space-y-2">
+      {chunks.map((chunk) =>
+        "text" in chunk ? (
+          <MarkdownRenderer key={chunk.key} text={chunk.text} />
+        ) : (
+          <AssistantActivity
+            key={chunk.key}
+            steps={chunk.steps}
+            segmentId={chunk.key}
+            thinkingKey={(block) => `thinking-${sourceIndices.get(block)}`}
+            running={running}
+            accessToken={accessToken}
+            renderInlineMedia={false}
+            hideSource
+          />
+        ),
+      )}
+    </div>
+  );
+}
 
 function TurnActivityLine({ blocks }: { blocks: ContentBlock[] }) {
   const tool = [...blocks]

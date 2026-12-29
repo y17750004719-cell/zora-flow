@@ -5,10 +5,12 @@ export function NativeChatTurnStatus({
   startedAt,
   durationMs,
   status = "done",
+  showPrefix = true,
 }: {
   startedAt?: number;
   durationMs?: number;
   status?: "running" | "done" | "failed" | "canceled";
+  showPrefix?: boolean;
 }) {
   const [initialStart] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -32,7 +34,7 @@ export function NativeChatTurnStatus({
           : "工作了 ";
   return (
     <span className="text-xs tabular-nums text-muted-foreground">
-      {prefix}
+      {showPrefix ? prefix : " · "}
       {duration === undefined
         ? ""
         : status === "running" && duration < 1000

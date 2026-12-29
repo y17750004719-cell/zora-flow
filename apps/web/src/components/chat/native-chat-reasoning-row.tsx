@@ -1,13 +1,15 @@
 // Adapted from stablyai/orca (native-chat module @ 6c9fe0e2), MIT License, Copyright (c) 2026 Lovecast Inc.
 "use client";
 import { ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { formatNativeChatDuration } from "./native-chat-duration";
+import { useNestedDisclosure } from "./turn-disclosure-store";
 export function NativeChatReasoningRow({
   text,
   durationMs,
-}: { text: string; durationMs?: number }) {
-  const [expanded, setExpanded] = useState(false);
+  disclosureKey = "thinking",
+}: { text: string; durationMs?: number; disclosureKey?: string }) {
+  const [expanded, setExpanded] = useNestedDisclosure(disclosureKey);
   const id = useId();
   return (
     <div>

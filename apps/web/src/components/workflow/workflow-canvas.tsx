@@ -669,11 +669,12 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           onWidthChange={setSidebarWidth}
           onFocusCanvasNode={(id) => {
             const node = graph.nodesRef.current.find((item) => item.id === id);
-            if (!node) return;
+            if (!node) return false;
             graph.setNodes((items) =>
               items.map((item) => ({ ...item, selected: item.id === id })),
             );
             focusNode(node);
+            return true;
           }}
           getCanvasVisibleBounds={getCanvasVisibleBounds}
           images={images}

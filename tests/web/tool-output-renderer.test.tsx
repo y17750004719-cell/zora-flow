@@ -174,3 +174,20 @@ it.each([
     expect(screen.queryByRole("img")).toBeNull();
   },
 );
+
+it("redacts credentials and local paths in expanded tool output", () => {
+  const { container } = render(
+    <ToolOutputRenderer
+      toolName="unknown_tool"
+      output={{
+        error: "Bearer private-token sk-abcdef123456 /Users/example/private",
+        nested: { apiKey: "private-value" },
+      }}
+    />,
+  );
+  expect(container.textContent).not.toContain("private-token");
+  expect(container.textContent).not.toContain("sk-abcdef123456");
+  expect(container.textContent).not.toContain("/Users/example/private");
+  expect(container.textContent).not.toContain("private-value");
+  expect(container.textContent).toContain("已隐藏");
+});

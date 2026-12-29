@@ -34,6 +34,14 @@ describe("native chat phase 2", () => {
     rerender(<NativeChatTurnStatus durationMs={6000} status="done" />);
     expect(screen.getByText("工作了 6 秒")).toBeTruthy();
     rerender(
+      <NativeChatTurnStatus
+        durationMs={6000}
+        status="done"
+        showPrefix={false}
+      />,
+    );
+    expect(screen.getByText("· 6 秒")).toBeTruthy();
+    rerender(
       <NativeChatTurnStatus startedAt={Date.now() - 2000} status="canceled" />,
     );
     expect(screen.getByText(/已停止/)).toBeTruthy();

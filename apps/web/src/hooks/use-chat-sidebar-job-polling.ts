@@ -60,18 +60,26 @@ export function useChatSidebarJobPolling({
     (
       sessionId: string,
       jobId: string,
-      update: (block: ToolBlock) => ToolBlock,
+      update: (block: ToolBlock, turnCanceled: boolean) => ToolBlock,
     ) => {
-      updateSessionMessages(sessionId, (prev) =>
-        prev.map((message) => ({
+      updateSessionMessages(sessionId, (prev) => {
+        const canceledTurns: boolean[] = [];
+        let canceled = false;
+        for (let index = prev.length - 1; index >= 0; index--) {
+          const message = prev[index];
+          if (message?.role !== "assistant") canceled = false;
+          else canceled ||= message.activityMeta?.status === "canceled";
+          canceledTurns[index] = canceled;
+        }
+        return prev.map((message, index) => ({
           ...message,
           contentBlocks: message.contentBlocks.map((block) =>
             block.type === "tool" && block.output?.jobId === jobId
-              ? update(block)
+              ? update(block, canceledTurns[index] ?? false)
               : block,
           ),
-        })),
-      );
+        }));
+      });
     },
     [updateSessionMessages],
   );
@@ -87,7 +95,7 @@ export function useChatSidebarJobPolling({
         else if (jobType === "video_generation" && artifact?.type === "video")
           await onVideoGenerated?.(artifact);
         else await onCanvasSync?.();
-        updateJobTool(sessionId, jobId, (block) => ({
+        updateJobTool(sessionId, jobId, (block, turnCanceled) => ({
           ...patchJobToolOutput(
             block,
             {
@@ -96,7 +104,11 @@ export function useChatSidebarJobPolling({
               jobStatus: "succeeded",
               jobPending: false,
             },
-            artifact?.canvasInsertError ?? "生成完成",
+            artifact?.canvasInsertError
+              ? `已生成，但未上画布${turnCanceled && block.output?.jobPending === true ? "（取消后到达）" : ""}`
+              : turnCanceled && block.output?.jobPending === true
+                ? "生成完成（取消后到达）"
+                : "生成完成",
           ),
           ...(artifact ? { artifacts: [artifact] } : {}),
         }));

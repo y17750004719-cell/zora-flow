@@ -20,6 +20,7 @@ import {
 
 export type Message = {
   id: string;
+  clientKey?: string;
   role: "user" | "assistant";
   contentBlocks: ContentBlock[];
   pending?: boolean;

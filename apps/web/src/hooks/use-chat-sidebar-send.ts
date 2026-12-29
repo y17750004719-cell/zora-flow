@@ -205,6 +205,7 @@ export function useChatSidebarSend({
         ...prev,
         {
           id: assistantId,
+          clientKey: assistantId,
           role: "assistant" as const,
           contentBlocks: [],
           startTime: Date.now(),

@@ -36,6 +36,7 @@ import {
   VideoArtifactCard,
 } from "./tool-media-preview";
 import { ToolOutputRenderer } from "./tool-output-renderer";
+import { sanitizeToolText } from "./tool-sanitize";
 import {
   formatParamName,
   getToolConfig,
@@ -76,8 +77,13 @@ export const ToolBlockView = React.memo(function ToolBlockView({
   const detailsId = useId();
   const config = getToolConfig(block.toolName);
   const completed =
-    block.status === "completed" && block.output?.jobPending !== true;
-  const failed = completed && isToolFailure(block);
+    block.status === "completed" &&
+    (block.output?.jobPending !== true ||
+      block.output?.jobStatus === "unconfirmed" ||
+      block.output?.jobStatus === "canceled" ||
+      block.output?.jobStatus === "failed");
+  const failed =
+    completed && (isToolFailure(block) || block.output?.jobStatus === "failed");
   const unconfirmed = block.output?.jobStatus === "unconfirmed";
   const statusLabel = unconfirmed
     ? "结果待确认"
@@ -115,7 +121,7 @@ export const ToolBlockView = React.memo(function ToolBlockView({
       ? parsedDetails.data
       : undefined;
   const rawSummary = getToolSummary(block.toolName, block.input);
-  const summary = isMediaTool ? redactMediaDetailText(rawSummary) : rawSummary;
+  const summary = sanitizeToolText(rawSummary);
   const modelName = details
     ? (details.modelDisplayName ?? details.model)
     : publicMediaModel(input?.model);
@@ -143,18 +149,17 @@ export const ToolBlockView = React.memo(function ToolBlockView({
     completed &&
     !imageArtifact &&
     !videoArtifact &&
-    (typeof output?.error === "string" ||
-      (failed && typeof block.outputSummary === "string"))
+    (typeof output?.error === "string" || failed)
       ? isImageTool
         ? safeImageToolText(
             typeof output?.error === "string"
               ? output.error
-              : block.outputSummary,
+              : (block.outputSummary ?? "生成失败"),
           )
         : redactMediaDetailText(
             typeof output?.error === "string"
               ? output.error
-              : (block.outputSummary ?? ""),
+              : (block.outputSummary ?? "生成失败"),
           )
       : undefined;
   const statusText = isImageTool
@@ -177,7 +182,11 @@ export const ToolBlockView = React.memo(function ToolBlockView({
           toolCallId={block.toolCallId}
           aspectRatio={aspectRatio}
           {...(modelName ? { modelName } : {})}
-          {...(block.output?.jobStatus && statusText ? { statusText } : {})}
+          {...(block.output?.jobPending === true
+            ? { statusText: statusText ?? "已提交 · 后台生成中" }
+            : block.output?.jobStatus && statusText
+              ? { statusText }
+              : {})}
         />
       )}
       {showPreview && isMediaTool && output?.jobStatus === "unconfirmed" && (
@@ -254,9 +263,14 @@ export const ToolBlockView = React.memo(function ToolBlockView({
                       <div key={key}>
                         <dt className="text-[11px]">{formatParamName(key)}</dt>
                         <dd className="mt-0.5 whitespace-pre-wrap">
-                          {typeof value === "string"
-                            ? value
-                            : JSON.stringify(value, null, 2)}
+                          {redactMediaDetailText(
+                            typeof value === "string"
+                              ? value
+                              : (JSON.stringify(value, null, 2) ?? ""),
+                          ).replace(
+                            /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+                            "[已隐藏]",
+                          )}
                         </dd>
                       </div>
                     ))}
@@ -267,7 +281,10 @@ export const ToolBlockView = React.memo(function ToolBlockView({
                 <ToolOutputRenderer toolName={block.toolName} output={output} />
               ) : block.outputSummary ? (
                 <pre className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 font-mono text-xs leading-5">
-                  {block.outputSummary}
+                  {redactMediaDetailText(block.outputSummary).replace(
+                    /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+                    "[已隐藏]",
+                  )}
                 </pre>
               ) : null}
             </>

@@ -5,6 +5,7 @@ import React, { useMemo } from "react";
 import type { Message } from "../../hooks/use-chat-sessions";
 import { ChatMessage } from "../chat-message";
 import { MessageErrorBoundary } from "./message-error-boundary";
+import type { TurnDisclosureStore } from "./turn-disclosure-store";
 
 const MessageGroup = React.memo(
   function MessageGroup({
@@ -14,13 +15,19 @@ const MessageGroup = React.memo(
     isLatest,
     onRetry,
     onQuote,
+    onApplySuggestion,
+    disclosureStore,
+    sessionId,
   }: {
+    disclosureStore?: TurnDisclosureStore | undefined;
+    sessionId?: string | null | undefined;
     messages: Message[];
     isStreaming: boolean;
     accessToken?: string;
     isLatest: boolean;
     onRetry?: () => void;
     onQuote?: (text: string) => void;
+    onApplySuggestion?: (text: string) => void;
   }) {
     const contentBlocks = useMemo(
       () =>
@@ -36,8 +43,11 @@ const MessageGroup = React.memo(
       <div data-message-id={first.id} className="min-w-0 w-full">
         <MessageErrorBoundary messageId={first.id}>
           <ChatMessage
+            turnKey={`${sessionId ?? ""}:${first.clientKey ?? first.id}`}
+            disclosureStore={disclosureStore}
             role={first.role}
             contentBlocks={contentBlocks}
+            suggestionBlocks={last?.contentBlocks ?? first.contentBlocks}
             isStreaming={isStreaming}
             {...(accessToken ? { accessToken } : {})}
             {...(last?.startTime != null
@@ -48,6 +58,7 @@ const MessageGroup = React.memo(
             {...(last?.createdAt ? { createdAt: last.createdAt } : {})}
             {...(last?.activityMeta ? { activityMeta: last.activityMeta } : {})}
             isLatest={isLatest}
+            {...(onApplySuggestion ? { onApplySuggestion } : {})}
             {...(onRetry ? { onRetry } : {})}
             {...(onQuote ? { onQuote } : {})}
           />
@@ -56,10 +67,13 @@ const MessageGroup = React.memo(
     );
   },
   (previous, next) =>
+    previous.sessionId === next.sessionId &&
+    previous.disclosureStore === next.disclosureStore &&
     previous.isStreaming === next.isStreaming &&
     previous.accessToken === next.accessToken &&
     previous.isLatest === next.isLatest &&
     previous.onQuote === next.onQuote &&
+    previous.onApplySuggestion === next.onApplySuggestion &&
     previous.onRetry === next.onRetry &&
     previous.messages.length === next.messages.length &&
     previous.messages.every(
@@ -73,12 +87,18 @@ export function MessageThread({
   accessToken,
   onRetryMessage,
   onQuote,
+  onApplySuggestion,
+  disclosureStore,
+  sessionId,
 }: {
+  disclosureStore?: TurnDisclosureStore | undefined;
+  sessionId?: string | null | undefined;
   messages: Message[];
   streaming: boolean;
   accessToken?: string;
   onRetryMessage?: (id: string) => void;
   onQuote?: (text: string) => void;
+  onApplySuggestion?: (text: string) => void;
 }) {
   const groups = useMemo(() => {
     const result: Message[][] = [];
@@ -100,7 +120,9 @@ export function MessageThread({
     if (!first) return null;
     return (
       <MessageGroup
-        key={first.id}
+        key={first.clientKey ?? first.id}
+        disclosureStore={disclosureStore}
+        sessionId={sessionId}
         messages={group}
         isStreaming={
           streaming && first.role === "assistant" && index === groups.length - 1
@@ -112,6 +134,7 @@ export function MessageThread({
         {...(accessToken ? { accessToken } : {})}
         {...(onRetryMessage ? { onRetry: () => onRetryMessage(first.id) } : {})}
         {...(onQuote ? { onQuote } : {})}
+        {...(onApplySuggestion ? { onApplySuggestion } : {})}
       />
     );
   });

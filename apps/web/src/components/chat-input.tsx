@@ -75,6 +75,8 @@ type ChatInputProps = {
 
 export type ChatInputHandle = {
   restoreDraft: (draft: DraftMessage) => boolean;
+  hasDraftText: () => boolean;
+  setSuggestionDraft: (text: string) => void;
   /** Insert a mention at cursor position */
   insertMention: (mention: MessageMention) => void;
   replaceTriggerWithMention: (
@@ -141,6 +143,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const modelBtnRef = useRef<HTMLButtonElement>(null);
 
     useImperativeHandle(ref, () => ({
+      hasDraftText() {
+        const editor = richTextInputRef.current;
+        return Boolean(
+          editor?.getValue().trim() || editor?.getMentions().length,
+        );
+      },
+      setSuggestionDraft(text) {
+        const editor = richTextInputRef.current;
+        editor?.restoreDraft([{ type: "text", text }]);
+        editor?.focus();
+      },
       restoreDraft(draft) {
         const editor = richTextInputRef.current;
         if (!editor) return false;

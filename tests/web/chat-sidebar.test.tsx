@@ -788,6 +788,70 @@ describe("ChatSidebar", () => {
     ).toEqual(["first", "second", "third"]);
   });
 
+  it("protects draft text and attachments when applying a suggestion", async () => {
+    const user = userEvent.setup();
+    fetchMessagesMock.mockResolvedValue({
+      messages: [
+        {
+          id: "message-1",
+          role: "assistant",
+          contentBlocks: [
+            {
+              type: "tool",
+              toolName: "generate_image",
+              toolCallId: "image",
+              status: "completed",
+              artifacts: [
+                {
+                  type: "image",
+                  url: "/image.png",
+                  mimeType: "image/png",
+                  width: 20,
+                  height: 20,
+                  assetId: "a",
+                },
+              ],
+            },
+            { type: "text", text: "完成" },
+            {
+              type: "tool",
+              toolName: "suggest_next_steps",
+              toolCallId: "suggest",
+              status: "completed",
+              output: {
+                suggestions: [
+                  { id: "sug-1", label: "调整光线", prompt: "请调整画面光线" },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    renderSelection();
+    const suggestion = await screen.findByRole("button", { name: "调整光线" });
+    const input = screen.getByRole("textbox");
+    await typeAtEnd(input, "保留原稿");
+    const upload =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!upload) throw new Error("missing file input");
+    await user.upload(
+      upload,
+      new File(["image"], "upload.png", { type: "image/png" }),
+    );
+    await waitFor(() =>
+      expect(attachmentCard("upload.png")).toBeInTheDocument(),
+    );
+    await user.click(suggestion);
+    await user.click(screen.getByRole("button", { name: "保留原草稿" }));
+    expect(input).toHaveTextContent("保留原稿");
+    await user.click(suggestion);
+    await user.click(screen.getByRole("button", { name: "替换草稿" }));
+    expect(input).toHaveTextContent("请调整画面光线");
+    expect(attachmentCard("upload.png")).toBeInTheDocument();
+    expect(mockWs.startRun).not.toHaveBeenCalled();
+  });
+
   it("edits a queued attachment and skill without overwriting a current draft", async () => {
     const user = userEvent.setup();
     fetchWorkspaceSkillsMock.mockResolvedValue({
@@ -1605,7 +1669,7 @@ describe("ChatSidebar", () => {
       viewport.scrollTop = 240;
       changeHeight(1100);
       expect(viewport.scrollTop).toBe(240);
-      const control = screen.getByRole("button", { name: "思考过程" });
+      const control = screen.getByRole("button", { name: /已完成/ });
       let top = 100;
       control.getBoundingClientRect = () => ({ top }) as DOMRect;
       fireEvent.click(control);
@@ -1620,7 +1684,7 @@ describe("ChatSidebar", () => {
     it("pauses live following when a reader expands a disclosure", async () => {
       await startStream();
       changeHeight(1100);
-      fireEvent.click(screen.getByRole("button", { name: "思考过程" }));
+      fireEvent.click(screen.getByRole("button", { name: /已完成/ }));
       changeHeight(1300);
       expect(viewport.scrollTop).toBe(1100);
       changeHeight(1400);

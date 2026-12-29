@@ -3,11 +3,17 @@
 import { Download, Image as ImageIcon, Video } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
-import type { ImageArtifact, VideoArtifact } from "@zora/shared";
+import {
+  type ImageArtifact,
+  type VideoArtifact,
+  redactMediaDetailText,
+} from "@zora/shared";
 import { imageDownloadFilename } from "../../lib/image-download-filename";
 import { localMediaUrl } from "../../lib/local-media-url";
 import { getAssetUrl } from "../../lib/server-api";
+import { useToast } from "../toast";
 import { GenerationOverlay } from "../ui/motif/generation-overlay";
+import { useChatCanvasActions } from "./chat-canvas-actions-context";
 import { formatModelDisplayName } from "./utils";
 
 export const MediaShimmer = memo(function MediaShimmer({
@@ -38,7 +44,7 @@ export const MediaShimmer = memo(function MediaShimmer({
         loadingLabel={label}
         loadingText={statusText ?? `${label}...`}
       />
-      {isVideoTool && modelName && (
+      {modelName && (
         <div className="truncate px-3 py-2 text-[11px] text-muted-foreground">
           {formatModelDisplayName(modelName)}
         </div>
@@ -74,6 +80,47 @@ export const MediaErrorCard = memo(function MediaErrorCard({
   );
 });
 
+function CanvasLocation({
+  artifact,
+}: { artifact: ImageArtifact | VideoArtifact }) {
+  const actions = useChatCanvasActions();
+  const [missing, setMissing] = useState(false);
+  const toast = useToast(true);
+  return (
+    <>
+      {artifact.canvasInsertError && (
+        <p className="text-xs text-muted-foreground">
+          已生成，但未上画布：
+          {redactMediaDetailText(artifact.canvasInsertError).replace(
+            /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+            "[已隐藏]",
+          )}
+        </p>
+      )}
+      {artifact.canvasNodeId && actions?.onFocusCanvasNode && (
+        <button
+          type="button"
+          className="rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-foreground/[0.05]"
+          onClick={() => {
+            const notFound =
+              actions.onFocusCanvasNode?.(artifact.canvasNodeId as string) ===
+              false;
+            setMissing(notFound && !toast);
+            if (notFound) toast?.toast("当前画布未找到该作品节点", "info");
+          }}
+        >
+          定位到画布
+        </button>
+      )}
+      {missing && (
+        <output className="block text-xs text-muted-foreground">
+          当前画布未找到该作品节点
+        </output>
+      )}
+    </>
+  );
+}
+
 export const ImageArtifactCard = memo(function ImageArtifactCard({
   artifact,
   cardTitle,
@@ -96,7 +143,7 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
   accessToken?: string;
 }) {
   const artifactUrl = localMediaUrl(artifact.url, artifact.assetId);
-  const displayTitle = artifact.title ?? cardTitle;
+  const displayTitle = redactMediaDetailText(artifact.title ?? cardTitle);
   const normalized = (value: string) =>
     value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
   const showModelName =
@@ -148,7 +195,7 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
       >
         <button
           type="button"
-          aria-label={`View ${artifact.title ?? "generated image"}`}
+          aria-label={`View ${redactMediaDetailText(artifact.title ?? "generated image")}`}
           aria-expanded={hasDetails ? expanded : undefined}
           aria-controls={hasDetails ? detailsId : undefined}
           onClick={onOpenPanel}
@@ -158,7 +205,7 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
           <img
             ref={imageRef}
             src={src}
-            alt={artifact.title ?? "Generated image"}
+            alt={redactMediaDetailText(artifact.title ?? "Generated image")}
             className="h-full w-full object-contain"
             loading="lazy"
             onLoad={(event) => onImageLoad(event.currentTarget)}
@@ -195,6 +242,7 @@ export const ImageArtifactCard = memo(function ImageArtifactCard({
           <Download className="h-3.5 w-3.5" />
         </button>
       </div>
+      <CanvasLocation artifact={artifact} />
       <div className="mt-2">
         <div className="line-clamp-1 text-sm font-semibold text-foreground">
           {displayTitle}
@@ -329,7 +377,9 @@ export function VideoArtifactCard({
         }}
       />
       <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-        <span className="truncate">{artifact.title ?? "生成完成"}</span>
+        <span className="truncate">
+          {redactMediaDetailText(artifact.title ?? "生成完成")}
+        </span>
         <button
           type="button"
           onClick={() => void download()}
@@ -339,6 +389,7 @@ export function VideoArtifactCard({
           <Download className="size-4" />
         </button>
       </div>
+      <CanvasLocation artifact={artifact} />
       {downloadError && (
         <p className="px-3 pb-2 text-xs text-muted-foreground">
           {downloadError}

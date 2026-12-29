@@ -21,8 +21,10 @@ import {
 import { useEffect, useId, useState } from "react";
 import { ChatImage } from "./image-lightbox";
 import { MediaGenerationDetailsView } from "./media-generation-details";
+import { resolveSkillLoadInfo } from "./skill-tool-helper";
 import { VideoArtifactCard } from "./tool-media-preview";
 import { ToolOutputRenderer } from "./tool-output-renderer";
+import { useNestedDisclosure, useTraceVisible } from "./turn-disclosure-store";
 import {
   formatParamName,
   getToolConfig,
@@ -30,11 +32,22 @@ import {
   isToolFailure,
   resolveWebToolAction,
 } from "./utils";
+import { VisualCheckSection } from "./visual-check-section";
 export function NativeChatToolLine({
   block,
   accessToken,
-}: { block: ToolBlock; accessToken?: string; showPreview?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
+  hideSource = false,
+  showPreview = true,
+}: {
+  block: ToolBlock;
+  accessToken?: string;
+  showPreview?: boolean;
+  hideSource?: boolean;
+}) {
+  const traceVisible = useTraceVisible();
+  const [expanded, setExpanded] = useNestedDisclosure(
+    `tool-${block.toolCallId}`,
+  );
   const [renderDetails, setRenderDetails] = useState(false);
   useEffect(() => {
     if (expanded) {
@@ -46,9 +59,11 @@ export function NativeChatToolLine({
   }, [expanded]);
   const id = useId();
   const config = getToolConfig(block.toolName);
+  const skill = resolveSkillLoadInfo(block);
   const web = resolveWebToolAction(block.toolName, block.input, block.output);
-  const label =
-    block.toolName === "collab_agent"
+  const label = skill
+    ? skill.label
+    : block.toolName === "collab_agent"
       ? (getToolSummary(block.toolName, block.input).split("：")[0] ??
         config.label)
       : (web?.label ?? config.label);
@@ -87,14 +102,57 @@ export function NativeChatToolLine({
       (block.toolName === "generate_video" ? "video" : "image")
       ? parsed.data
       : undefined;
+  const mediaStatus =
+    block.output?.jobStatus === "unconfirmed" ||
+    (media &&
+      block.status === "completed" &&
+      block.output?.jobPending !== true &&
+      !block.artifacts?.length &&
+      !failed &&
+      block.output?.jobStatus !== "canceled")
+      ? "结果待确认"
+      : block.output?.jobStatus === "canceled" ||
+          block.outputSummary === "已停止生成。"
+        ? "已取消"
+        : block.output?.jobPending === true
+          ? "已提交 · 后台生成中"
+          : block.status === "running"
+            ? "生成中"
+            : failed
+              ? "生成失败"
+              : block.output?.canvasInsertError ||
+                  block.artifacts?.some(
+                    (artifact) => artifact.canvasInsertError,
+                  )
+                ? "已生成（未上画布）"
+                : "已完成";
+  const viewedCount = Array.isArray(block.output?.images)
+    ? block.output.images.filter(
+        (image) =>
+          image &&
+          typeof image === "object" &&
+          "status" in image &&
+          image.status === "viewed",
+      ).length
+    : Number(block.outputSummary?.match(/Viewed (\d+)\/\d+ images/)?.[1]);
   const summary = redactMediaDetailText(
     web
       ? `${web.label}${web.target ? `：${web.target}` : ""}`
-      : getToolSummary(block.toolName, block.input),
+      : block.toolName === "view_images" &&
+          block.status === "completed" &&
+          !isToolFailure(block)
+        ? Number.isFinite(viewedCount)
+          ? `查看图片：已查看 ${viewedCount} 张图片`
+          : "查看图片：已查看图片"
+        : getToolSummary(block.toolName, block.input),
   );
-  const detail = summary.startsWith(label)
-    ? summary.slice(label.length).replace(/^：/, "")
-    : summary;
+  const safeSummary = (skill?.label ?? summary).replace(
+    /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+    "[已隐藏]",
+  );
+  const detail = safeSummary.startsWith(label)
+    ? safeSummary.slice(label.length).replace(/^：/, "")
+    : safeSummary;
   return (
     <div>
       <button
@@ -102,7 +160,7 @@ export function NativeChatToolLine({
         disabled={!hasDetails}
         aria-expanded={hasDetails ? expanded : undefined}
         aria-controls={hasDetails ? id : undefined}
-        aria-label={`${summary}，${running ? "运行中" : stopped ? "已中断" : failed ? "失败" : "已完成"}`}
+        aria-label={`${safeSummary}，${media ? mediaStatus : running ? "运行中" : stopped ? "已中断" : failed ? "失败" : "已完成"}`}
         onClick={() => setExpanded(!expanded)}
         className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors enabled:hover:bg-foreground/[0.05]"
       >
@@ -116,13 +174,13 @@ export function NativeChatToolLine({
           <Icon className="size-3.5 shrink-0" />
         )}
         <span className="shrink-0 font-medium text-foreground/85">{label}</span>
-        {web?.source && (
+        {web?.source && !hideSource && (
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
             {web.source}
           </span>
         )}
         <span className="min-w-0 flex-1 truncate text-muted-foreground/80">
-          {detail}
+          {media ? mediaStatus : detail}
         </span>
         {block.durationMs != null && (
           <span className="text-[11px] tabular-nums text-muted-foreground/70">
@@ -147,10 +205,17 @@ export function NativeChatToolLine({
             className="ml-2 mt-1 max-h-80 overflow-auto border-l border-border/45 pl-3 text-xs text-muted-foreground"
           >
             {expanded &&
-              (block.toolName === "collab_agent" ? (
+              traceVisible &&
+              (skill ? (
+                <p>SKILL.md · {skill.label}</p>
+              ) : block.toolName === "collab_agent" ? (
                 <CollabDetails block={block} label={label} running={running} />
               ) : media ? (
-                <MediaGenerationDetailsView block={block} details={details} />
+                <>
+                  {" "}
+                  <MediaGenerationDetailsView block={block} details={details} />
+                  <VisualCheckSection value={block.output?.visualCheck} />{" "}
+                </>
               ) : web ? (
                 <ToolOutputRenderer
                   toolName={block.toolName}
@@ -171,6 +236,9 @@ export function NativeChatToolLine({
                               typeof value === "string"
                                 ? value
                                 : (JSON.stringify(value) ?? ""),
+                            ).replace(
+                              /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+                              "[已隐藏]",
                             )}
                           </span>
                         </div>
@@ -191,7 +259,9 @@ export function NativeChatToolLine({
                   )}
                 </>
               ))}
-            {renderDetails &&
+            {showPreview &&
+              renderDetails &&
+              traceVisible &&
               block.toolName !== "generate_image" &&
               block.artifacts?.map((artifact) =>
                 artifact.type === "image" ? (

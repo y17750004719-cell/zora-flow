@@ -6,7 +6,7 @@
  * and to allow tree-shaking of unused helpers.
  */
 
-import type { ToolBlock } from "@zora/shared";
+import { type ToolBlock, redactMediaDetailText } from "@zora/shared";
 
 /** Regex patterns for detecting image URLs in markdown content */
 const IMAGE_URL_RE = /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i;
@@ -101,7 +101,10 @@ export function getToolConfig(toolName: string): ToolDisplayConfig {
   const normalized = TOOL_ALIASES[toolName] ?? toolName;
   return (
     TOOL_CONFIG[normalized] ?? {
-      label: formatToolName(toolName),
+      label: redactMediaDetailText(formatToolName(toolName)).replace(
+        /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
+        "[已隐藏]",
+      ),
       icon: "tool",
     }
   );

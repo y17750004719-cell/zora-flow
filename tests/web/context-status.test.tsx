@@ -329,6 +329,6 @@ it("updates one hidden status without splitting streamed text or mutating histor
   expect(messages[0]).toBe(historical);
   expect(messages[1]?.contentBlocks).toEqual([
     { type: "context_status", status: { ...localStatus, tokens: 91000 } },
-    { type: "text", text: "hello world" },
+    { type: "text", text: "hello world", sourceMessageId: "m" },
   ]);
 });

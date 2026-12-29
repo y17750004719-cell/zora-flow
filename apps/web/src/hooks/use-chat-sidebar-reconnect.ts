@@ -162,6 +162,7 @@ export function useChatSidebarReconnect({
               ...prev,
               {
                 id: assistantId,
+                clientKey: assistantId,
                 role: "assistant",
                 contentBlocks: [],
                 startTime:

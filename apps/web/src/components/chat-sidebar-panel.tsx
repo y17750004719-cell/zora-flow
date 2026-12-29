@@ -78,7 +78,8 @@ type ChatSidebarPanelProps = Pick<
   onQueued: () => void;
   accessToken: string;
   canvasId: string;
-  onFocusCanvasNode?: ((id: string) => void) | undefined;
+  // biome-ignore lint/suspicious/noConfusingVoidType: legacy callbacks may return void.
+  onFocusCanvasNode?: ((id: string) => boolean | void) | undefined;
   onRequestCanvasImages?: (() => CanvasImageItem[]) | undefined;
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
@@ -267,6 +268,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     messages,
     props.agentRunners?.selectedEngine === "codex" ? "codex" : model,
   );
+  const disclosureStore = React.useRef(new Map()).current;
   const chatCanvasActions = React.useMemo(() => {
     const toolMessageIds = new Map<string, string>();
     for (const message of messages) {
@@ -287,6 +289,7 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
       onRefreshBotMemory: botWorkspace.refresh,
       addedWebImages,
       onAddWebImageToCanvas,
+      onFocusCanvasNode,
       toolMessageIds,
     };
   }, [
@@ -294,10 +297,28 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     addedWebImages,
     messages,
     onAddWebImageToCanvas,
+    onFocusCanvasNode,
     canvasId,
     botWorkspace.memory,
     botWorkspace.refresh,
   ]);
+  const applySuggestion = React.useCallback(
+    async (text: string) => {
+      if (inputRef.current?.hasDraftText()) {
+        const accepted = await confirm({
+          title: "替换当前输入框草稿？",
+          description:
+            "输入框中已有未发送内容。点击替换草稿将替换文字并保留附件，不会自动发送。",
+          confirmLabel: "替换草稿",
+          cancelLabel: "保留原草稿",
+          neutral: true,
+        });
+        if (!accepted) return;
+      }
+      inputRef.current?.setSuggestionDraft(text);
+    },
+    [confirm, inputRef],
+  );
   const confirmQueueClear = React.useCallback(() => {
     const clear = () => {
       queueRecovery.clear();
@@ -619,11 +640,14 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
                   value={chatCanvasActions}
                 >
                   <MessageThread
+                    disclosureStore={disclosureStore}
+                    sessionId={activeSessionId}
                     messages={messages}
                     accessToken={accessToken}
                     streaming={streaming}
                     {...(onRetryMessage ? { onRetryMessage } : {})}
                     onQuote={handleAssistantQuote}
+                    onApplySuggestion={applySuggestion}
                   />
                 </ChatCanvasActionsProvider>
               )}

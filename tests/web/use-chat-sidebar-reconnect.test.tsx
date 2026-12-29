@@ -243,7 +243,7 @@ it("merges persisted history on reconnect without dropping the local reply or re
     { type: "text", text: "Refreshed history" },
   ]);
   expect(result.current.messages.at(-1)?.contentBlocks).toEqual([
-    { type: "text", text: "partial reply" },
+    { type: "text", text: "partial reply", sourceMessageId: "reply" },
   ]);
 });
 
