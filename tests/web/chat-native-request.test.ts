@@ -38,3 +38,21 @@ it("sends native preference only to the supported engine without changing it", (
   ).toBeUndefined();
   expect(preference.mode).toBe("agent-native");
 });
+
+it("sends the resolved project model for unsupported engines", () => {
+  const selected = { mode: "manual" as const, models: ["project/image-a"] };
+  expect(
+    buildRunStreamRequest({
+      currentSessionId: "s",
+      canvasId: "c",
+      promptText: "cat",
+      accessToken: "token",
+      currentAttachments: [],
+      currentMentions: [],
+      currentImageGenerationPreference: selected,
+      requestedModel: undefined,
+      effort: "default",
+      runner: { engine: "builtin", model: undefined, effort: "default" },
+    }).imageGenerationPreference,
+  ).toEqual(selected);
+});

@@ -25,6 +25,7 @@ export function ImageModelPreferencePopover({
   const image = useImageModelPreference(
     open && activeTab === "image",
     open && activeTab === "image",
+    nativeAvailable,
   );
   const video = useVideoModelPreference(
     open && activeTab === "video",

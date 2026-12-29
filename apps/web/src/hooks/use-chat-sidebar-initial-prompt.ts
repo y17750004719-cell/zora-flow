@@ -132,7 +132,9 @@ export function useChatSidebarInitialPrompt({
     const explicitImage = payload.imagePreference ?? imagePreference;
     const explicitVideo = payload.videoPreference ?? videoPreference;
     const needsAgentCatalog = explicitModel !== null;
-    const needsImageCatalog = explicitImage?.mode === "manual";
+    const needsImageCatalog =
+      explicitImage?.mode === "manual" ||
+      explicitImage?.mode === "agent-native";
     const needsVideoCatalog = explicitVideo?.mode === "manual";
     const status = [
       ...(needsAgentCatalog || thinkingEffort !== "default"
@@ -160,7 +162,7 @@ export function useChatSidebarInitialPrompt({
     const verifiedVideo = validateVideoPreferenceRef.current(explicitVideo);
     if (
       (needsAgentCatalog && !verifiedModel) ||
-      (needsImageCatalog && !verifiedImage) ||
+      (explicitImage?.mode === "manual" && !verifiedImage) ||
       (needsVideoCatalog && !verifiedVideo)
     ) {
       setInitialSendIssue("所选模型当前不可用，提示词、模型选择与附件已保留。");

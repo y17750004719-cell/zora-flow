@@ -14,6 +14,7 @@ import type {
   StreamEvent,
   VideoArtifact,
 } from "@zora/shared";
+import { supportsAgentNativeImageGeneration } from "@zora/shared";
 import { useBreakpoint } from "../hooks/use-breakpoint";
 import { useChatSessions } from "../hooks/use-chat-sessions";
 import { useChatSidebarReconnect } from "../hooks/use-chat-sidebar-reconnect";
@@ -166,18 +167,6 @@ export function ChatSidebar({
   } = resources;
 
   const {
-    activeImageGenerationPreference,
-    preference: imagePreference,
-    validatePreference,
-    catalogStatus: imageCatalogStatus,
-    retryCatalog: retryImageCatalog,
-  } = useImageModelPreference(Boolean(initialPrompt));
-  const validatePreferenceRef = useLatestRef(validatePreference);
-  const activeImageGenerationPreferenceRef = useLatestRef(
-    activeImageGenerationPreference,
-  );
-
-  const {
     activeVideoGenerationPreference,
     preference: videoPreference,
     validatePreference: validateVideoPreference,
@@ -213,6 +202,22 @@ export function ChatSidebar({
     sessions,
     showToast,
   });
+  const {
+    activeImageGenerationPreference,
+    rawPreference: imagePreference,
+    validatePreference,
+    catalogStatus: imageCatalogStatus,
+    retryCatalog: retryImageCatalog,
+  } = useImageModelPreference(
+    Boolean(initialPrompt),
+    true,
+    supportsAgentNativeImageGeneration(agentRunners.selectedEngine),
+  );
+  const validatePreferenceRef = useLatestRef(validatePreference);
+  const activeImageGenerationPreferenceRef = useLatestRef(
+    activeImageGenerationPreference,
+  );
+
   const { checkForTimedOutJobs, handleImageGenerated } =
     useChatSidebarJobPolling({
       canvasId,

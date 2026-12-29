@@ -4,6 +4,7 @@ import type {
   ImageGenerationPreference,
   VideoGenerationPreference,
 } from "@zora/shared";
+import { supportsAgentNativeImageGeneration } from "@zora/shared";
 import {
   forwardRef,
   useCallback,
@@ -12,8 +13,10 @@ import {
   useState,
 } from "react";
 
+import { useAuth } from "@/lib/auth-context";
 import type { HomeExampleSelection } from "@/lib/home-example-seeds";
 import { useAgentModel } from "../hooks/use-agent-model";
+import { useAgentRunners } from "../hooks/use-agent-runners";
 import type {
   ImageAttachmentState,
   ReadyAttachment,
@@ -24,10 +27,12 @@ import { AgentModelSelector } from "./agent-model-selector";
 import { HomePromptSeedPreview } from "./home-prompt-seed-preview";
 import { ImageAttachmentBar } from "./image-attachment-bar";
 import { ImageModelPreferencePopover } from "./image-model-preference";
+import { ProviderIcon } from "./settings/provider-accounts/provider-icon";
 import {
   PromptInputHeader,
   PromptInputShell,
 } from "./ui/motif/prompt-input-shell";
+import { ProviderModelLogo } from "./ui/motif/provider-model-logo";
 
 export type HomePromptHandle = {
   /** Programmatically set the textarea value (e.g. from an example pill). */
@@ -94,8 +99,13 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
     const agentBtnRef = useRef<HTMLButtonElement>(null);
-    const { activeImageGenerationPreference, preference } =
-      useImageModelPreference();
+    const { session } = useAuth();
+    const runners = useAgentRunners(session?.access_token);
+    const nativeAvailable = supportsAgentNativeImageGeneration(
+      runners.selectedEngine,
+    );
+    const { activeImageGenerationPreference, preference, selectedModel } =
+      useImageModelPreference(false, true, nativeAvailable);
     const { preference: videoPreference, activeVideoGenerationPreference } =
       useVideoModelPreference();
     const { model } = useAgentModel();
@@ -303,8 +313,24 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
                   ref={agentBtnRef}
                   type="button"
                   onClick={() => setModelPopoverOpen((prev) => !prev)}
-                  title="设置偏好"
-                  aria-label="设置偏好"
+                  title={
+                    preference.mode === "agent-native"
+                      ? runners.selectedEngine === "antigravity-acp"
+                        ? "Antigravity 原生生图"
+                        : "Codex 原生生图"
+                      : ((preference.mode === "manual"
+                          ? selectedModel?.displayName
+                          : undefined) ?? "设置偏好")
+                  }
+                  aria-label={
+                    preference.mode === "agent-native"
+                      ? runners.selectedEngine === "antigravity-acp"
+                        ? "Antigravity 原生生图"
+                        : "Codex 原生生图"
+                      : ((preference.mode === "manual"
+                          ? selectedModel?.displayName
+                          : undefined) ?? "设置偏好")
+                  }
                   aria-haspopup="dialog"
                   aria-expanded={modelPopoverOpen}
                   className={`flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] transition-colors sm:h-8 sm:w-8 ${
@@ -314,26 +340,36 @@ export const HomePrompt = forwardRef<HomePromptHandle, HomePromptProps>(
                       : "border-border text-foreground hover:bg-muted"
                   }`}
                 >
-                  <svg
-                    className="h-[14px] w-[14px]"
-                    viewBox={toolbarButtons[1].viewBox}
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d={toolbarButtons[1].path} />
-                  </svg>
+                  {preference.mode === "agent-native" ? (
+                    <ProviderIcon
+                      id={runners.selectedEngine}
+                      className="size-4"
+                    />
+                  ) : selectedModel && preference.mode === "manual" ? (
+                    <ProviderModelLogo model={selectedModel} />
+                  ) : (
+                    <svg
+                      className="h-[14px] w-[14px]"
+                      viewBox={toolbarButtons[1].viewBox}
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d={toolbarButtons[1].path} />
+                    </svg>
+                  )}
                 </button>
                 <ImageModelPreferencePopover
                   open={modelPopoverOpen}
                   onClose={() => setModelPopoverOpen(false)}
                   anchorRef={agentBtnRef}
+                  nativeAvailable={nativeAvailable}
+                  nativeEngine={
+                    runners.selectedEngine === "antigravity-acp"
+                      ? "antigravity-acp"
+                      : "codex"
+                  }
                 />
               </div>
-              {preference.mode === "agent-native" && (
-                <span className="text-xs text-muted-foreground">
-                  自动（已回退）
-                </span>
-              )}
             </div>
             <button
               type="button"

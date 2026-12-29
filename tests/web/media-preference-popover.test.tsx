@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { CapabilityImageSettings } from "@/components/canvas/capability-image-settings";
 import { ImageModelPreferencePopover } from "@/components/image-model-preference";
 import { useImageModelPreference } from "@/hooks/use-image-model-preference";
+import { buildRunStreamRequest } from "@/lib/chat-send-helpers";
 import { notifyModelDirectoryChanged } from "@/lib/model-directory-sync";
 import type { ImageModelInfo } from "@/lib/server-api";
 import {
@@ -160,7 +161,13 @@ describe("media preference popover", () => {
       "Antigravity 原生生图",
     );
     view.rerender(<Fixture nativeAvailable={false} />);
-    expect(screen.getByText(/本轮使用项目模型/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "自动",
+    );
+    expect(screen.getByRole("switch", { name: "自动" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     view.rerender(<Fixture nativeAvailable nativeEngine="antigravity-acp" />);
     expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
       "Antigravity 原生生图",
@@ -175,7 +182,9 @@ describe("media preference popover", () => {
       "agent-native",
     );
     view.rerender(<Fixture nativeAvailable={false} />);
-    expect(screen.getByText(/本轮使用项目模型/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "模型" })).toHaveTextContent(
+      "Image A",
+    );
     await user.click(screen.getByRole("button", { name: "模型" }));
     expect(
       screen.queryByRole("button", { name: "Codex 原生生图" }),
@@ -188,6 +197,51 @@ describe("media preference popover", () => {
     expect(JSON.parse(localStorage.getItem(imageKey) ?? "{}").mode).toBe(
       "agent-native",
     );
+  });
+  it("resolves unsupported native preferences to the first project model or automatic", async () => {
+    localStorage.setItem(
+      imageKey,
+      JSON.stringify({ mode: "agent-native", models: [] }),
+    );
+    const { result, rerender } = renderHook(
+      ({ supported }) => useImageModelPreference(false, true, supported),
+      { initialProps: { supported: false } },
+    );
+    await waitFor(() =>
+      expect(result.current.activeImageGenerationPreference).toEqual({
+        mode: "manual",
+        models: [imageA.id],
+      }),
+    );
+    expect(result.current.selectedModel?.displayName).toBe("Image A");
+    expect(
+      buildRunStreamRequest({
+        currentSessionId: "s",
+        canvasId: "c",
+        promptText: "cat",
+        accessToken: "token",
+        currentAttachments: [],
+        currentMentions: [],
+        currentImageGenerationPreference:
+          result.current.activeImageGenerationPreference,
+        requestedModel: undefined,
+        effort: "default",
+        runner: { engine: "builtin", model: undefined, effort: "default" },
+      }).imageGenerationPreference,
+    ).toEqual({ mode: "manual", models: [imageA.id] });
+    expect(
+      result.current.validatePreference({ mode: "agent-native", models: [] }),
+    ).toEqual({ mode: "manual", models: [imageA.id] });
+    rerender({ supported: true });
+    expect(result.current.activeImageGenerationPreference?.mode).toBe(
+      "agent-native",
+    );
+    catalogs.fetchImageModels.mockResolvedValue({ models: [] });
+    act(notifyModelDirectoryChanged);
+    await waitFor(() => expect(result.current.models).toEqual([]));
+    rerender({ supported: false });
+    expect(result.current.preference.mode).toBe("auto");
+    expect(result.current.activeImageGenerationPreference).toBeUndefined();
   });
   it("reloads the image preferences directory while open", async () => {
     const { result, rerender } = renderHook(

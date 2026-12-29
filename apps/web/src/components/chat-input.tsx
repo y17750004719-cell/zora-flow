@@ -1,6 +1,7 @@
 "use client";
 
 import { ProviderIcon } from "@/components/settings/provider-accounts/provider-icon";
+import { ProviderModelLogo } from "@/components/ui/motif/provider-model-logo";
 
 import {
   forwardRef,
@@ -127,7 +128,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [inlineBlockCount, setInlineBlockCount] = useState(0);
     const richTextInputRef = useRef<RichTextInputHandle>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const { preference } = useImageModelPreference(false, false);
+    const { preference, selectedModel } = useImageModelPreference(
+      false,
+      true,
+      supportsAgentNativeImageGeneration(agentRunners?.selectedEngine),
+    );
     const { preference: videoPreference } = useVideoModelPreference(
       false,
       false,
@@ -417,25 +422,21 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   onClick={() => setModelPopoverOpen((prev) => !prev)}
                   title={
                     preference.mode === "agent-native"
-                      ? supportsAgentNativeImageGeneration(
-                          agentRunners?.selectedEngine,
-                        )
-                        ? agentRunners?.selectedEngine === "antigravity-acp"
-                          ? "Antigravity 原生生图"
-                          : "Codex 原生生图"
-                        : "自动（已回退项目模型）"
-                      : "设置偏好"
+                      ? agentRunners?.selectedEngine === "antigravity-acp"
+                        ? "Antigravity 原生生图"
+                        : "Codex 原生生图"
+                      : ((preference.mode === "manual"
+                          ? selectedModel?.displayName
+                          : undefined) ?? "设置偏好")
                   }
                   aria-label={
                     preference.mode === "agent-native"
-                      ? supportsAgentNativeImageGeneration(
-                          agentRunners?.selectedEngine,
-                        )
-                        ? agentRunners?.selectedEngine === "antigravity-acp"
-                          ? "Antigravity 原生生图"
-                          : "Codex 原生生图"
-                        : "自动（已回退项目模型）"
-                      : "设置偏好"
+                      ? agentRunners?.selectedEngine === "antigravity-acp"
+                        ? "Antigravity 原生生图"
+                        : "Codex 原生生图"
+                      : ((preference.mode === "manual"
+                          ? selectedModel?.displayName
+                          : undefined) ?? "设置偏好")
                   }
                   aria-haspopup="dialog"
                   aria-expanded={modelPopoverOpen}
@@ -454,6 +455,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                       id={agentRunners?.selectedEngine ?? "codex"}
                       className="size-4"
                     />
+                  ) : selectedModel && preference.mode === "manual" ? (
+                    <ProviderModelLogo model={selectedModel} />
                   ) : (
                     <svg
                       aria-hidden="true"

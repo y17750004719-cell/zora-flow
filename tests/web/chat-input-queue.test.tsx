@@ -221,7 +221,7 @@ describe("ChatInput queue shortcuts", () => {
   });
 });
 
-it("shows only the Codex logo for native mode and explains fallback", () => {
+it("shows the Codex logo for native mode and ordinary settings for an unsupported engine", () => {
   localStorage.setItem(
     "zora:image-model-preference",
     JSON.stringify({ mode: "agent-native", models: [] }),
@@ -245,9 +245,9 @@ it("shows only the Codex logo for native mode and explains fallback", () => {
       />
     </ToastProvider>,
   );
-  expect(
-    screen.getByRole("button", { name: "自动（已回退项目模型）" }),
-  ).toHaveTextContent("");
+  expect(screen.getByRole("button", { name: "设置偏好" })).toHaveTextContent(
+    "",
+  );
   view.unmount();
   localStorage.removeItem("zora:image-model-preference");
 });

@@ -94,7 +94,11 @@ export function useMediaPreference<
     store.getSnapshot,
     store.getServerSnapshot,
   );
-  const shouldLoad = loadCatalog && (open || preference.mode === "manual");
+  const shouldLoad =
+    loadCatalog &&
+    (open ||
+      preference.mode === "manual" ||
+      preference.mode === "agent-native");
   const [catalog, setCatalog] = useState<{
     models: M[];
     status: "loading" | "ready" | "error";

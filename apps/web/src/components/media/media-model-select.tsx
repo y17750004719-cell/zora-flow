@@ -51,12 +51,6 @@ export function MediaModelSelect({
           当前偏好模型 {model} 已不可用，请重新选择。
         </p>
       )}
-      {imageSelection?.mode === "agent-native" &&
-        !imageSelection.nativeAvailable && (
-          <p className="mb-3 text-xs text-muted-foreground">
-            自动（已回退）：本轮使用项目模型；切回支持原生生图的对话引擎后恢复。
-          </p>
-        )}
       {disabled && model && status === "ready" && !children && (
         <p className="mb-3 break-all text-xs text-muted-foreground">
           已保存的模型 {model} 已不可用，切回手动后可重新选择。
@@ -111,12 +105,7 @@ export function MediaModelSelect({
                 : (model ?? null)
           }
           selectedLabelOverride={
-            imageSelection?.mode === "auto"
-              ? "自动"
-              : imageSelection?.mode === "agent-native" &&
-                  !imageSelection.nativeAvailable
-                ? "自动（已回退）"
-                : undefined
+            imageSelection?.mode === "auto" ? "自动" : undefined
           }
           onValueChange={(id) =>
             id === "__native"
