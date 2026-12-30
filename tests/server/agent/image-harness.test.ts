@@ -57,6 +57,7 @@ class ReplayModel extends FakeListChatModel {
   replies: ((messages: BaseMessage[]) => AIMessage)[] = [];
   available: string[] = [];
   criticCalls = 0;
+  criticMessages: BaseMessage[][] = [];
   summaryCalls = 0;
   constructor(private readonly vision: boolean) {
     super({ responses: [] });
@@ -73,6 +74,7 @@ class ReplayModel extends FakeListChatModel {
     const first = messages[0]?.text ?? "";
     if (first.startsWith("You are an independent visual evaluator")) {
       this.criticCalls++;
+      this.criticMessages.push(messages);
       message = new AIMessage({
         content: JSON.stringify(criticAnswer),
         response_metadata: {
@@ -478,6 +480,421 @@ it("replays four-reference revisions, first-call guards, explicit generated edit
   expect(
     activeCreativeTask(ledger)?.originalRefs.map(({ imageRef }) => imageRef),
   ).toEqual(["asset:new-reference"]);
+});
+
+it("forks on style replacement, synchronizes explicit reference removal, and preserves style when refs are reattached", async () => {
+  const f = await fixture();
+  const [a, b, c, d] = f.refs.map((id) => `asset:${id}`);
+  const [refA, refB, refC, refD] = f.refs;
+  if (!a || !b || !c || !d || !refA || !refB || !refC || !refD)
+    throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成蓝调海报",
+    [toolReply(generate("seed", [refA, refB]))],
+    f.urls([refA, refB]),
+  );
+  const old = activeCreativeTask(await f.snapshots());
+  if (!old) throw new Error("Missing initial task");
+  const oldId = old.taskId;
+
+  await f.turn(
+    "生成类似这张图片风格试试",
+    [
+      (messages) => {
+        const xml = requestText(messages);
+        expect(xml).not.toContain("<baseline_full_prompt");
+        expect(xml).toContain(`image_ref="${a}"`);
+        return toolReply(
+          generate("style-switch", [refA, refC], {
+            prompt: "A new pop art portrait.",
+          }),
+        )(messages);
+      },
+    ],
+    f.urls([refC]),
+  );
+  let ledger = await f.snapshots();
+  expect(ledger.tasks).toHaveLength(2);
+  expect(
+    ledger.tasks
+      .find(({ taskId }) => taskId === oldId)
+      ?.originalRefs.map(({ imageRef }) => imageRef),
+  ).toEqual([a, b]);
+  expect(
+    activeCreativeTask(ledger)?.originalRefs.map(({ imageRef }) => imageRef),
+  ).toEqual([a, c]);
+
+  await f.turn("去掉图 2，只用原稿", [
+    toolReply(generate("remove-ref", [refA], { prompt })),
+  ]);
+  ledger = await f.snapshots();
+  expect(ledger.tasks).toHaveLength(2);
+  expect(
+    activeCreativeTask(ledger)?.originalRefs.map(({ imageRef }) => imageRef),
+  ).toEqual([a]);
+
+  await f.turn(
+    "保持刚才的波普风格，改成图2的正面角度",
+    [
+      (messages) => {
+        const xml = requestText(messages);
+        expect(xml).toContain("<baseline_full_prompt");
+        expect(xml).toContain("沿用上一版风格");
+        return toolReply(
+          generate("keep-style", [refA, refD], {
+            prompt: `${prompt} FRONT VIEW.`,
+          }),
+        )(messages);
+      },
+    ],
+    f.urls([refD]),
+  );
+  const kept = activeCreativeTask(await f.snapshots());
+  expect(kept?.taskId).toBe(ledger.activeTaskId);
+  expect(kept?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([a, d]);
+});
+
+it("keeps style while replacing reattached refs without drift or later missing-ref guards", async () => {
+  const f = await fixture();
+  const [a, c, d] = f.refs;
+  if (!a || !c || !d) throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成波普风格海报",
+    [toolReply(generate("seed", [a, c]))],
+    f.urls([a, c]),
+  );
+  const before = activeCreativeTask(await f.snapshots());
+  if (!before) throw new Error("Missing initial task");
+  await f.turn(
+    "保持刚才的波普风格，改成图2的正面角度",
+    [
+      (messages) => {
+        const xml = requestText(messages);
+        expect(xml).toContain("<baseline_full_prompt");
+        expect(xml).toContain("沿用上一版风格");
+        return toolReply(
+          generate("keep-style-replace", [a, d], {
+            prompt: "A thoroughly rewritten monochrome composition.",
+          }),
+        )(messages);
+      },
+    ],
+    f.urls([a, d]),
+  );
+  let task = activeCreativeTask(await f.snapshots());
+  expect(task?.taskId).toBe(before.taskId);
+  expect(task?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${d}`,
+  ]);
+  expect(task?.revisions.at(-1)?.rev).toBe(2);
+  await f.turn("微调正面角度", [
+    toolReply(generate("keep-style-followup", [a, d])),
+  ]);
+  task = activeCreativeTask(await f.snapshots());
+  expect(task?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${d}`,
+  ]);
+});
+
+it.each([
+  "换成水彩画风",
+  "改成水彩风格",
+  "换成日漫风格",
+  "切换为像素画风",
+  "换个二次元画风",
+  "做成水彩画风",
+  "试试油画风格",
+  "switch to watercolor style",
+  "change to pop art style",
+  "try anime style",
+])("forks a fresh style direction for %s", async (text) => {
+  const f = await fixture();
+  const [a, b, c] = f.refs;
+  if (!a || !b || !c) throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成蓝调图",
+    [toolReply(generate("seed-style", [a, b]))],
+    f.urls([a, b]),
+  );
+  const old = activeCreativeTask(await f.snapshots());
+  await f.turn(
+    text,
+    [
+      (messages) => {
+        expect(requestText(messages)).not.toContain("<baseline_full_prompt");
+        return toolReply(
+          generate("new-style", [a, c], { prompt: "A new watercolor style." }),
+        )(messages);
+      },
+    ],
+    f.urls([c]),
+  );
+  const ledger = await f.snapshots();
+  expect(ledger.tasks).toHaveLength(2);
+  expect(activeCreativeTask(ledger)?.taskId).not.toBe(old?.taskId);
+});
+
+it.each(["双手可以去掉", "去掉构图里的杂物", "去掉背景贴图"])(
+  "does not mistake ordinary scene edits for reference removal: %s",
+  async (text) => {
+    const f = await fixture();
+    const [a, b] = f.refs;
+    if (!a || !b) throw new Error("Missing fixture refs");
+    await f.turn(
+      "建立任务",
+      [toolReply(generate("seed-non-ref", [a, b]))],
+      f.urls([a, b]),
+    );
+    await f.turn(text, [
+      toolReply(generate("missing-non-ref", [a])),
+      (messages) => {
+        expectToolResult(messages, "guard_missing_original_refs");
+        return new AIMessage("继续按原参考图修订。");
+      },
+    ]);
+  },
+);
+
+it("forks R7 reattached bundles without the old visual baseline", async () => {
+  const f = await fixture({ vision: true });
+  const [a, c, d] = f.refs;
+  if (!a || !c || !d) throw new Error("Missing fixture refs");
+  await f.turn(
+    "制作波普风格头像",
+    [
+      toolReply(
+        generate("pop-seed", [a, c], {
+          prompt: "Keep the pop art dots and saturated palette. A portrait.",
+        }),
+      ),
+    ],
+    f.urls([a, c]),
+  );
+  const old = activeCreativeTask(await f.snapshots());
+  expect(old?.revisions[0]?.criticReport?.objectiveIssues).toEqual([
+    "手部比例偏大",
+  ]);
+  await f.turn(
+    "图1是我的设计的形象，帮我把任务改成图2的正面的角度，双手可以去掉",
+    [
+      (messages) => {
+        const xml = requestText(messages);
+        expect(xml).not.toContain("<baseline_full_prompt");
+        expect(xml).not.toContain("<constraint ");
+        expect(xml).not.toContain("<avoid_regressions>");
+        return toolReply(
+          generate("ink-direction", [a, d], {
+            prompt: "Black and white ink line drawing, front view.",
+          }),
+        )(messages);
+      },
+    ],
+    f.urls([a, d]),
+  );
+  const ledger = await f.snapshots();
+  const next = activeCreativeTask(ledger);
+  expect(ledger.tasks).toHaveLength(2);
+  expect(next?.taskId).not.toBe(old?.taskId);
+  expect(next?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${d}`,
+  ]);
+  expect(next?.lockedConstraints.filter(({ active }) => active)).toEqual([]);
+  expect(f.submit).toHaveBeenCalledTimes(2);
+});
+
+it("soft-blocks ambiguous partial refs once and synchronizes after confirmation", async () => {
+  const f = await fixture();
+  const [a, b, c] = f.refs;
+  if (!a || !b || !c) throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成海报",
+    [toolReply(generate("s6-seed", [a, b, c]))],
+    f.urls([a, b, c]),
+  );
+  const taskId = activeCreativeTask(await f.snapshots())?.taskId;
+  await f.turn(
+    "帮我重做一版",
+    [
+      toolReply(generate("s6-first", [a, c])),
+      (messages) => {
+        const result = expectToolResult(
+          messages,
+          "guard_missing_original_refs",
+        );
+        expect(result.summary).toContain(
+          "do not stuff deprecated old reference images back",
+        );
+        return toolReply(generate("s6-confirmed", [a, c]))(messages);
+      },
+    ],
+    f.urls([a, c]),
+  );
+  let task = activeCreativeTask(await f.snapshots());
+  expect(task?.taskId).toBe(taskId);
+  expect(task?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${c}`,
+  ]);
+  await f.turn(
+    "把背景稍微提亮一点",
+    [toolReply(generate("s6-followup", [a, c]))],
+    f.urls([a, c]),
+  );
+  task = activeCreativeTask(await f.snapshots());
+  expect(task?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${c}`,
+  ]);
+});
+
+it.each(["双手可以去掉", "去掉构图里的杂物", "去掉背景贴图"])(
+  "keeps the missing-ref guard for ordinary edit wording: %s",
+  async (text) => {
+    const f = await fixture();
+    const [a, b] = f.refs;
+    if (!a || !b) throw new Error("Missing fixture refs");
+    await f.turn(
+      "初始化",
+      [toolReply(generate("s7-seed", [a, b]))],
+      f.urls([a, b]),
+    );
+    await f.turn(text, [
+      toolReply(generate("s7-missing", [a])),
+      (messages) => {
+        expectToolResult(messages, "guard_missing_original_refs");
+        return new AIMessage("继续。");
+      },
+    ]);
+    expect(f.submit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("blocks a generated image mixed with a new style ref unless explicitly editing it", async () => {
+  const f = await fixture();
+  const [a, b, c] = f.refs;
+  if (!a || !b || !c) throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成原图",
+    [toolReply(generate("gen-seed", [a, b]))],
+    f.urls([a, b]),
+  );
+  const generated = activeCreativeTask(await f.snapshots())?.revisions[0]
+    ?.outputImageRef;
+  if (!generated) throw new Error("Missing generated ref");
+  await f.turn(
+    "生成类似这张图片风格试试",
+    [
+      toolReply(generate("gen-mixed", [generated, c])),
+      (messages) => {
+        expectToolResult(messages, "guard_missing_original_refs");
+        return new AIMessage("按目标参考重新提交。");
+      },
+    ],
+    f.urls([c]),
+  );
+  expect(f.submit).toHaveBeenCalledTimes(1);
+});
+
+it("does not flag dropped prompt-sourced qualifiers as locked constraint drift", async () => {
+  const f = await fixture();
+  const [a, b] = f.refs;
+  if (!a || !b) throw new Error("Missing fixture refs");
+  const baseline = `Keep the cobalt lighting. ${"Detailed portrait with natural proportions and visible texture. ".repeat(18)}`;
+  await f.turn(
+    "生成图",
+    [toolReply(generate("prompt-lock-seed", [a, b], { prompt: baseline }))],
+    f.urls([a, b]),
+  );
+  const task = activeCreativeTask(await f.snapshots());
+  expect(
+    task?.lockedConstraints.some(({ source }) => source === "prompt"),
+  ).toBe(true);
+  await f.turn(
+    "微调背景",
+    [
+      toolReply(
+        generate("prompt-lock-revision", [a, b], {
+          prompt: `${"Detailed portrait with natural proportions and visible texture. ".repeat(18)} A slightly brighter background.`,
+        }),
+      ),
+    ],
+    f.urls([a, b]),
+  );
+  expect(f.submit).toHaveBeenCalledTimes(2);
+});
+
+it("aligns a replaced primary ref and preserves explicit ratio", async () => {
+  const f = await fixture();
+  const [a, b, c] = f.refs;
+  if (!a || !b || !c) throw new Error("Missing fixture refs");
+  await f.turn(
+    "建立任务",
+    [toolReply(generate("ratio-seed", [b, a]))],
+    f.urls([b, a]),
+  );
+  await f.turn(
+    "换成水彩风格并去掉图2",
+    [toolReply(generate("ratio-replace", [a, c]))],
+    f.urls([c]),
+  );
+  expect(f.submit.mock.calls.at(-1)?.[0].aspectRatio).toBe("4:3");
+  await f.turn(
+    "换个水彩风格",
+    [toolReply(generate("ratio-explicit", [a, c], { aspectRatio: "1:1" }))],
+    f.urls([a, c]),
+  );
+  expect(f.submit.mock.calls.at(-1)?.[0].aspectRatio).toBe("1:1");
+});
+
+it("preserves cached ref metadata and sends only active refs to the visual critic after R2", async () => {
+  const f = await fixture({ vision: true });
+  const [a, b, c] = f.refs;
+  if (!a || !b || !c) throw new Error("Missing fixture refs");
+  await f.turn(
+    "生成蓝调构图",
+    [toolReply(generate("r2-seed", [a, b]))],
+    f.urls([a, b]),
+  );
+  const old = activeCreativeTask(await f.snapshots());
+  expect(old?.originalRefs[0]).toMatchObject({
+    name: `${a}.png`,
+    width: 2400,
+    height: 1792,
+  });
+  await f.turn(
+    `生成类似这张图片风格试试\n<input_images><image asset_id="${c}"/></input_images>`,
+    [
+      toolReply(
+        generate("r2-switch", [a, c], { prompt: "A vivid pop art portrait." }),
+      ),
+    ],
+    { [c]: f.uri },
+    [{ assetId: c, dataUri: f.uri }],
+  );
+  const next = activeCreativeTask(await f.snapshots());
+  expect(next?.originalRefs[0]).toMatchObject({
+    imageRef: `asset:${a}`,
+    name: `${a}.png`,
+    width: 2400,
+    height: 1792,
+  });
+  const criticText =
+    f.model.criticMessages
+      .at(-1)
+      ?.map(({ text }) => text)
+      .join("\\n") ?? "";
+  expect(criticText).toContain('"inspectedRefCount":2');
+  expect(criticText).toContain('"totalRefCount":2');
+  expect(next?.originalRefs.map(({ imageRef }) => imageRef)).toEqual([
+    `asset:${a}`,
+    `asset:${c}`,
+  ]);
+  expect(next?.originalRefs.map(({ imageRef }) => imageRef)).not.toContain(
+    `asset:${b}`,
+  );
 });
 
 it("records the first attachment in the supplied order as the primary reference", async () => {

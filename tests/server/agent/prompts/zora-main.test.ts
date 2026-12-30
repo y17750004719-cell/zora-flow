@@ -125,6 +125,18 @@ describe("Zora system prompt", () => {
     expect(prompt).toContain("「直接做」或「你决定」时，按可执行方案直接生成");
   });
 
+  it("distinguishes same-direction tweaks, reference/style replacement, and fresh reattached bundles", () => {
+    const state = prompt.split("2. **当前运行状态**")[1]?.split("\n3. ")[0];
+    const decision = prompt.split("| 多轮生图修正 |")[1]?.split("\n")[0];
+    expect(state).toContain("用户换风格、要求替换或移除旧参考图");
+    expect(state).toContain("重附主体图与新参考图开启新方向");
+    expect(state).toContain("严禁把已弃用的旧参考图回塞进 inputImages");
+    expect(decision).toContain("同方向细节微调");
+    expect(decision).toContain("替换/移除参考图");
+    expect(decision).toContain("重附原稿与新参考图开启新方向");
+    expect(decision).toContain("严禁塞入已弃用的旧参考图");
+  });
+
   it("preserves mode independence, compatible parameters, and manual ratio precedence", () => {
     expect(prompt).toContain("生图和视频的偏好模式独立");
     expect(prompt).toContain("工具提供 model 时为自动模式");

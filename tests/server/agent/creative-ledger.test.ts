@@ -410,6 +410,136 @@ it("keeps explicit user locks ahead of later prompt qualifiers", async () => {
   expect(xml).toContain("模特不戴眼镜</constraint>");
 });
 
+it("replaces originalRefs, reindexes primary, preserves cached metadata, and deactivates stale prompt constraints", async () => {
+  const ledger = await createCreativeLedgerStore().update(scope, (value) => {
+    const task = startCreativeTask(value, date);
+    task.originalRefs = [
+      {
+        imageRef: "asset:a",
+        index: 1,
+        role: "primary",
+        name: "a.png",
+        width: 1000,
+        height: 1500,
+        addedAt: date,
+      },
+      { imageRef: "asset:b", index: 2, role: "reference", addedAt: date },
+      { imageRef: "asset:c", index: 3, role: "reference", addedAt: date },
+    ];
+    task.lockedConstraints = [
+      {
+        id: "user",
+        label: "保留主体",
+        keywords: ["主体"],
+        sourceRev: 1,
+        lockedAt: date,
+        active: true,
+        source: "user",
+      },
+      {
+        id: "prompt",
+        label: "Keep pop art",
+        keywords: ["pop art"],
+        sourceRev: 1,
+        lockedAt: date,
+        active: true,
+        source: "prompt",
+      },
+    ];
+    recordCreativeRevision(
+      task,
+      revision(2, "completed"),
+      [
+        { imageRef: "asset:c", addedAt: date },
+        { imageRef: "asset:a", addedAt: date },
+      ],
+      "去掉图2",
+      { replaceOriginalRefs: true },
+    );
+    return true;
+  });
+  const task = activeCreativeTask(ledger);
+  expect(task?.originalRefs).toMatchObject([
+    { imageRef: "asset:c", index: 1, role: "primary" },
+    {
+      imageRef: "asset:a",
+      index: 2,
+      role: "reference",
+      name: "a.png",
+      width: 1000,
+      height: 1500,
+      addedAt: date,
+    },
+  ]);
+  expect(task?.lockedConstraints).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "user", active: true }),
+      expect.objectContaining({ id: "prompt", active: false }),
+    ]),
+  );
+});
+
+it("suppresses baseline prompt, constraints and avoid_regressions in fork_new_direction mode while keeping original_refs for lookup", async () => {
+  const ledger = await createCreativeLedgerStore().update(scope, (value) => {
+    const task = startCreativeTask(value, date);
+    task.originalRefs.push({
+      imageRef: "asset:a",
+      index: 1,
+      role: "primary",
+      addedAt: date,
+    });
+    task.revisions.push(
+      revision(1, "completed", {
+        criticReport: {
+          status: "completed",
+          passedChecks: [],
+          objectiveIssues: ["旧问题"],
+          suggestedTweaks: [],
+          createdAt: date,
+        },
+      }),
+    );
+    task.activeBaselineRev = 1;
+    task.lockedConstraints = [
+      {
+        id: "user",
+        label: "保留主体",
+        keywords: ["主体"],
+        sourceRev: 1,
+        lockedAt: date,
+        active: true,
+        source: "user",
+      },
+      {
+        id: "prompt",
+        label: "Keep pop art",
+        keywords: ["pop art"],
+        sourceRev: 1,
+        lockedAt: date,
+        active: true,
+        source: "prompt",
+      },
+    ];
+    return true;
+  });
+  const task = activeCreativeTask(ledger);
+  if (!task) throw new Error("Missing task");
+  const fork = formatActiveCreativeTaskXml(
+    task,
+    undefined,
+    8000,
+    "fork_new_direction",
+  );
+  expect(fork).toContain("<original_refs");
+  expect(fork).not.toContain("<baseline_full_prompt");
+  expect(fork).not.toContain("<avoid_regressions>");
+  expect(fork).not.toContain("保留主体</constraint>");
+  expect(fork).not.toContain("Keep pop art</constraint>");
+  const continued = formatActiveCreativeTaskXml(task, undefined, 8000);
+  expect(continued).toContain("保留主体</constraint>");
+  expect(continued).not.toContain("Keep pop art</constraint>");
+});
+
 it("caps revisions while preserving the baseline and a pending job", async () => {
   const store = createCreativeLedgerStore();
   await store.update(scope, (ledger) => {

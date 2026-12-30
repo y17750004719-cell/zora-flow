@@ -267,6 +267,51 @@ it("uses the selected model with isolated bounded inputs and independently recor
   );
 });
 
+it("passes only user-sourced active constraints to visual critic and ignores prompt-extracted qualifiers", async () => {
+  const f = fixture();
+  f.options.lockedConstraints = [
+    {
+      id: "user",
+      label: "Keep subject",
+      keywords: ["subject"],
+      sourceRev: 1,
+      lockedAt: "",
+      active: true,
+      source: "user",
+    },
+    {
+      id: "legacy",
+      label: "历史用户要求",
+      keywords: ["历史"],
+      sourceRev: 1,
+      lockedAt: "",
+      active: true,
+    },
+    {
+      id: "prompt",
+      label: "Keep pop art",
+      keywords: ["pop art"],
+      sourceRev: 1,
+      lockedAt: "",
+      active: true,
+      source: "prompt",
+    },
+  ];
+  await runVisualCritic(f.options);
+  const messages = f.invoke.mock.calls[0]?.[0];
+  if (!Array.isArray(messages)) throw new Error("Missing critic messages");
+  const user = messages[1];
+  if (!(user instanceof HumanMessage) || !Array.isArray(user.content))
+    throw new Error("Missing critic input");
+  const block = user.content[0];
+  if (block?.type !== "text" || typeof block.text !== "string")
+    throw new Error("Missing critic summary");
+  expect(JSON.parse(block.text).lockedConstraints).toEqual([
+    "Keep subject",
+    "历史用户要求",
+  ]);
+});
+
 it("drops lower priority references when transparent PNG data exceed the combined budget", async () => {
   const f = fixture();
   const rgba = Buffer.alloc(1024 * 1024 * 4);

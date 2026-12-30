@@ -321,10 +321,11 @@ export async function createCanvasMcpTools(
             (revision) =>
               revision.outputImageRef && refs.includes(revision.outputImageRef),
           );
+        const uniqueRefs = [...new Set(refs)];
         const retry =
           active &&
-          refs.length > 0 &&
-          refs.every((ref) =>
+          uniqueRefs.length > 0 &&
+          uniqueRefs.every((ref) =>
             active.originalRefs.some(({ imageRef }) => imageRef === ref),
           );
         const task =
@@ -364,6 +365,12 @@ export async function createCanvasMcpTools(
           createdAt: timestamp,
           completedAt: pending ? undefined : timestamp,
         };
+        const replaceOriginalRefs = Boolean(
+          active &&
+            !parent &&
+            retry &&
+            uniqueRefs.length < active.originalRefs.length,
+        );
         recordCreativeRevision(
           task,
           revision,
@@ -371,6 +378,7 @@ export async function createCanvasMcpTools(
             .filter((imageRef) => imageRef !== parent?.outputImageRef)
             .map((imageRef) => ({ imageRef, addedAt: timestamp })),
           run.prompt,
+          replaceOriginalRefs ? { replaceOriginalRefs: true } : undefined,
         );
         output.ledgerRev = revision.rev;
         return true;

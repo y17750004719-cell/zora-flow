@@ -1,3 +1,4 @@
+import { InMemoryStore } from "@langchain/langgraph-checkpoint";
 import type { StreamEvent } from "@zora/shared";
 import { tool } from "langchain";
 import sharp from "sharp";
@@ -300,6 +301,66 @@ it("bridges the real manual image schema, saved params, overrides and failure su
   } finally {
     await tools.dispose();
     clearProviders();
+  }
+});
+
+it("shrinks active originalRefs when MCP generate_image submits a proper non-generated subset", async () => {
+  const store = new InMemoryStore();
+  let call = 0;
+  const localResult = result.generate_image ?? {};
+  const tools = await createCanvasMcpTools(
+    {
+      env: loadServerEnv({}, {}),
+      agentPersistenceService: {
+        getPersistence: async () => ({ store }),
+      } as never,
+      createUserClient: vi.fn().mockReturnValue({}),
+    },
+    {
+      runId: "ledger-run",
+      prompt: "Poster",
+      sessionId: "session-ledger",
+      threadId: "thread-ledger",
+      conversationId: "conversation",
+      controller: new AbortController(),
+      consumed: false,
+      expiresAt: 0,
+      retainedForSocket: false,
+      status: "running",
+      canvasId: "canvas",
+      accessToken: "local-token",
+    },
+    [],
+    () => {},
+    () => "2026-12-22T00:00:00.000Z",
+  );
+  try {
+    for (const refs of [
+      ["asset:a", "asset:b", "asset:c"],
+      ["asset:a", "asset:a", "asset:a"],
+    ]) {
+      call++;
+      result.generate_image = {
+        imageRef: `asset:out${call}`,
+        assetId: `out${call}`,
+        imageUrl: "/image.png",
+      };
+      await tools.call("generate_image", {
+        title: "Poster",
+        prompt: `run ${call}`,
+        inputImages: refs,
+      });
+    }
+    const saved = await store.get(
+      ["threads", "thread-ledger", "creative-ledger"],
+      "v1",
+    );
+    expect(saved?.value).toMatchObject({
+      tasks: [{ originalRefs: [{ imageRef: "asset:a" }] }],
+    });
+  } finally {
+    result.generate_image = localResult;
+    await tools.dispose();
   }
 });
 

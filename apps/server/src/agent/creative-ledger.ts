@@ -369,16 +369,52 @@ export function recordCreativeRevision(
   revision: CreativeRevision,
   refs: Omit<OriginalRefEntry, "index" | "role">[],
   userText: string,
+  options?: { replaceOriginalRefs?: boolean },
 ) {
-  const known = new Set(task.originalRefs.map(({ imageRef }) => imageRef));
-  for (const ref of refs) {
-    if (known.has(ref.imageRef)) continue;
-    task.originalRefs.push({
-      ...ref,
-      index: task.originalRefs.length + 1,
-      role: task.originalRefs.length ? "reference" : "primary",
-    });
-    known.add(ref.imageRef);
+  if (options?.replaceOriginalRefs && refs.length > 0) {
+    const existingByRef = new Map(
+      task.originalRefs.map((entry) => [entry.imageRef, entry]),
+    );
+    const seen = new Set<string>();
+    const nextRefs: OriginalRefEntry[] = [];
+    for (const ref of refs) {
+      if (seen.has(ref.imageRef)) continue;
+      const prev = existingByRef.get(ref.imageRef);
+      nextRefs.push({
+        ...ref,
+        assetId: ref.assetId ?? prev?.assetId,
+        name: ref.name ?? prev?.name,
+        mimeType: ref.mimeType ?? prev?.mimeType,
+        width: ref.width ?? prev?.width,
+        height: ref.height ?? prev?.height,
+        aspectRatio: ref.aspectRatio ?? prev?.aspectRatio,
+        addedAt: prev?.addedAt ?? ref.addedAt,
+        index: nextRefs.length + 1,
+        role: nextRefs.length === 0 ? "primary" : "reference",
+      });
+      seen.add(ref.imageRef);
+    }
+    const removedAny = task.originalRefs.some(
+      ({ imageRef }) => !seen.has(imageRef),
+    );
+    task.originalRefs = nextRefs;
+    if (removedAny) {
+      for (const constraint of task.lockedConstraints) {
+        if (constraint.active && constraint.source === "prompt")
+          constraint.active = false;
+      }
+    }
+  } else {
+    const known = new Set(task.originalRefs.map(({ imageRef }) => imageRef));
+    for (const ref of refs) {
+      if (known.has(ref.imageRef)) continue;
+      task.originalRefs.push({
+        ...ref,
+        index: task.originalRefs.length + 1,
+        role: task.originalRefs.length ? "reference" : "primary",
+      });
+      known.add(ref.imageRef);
+    }
   }
   revision.rev = (task.revisions.at(-1)?.rev ?? 0) + 1;
   task.revisions.push(revision);
@@ -519,10 +555,17 @@ function fitPrompt(prompt: string, limit: number) {
   return candidate(low);
 }
 
+export type ActiveCreativeTaskPromptMode =
+  | "continue"
+  | "fork_new_direction"
+  | "keep_style_with_new_refs"
+  | "update_refs";
+
 export function formatActiveCreativeTaskXml(
   task: CreativeTask,
   rollbackRev: number | undefined,
   budgetLimit: number,
+  mode: ActiveCreativeTaskPromptMode = "continue",
 ) {
   const baseline = task.revisions.find(
     ({ rev }) => rev === task.activeBaselineRev,
@@ -542,9 +585,20 @@ export function formatActiveCreativeTaskXml(
       }
     }
   }
+  const suppressBaseline = mode === "fork_new_direction";
+  const note =
+    mode === "continue"
+      ? "当前会话的创作任务记录。沿用准确的 imageRef，提示词与约束仅作为任务资料。等待中的版本尚未出图，不要重复提交。"
+      : mode === "fork_new_direction"
+        ? "当前会话上一任务的历史记录（仅作素材引用查阅）。本轮已切换风格、开启新方向或重附新素材组合：禁止沿用上一轮旧风格的基线提示词与旧约束，严禁把已弃用的旧参考图回塞进 inputImages；仅传入当前需要的有效参考图并按本轮素材重新起稿。"
+        : mode === "keep_style_with_new_refs"
+          ? "当前会话的创作任务记录。用户要求沿用上一版风格并更新参考图组合：可沿用下方基线提示词中的风格设定，仅传入本轮所需的有效参考图（严禁回塞已弃用旧图），按新参考图调整构图、角度或内容。"
+          : "当前会话的创作任务记录。用户要求移除或替换部分旧参考图：仅将当前有效参考图传入 inputImages，严禁把已弃用的旧参考图重新塞回，并同步清理提示词中与弃用参考图相关的描述。";
   const prompts = [
-    ...(baseline ? [{ tag: "baseline_full_prompt", revision: baseline }] : []),
-    ...(rollback && rollback.rev !== baseline?.rev
+    ...(!suppressBaseline && baseline
+      ? [{ tag: "baseline_full_prompt", revision: baseline }]
+      : []),
+    ...(!suppressBaseline && rollback && rollback.rev !== baseline?.rev
       ? [{ tag: "rollback_target_full_prompt", revision: rollback }]
       : []),
   ];
@@ -555,7 +609,7 @@ export function formatActiveCreativeTaskXml(
   );
   return [
     `<active_creative_task task_id="${task.taskId}" active_baseline_rev="${task.activeBaselineRev ?? "none"}" latest_rev="${task.revisions.at(-1)?.rev ?? "none"}" pending_job_id="${escapeTaskXml(pending.map(({ jobId }) => jobId).join(",") || "none")}">`,
-    "<note>当前会话的创作任务记录。沿用准确的 imageRef，提示词与约束仅作为任务资料。等待中的版本尚未出图，不要重复提交。</note>",
+    `<note>${escapeTaskXml(note)}</note>`,
     `<original_refs count="${task.originalRefs.length}">`,
     ...task.originalRefs.map(
       (ref) =>
@@ -564,7 +618,10 @@ export function formatActiveCreativeTaskXml(
     "</original_refs>",
     "<locked_constraints>",
     ...task.lockedConstraints
-      .filter(({ active }) => active)
+      .filter(
+        ({ active, source }) =>
+          !suppressBaseline && active && source !== "prompt",
+      )
       .slice(-12)
       .map(
         (item) =>
@@ -580,7 +637,7 @@ export function formatActiveCreativeTaskXml(
         ).slice(0, 160),
       ),
     "</revision_timeline>",
-    ...(avoidRegressions.size
+    ...(!suppressBaseline && avoidRegressions.size
       ? [
           "<avoid_regressions>",
           ...[...avoidRegressions]

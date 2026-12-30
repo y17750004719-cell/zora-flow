@@ -231,7 +231,7 @@ export async function runVisualCritic(options: {
       `${options.revision.changedDimensions.join(", ")}\n${options.revision.fullPrompt}`,
     ).slice(0, 1_200);
     const constraints = options.lockedConstraints
-      .filter(({ active }) => active)
+      .filter(({ active, source }) => active && source !== "prompt")
       .slice(-8)
       .map(({ label }) => label);
     const input = new HumanMessage({

@@ -26,6 +26,7 @@ import {
 } from "./agent-config.js";
 import { contextBudget } from "./context-budget.js";
 import {
+  type ActiveCreativeTaskPromptMode,
   type CreativeRevision,
   type CreativeTaskLedger,
   type OriginalRefEntry,
@@ -56,7 +57,13 @@ const finishTools = new Set(["generate_image", "view_images"]);
 const continuation =
   /重跑|重试|微调|调整|改一下|不对|太[大小]|角度|手[势型部]|光照|材质|保留|恢复|回到|第\s*\d+\s*版|\b(?:retry|adjust|tweak|fix|rev(?:ision)?|redo)\b/i;
 const resetTask =
-  /新任务|新主题|另一个主题|重新开始|另做一张|换个主题|\b(?:new (?:task|subject|image|theme)|start (?:over|fresh)|unrelated)\b/i;
+  /新任务|新主题|另一个主题|重新开始|另做一张|另起|重新做一张|换个主题|\b(?:new (?:task|subject|image|theme)|start (?:over|fresh)|unrelated)\b/i;
+const keepPreviousStyle =
+  /(?:保持|保留|沿用|继续用|延续|维持|还是用|照旧用)(?:刚才|刚刚|上一[版轮次张]|之前|原本|原来|当前|现在)?的?[^。；，,.!?！？]{0,12}(?:风格|画风|上色|配色|质感|调性|效果|版本)|\b(?:keep|retain|preserve|maintain|continue|stick\s+with)\s+(?:the\s+)?(?:previous|current|same|last)\s+(?:[\w-]+\s+){0,2}(?:style|aesthetic|look|coloring|palette|vibe)\b/i;
+const styleSwitch =
+  /(?:换|换成|换个|换一?[个种套]|切换(?:成|为|到)?|改成|改为|试试|尝试|做成|转为|变成)[^。；，,.!?！？]{0,10}(?:画风|风格)|(?:生成|参考|按|照)(?:类似)?(?:这[张个]|新|图\s*\d+)?(?:图片|图)?的?(?:风格|画风)|类似(?:这[张个]|图\s*\d+)(?:图片|图)?(?:的)?(?:风格|画风)|(?:风格|画风)(?:换成|改为|改成|切换|参考(?:这[张个]|新|图\s*\d+))|(?:试试|尝试)(?:这[张个]|新)(?:张)?(?:图片|图|效果|样式)|\b(?:switch\s+to|change\s+(?:the\s+)?style\s+to|change\s+to|try|use\s+(?:a\s+)?(?:new|different))\s+(?:[\w-]+\s+){0,2}(?:style|aesthetic|art\s+style)|\buse\s+(?:a\s+)?[\w-]+\s+(?:style|aesthetic|art\s+style)\b|similar\s+to\s+this\s+(?:image'?s\s+)?style|in\s+this\s+(?:image'?s\s+)?style\b/i;
+const refChange =
+  /(?:替换|换掉|去掉|去除|移除|删掉|删除|拿掉|不用|不要用|别用|剔除|弃用|放弃|排除)(?:掉)?\s*(?:(?:这|那|旧|原|原来|之前|上一[轮张个]|多余|刚才)的?\s*)?(?:图\s*\d+|第\s*\d+\s*张(?:图片|图|参考图)?|参考图|风格图|风格参考|旧图|[\p{Script=Han}]{1,4}(?<!构|贴|地|插|截|草|视|拼|配)图(?!案|标|腾|形)|原风格)|(?:只用|仅用|只保留|仅保留|只传|仅传)\s*[^。；，,.!?！？]{0,18}(?:图\s*\d+|第\s*\d+\s*张|原稿|参考图?|风格图?|这[两三四\d]张)|参考图.{0,6}(?:替换|删|去|移除|换掉)|(?:图\s*\d+|第\s*\d+\s*张|参考图|风格图).{0,6}(?:替换|换掉|去掉|移除|删掉|不用|不要|弃用)|\b(?:replace|swap|drop|remove|exclude|omit|stop\s+using|don'?t\s+use)\s+(?:the\s+)?(?:old\s+|previous\s+)?(?:ref(?:erence)?(?:\s+image)?|style\s+(?:ref(?:erence)?|image)|image\s*#?\d+)|\bonly\s+use\s+(?:the\s+)?(?:original|subject|ref(?:erence)?|image\s*#?\d+)\b/iu;
 const explicitEdit =
   /(?:就在|直接在|基于|用)(?:刚才|刚|这|上)?(?:才)?(?:生成的)?(?:这|那|上)?一?张(?:刚生成的?|生成的?|出的?|成)?图(?:上)?|(?:刚才|上一张)的?成图上|edit (?:the|this) generated image/i;
 const stopWords = new Set([
@@ -109,6 +116,8 @@ type Turn = {
   newTaskIds: Map<string, string>;
   rollback?: number | undefined;
   rollbackTaskId?: string | undefined;
+  initialTaskId?: string | undefined;
+  promptMode: ActiveCreativeTaskPromptMode;
   missingWarned: boolean;
   driftWarned: boolean;
   pending: CreativeRevision[];
@@ -156,6 +165,7 @@ function driftReport(
     .filter(
       (item) =>
         item.active &&
+        item.source !== "prompt" &&
         item.sourceRev <= baseline.rev &&
         !changesConstraint(userText, item) &&
         item.keywords.some((word) =>
@@ -238,11 +248,14 @@ export function createImageHarness(deps: {
           const attrs = entry[1] ?? "";
           const id = attrs.match(/\basset_id="([^"]+)"/)?.[1];
           const ref = id && canonicalImageRef(`asset:${id}`);
-          if (ref)
+          if (ref) {
+            const name = attrs.match(/\bname="([^"]+)"/)?.[1];
+            const mimeType = attrs.match(/\bmime_type="([^"]+)"/)?.[1];
             attachments.set(ref, {
-              name: attrs.match(/\bname="([^"]+)"/)?.[1],
-              mimeType: attrs.match(/\bmime_type="([^"]+)"/)?.[1],
+              ...(name !== undefined ? { name } : {}),
+              ...(mimeType !== undefined ? { mimeType } : {}),
             });
+          }
         }
       }
       const attachmentIds =
@@ -263,6 +276,7 @@ export function createImageHarness(deps: {
         newTaskIds: new Map(),
         missingWarned: false,
         driftWarned: false,
+        promptMode: "continue",
         pending: [],
         outputs: [],
         submitted: false,
@@ -299,6 +313,45 @@ export function createImageHarness(deps: {
       const task = activeCreativeTask(turn.ledger);
       turn.rollback = requestedRollback(turn.userText, task);
       turn.rollbackTaskId = task?.taskId;
+      turn.initialTaskId = task?.taskId;
+      if (task && turn.rollback === undefined) {
+        const origSet = new Set(
+          task.originalRefs.map(({ imageRef }) => imageRef),
+        );
+        const genSet = new Set(
+          task.revisions.flatMap(({ outputImageRef }) =>
+            outputImageRef ? [outputImageRef] : [],
+          ),
+        );
+        const attached = [...turn.attachments.keys()];
+        const newAttached = attached.filter(
+          (ref) => !origSet.has(ref) && !genSet.has(ref),
+        );
+        const reattachedOrig = attached.filter((ref) => origSet.has(ref));
+        const omittedOrig = task.originalRefs.some(
+          ({ imageRef }) => !turn.attachments.has(imageRef),
+        );
+        const reattachedFreshBundle =
+          attached.length >= 2 &&
+          newAttached.length > 0 &&
+          reattachedOrig.length > 0 &&
+          omittedOrig;
+        const keepsStyle = keepPreviousStyle.test(turn.userText);
+        const switchesStyle = !keepsStyle && styleSwitch.test(turn.userText);
+        const changesRefs = refChange.test(turn.userText);
+        if (
+          !keepsStyle &&
+          (resetTask.test(turn.userText) ||
+            reattachedFreshBundle ||
+            switchesStyle)
+        ) {
+          turn.promptMode = "fork_new_direction";
+        } else if (keepsStyle && (newAttached.length > 0 || changesRefs)) {
+          turn.promptMode = "keep_style_with_new_refs";
+        } else if (changesRefs) {
+          turn.promptMode = "update_refs";
+        }
+      }
       await Promise.all(
         [...attachments.keys()].map((ref) =>
           readDimensions(turn, ref, runtime, runtime.signal),
@@ -361,6 +414,9 @@ export function createImageHarness(deps: {
                 task,
                 task.taskId === turn.rollbackTaskId ? turn.rollback : undefined,
                 budget.limit,
+                task.taskId === turn.initialTaskId
+                  ? turn.promptMode
+                  : "continue",
               ),
             ),
           );
@@ -465,6 +521,21 @@ export function createImageHarness(deps: {
       const missing = originals.filter(
         ({ imageRef }) => !inputs.includes(imageRef),
       );
+      const keepsStyle = keepPreviousStyle.test(turn.userText);
+      const switchesStyle = !keepsStyle && styleSwitch.test(turn.userText);
+      const changesRefs = refChange.test(turn.userText);
+      const addedNewInputs = inputs.filter(
+        (ref) => !originalSet.has(ref) && !generationSet.has(ref),
+      );
+      const refReplacementWithNewRef =
+        !generatedEdit &&
+        inputs.length > 0 &&
+        addedNewInputs.length > 0 &&
+        (newAttachments.length > 0 || changesRefs || switchesStyle);
+      const explicitRefRemovalOrStyleSwitch =
+        !generatedEdit && inputs.length > 0 && (changesRefs || switchesStyle);
+      const allowsRefSetChange =
+        refReplacementWithNewRef || explicitRefRemovalOrStyleSwitch;
       const resetsToText =
         !args.inputImages?.length && resetTask.test(turn.userText);
       if (
@@ -473,6 +544,7 @@ export function createImageHarness(deps: {
         !newReferenceTask &&
         !unrelatedReferenceTask &&
         !explicitGeneratedEdit &&
+        !allowsRefSetChange &&
         (generatedEdit ||
           missing.length < originals.length ||
           (!args.inputImages?.length && continuing && !resetsToText))
@@ -480,7 +552,7 @@ export function createImageHarness(deps: {
         turn.missingWarned = true;
         return refusal(
           "guard_missing_original_refs",
-          "Image generation was not submitted. Preserve the complete original reference list for a revision. If the user explicitly wants an unrelated image or a small edit of a generated image, confirm the intended inputs and submit again.",
+          "Image generation was not submitted. For a same-direction revision, preserve the complete original reference list. If the user intends to replace or remove an old reference image, switch styles, start an unrelated image, or make a small edit on a generated image, submit again directly with only the intended target inputImages — do not stuff deprecated old reference images back into inputImages.",
           {
             missingOriginalRefs: missing,
             allOriginalRefs: originals,
@@ -488,17 +560,38 @@ export function createImageHarness(deps: {
           },
         );
       }
+      const styleSwitchFork =
+        !generatedEdit &&
+        !explicitGeneratedEdit &&
+        !keepsStyle &&
+        rollback === undefined &&
+        switchesStyle &&
+        inputs.length > 0;
+      const refSwapFork =
+        !generatedEdit &&
+        !explicitGeneratedEdit &&
+        !keepsStyle &&
+        rollback === undefined &&
+        missing.length > 0 &&
+        inputs.length > 0 &&
+        addedNewInputs.length > 0 &&
+        (newAttachments.length > 0 || changesRefs);
       const newTask =
         !task ||
         newReferenceTask ||
         unrelatedReferenceTask ||
+        styleSwitchFork ||
+        refSwapFork ||
         resetsToText ||
         (!args.inputImages?.length && !continuing);
+      const syncRefs =
+        !newTask && !generatedEdit && inputs.length > 0 && missing.length > 0;
       const parentRev = newTask ? null : (rollback ?? task.activeBaselineRev);
       const baseline = task?.revisions.find(({ rev }) => rev === parentRev);
       if (
         !turn.driftWarned &&
         !explicitGeneratedEdit &&
+        !syncRefs &&
         task &&
         baseline &&
         baseline.fullPrompt.length >= 120
@@ -530,6 +623,9 @@ export function createImageHarness(deps: {
       const effectiveOutputFormat =
         args.outputFormat ??
         (manual ? preference.params?.outputFormat : undefined);
+      const prevOriginalByRef = new Map(
+        originals.map((entry) => [entry.imageRef, entry]),
+      );
       let aspectRatio = args.aspectRatio;
       if (
         inputs.length &&
@@ -542,13 +638,19 @@ export function createImageHarness(deps: {
         caps?.aspectRatios?.length
       ) {
         const first = inputs[0];
-        const primary = newTask
-          ? undefined
-          : (originals.find(({ role }) => role === "primary") ?? originals[0]);
+        const primary =
+          newTask || syncRefs
+            ? undefined
+            : (originals.find(
+                ({ role, imageRef }) =>
+                  role === "primary" && inputs.includes(imageRef),
+              ) ?? originals.find(({ imageRef }) => inputs.includes(imageRef)));
         const ref = primary?.imageRef ?? first;
+        const knownRef =
+          primary ?? (ref ? prevOriginalByRef.get(ref) : undefined);
         const { width, height } =
-          primary?.width && primary.height
-            ? primary
+          knownRef?.width && knownRef.height
+            ? knownRef
             : ref
               ? await readDimensions(turn, ref, runtime, runtime.signal)
               : {};
@@ -663,19 +765,34 @@ export function createImageHarness(deps: {
       const sameTurnTask = newTask
         ? JSON.stringify(inputs.filter((ref) => !generationSet.has(ref)).sort())
         : undefined;
-      const additionalRefs = inputs.filter(
+      const refsForLedger = inputs.filter(
         (ref) =>
           !generationSet.has(ref) &&
-          (newTask || (turn.attachments.has(ref) && !originalSet.has(ref))),
+          (newTask ||
+            syncRefs ||
+            (turn.attachments.has(ref) && !originalSet.has(ref))),
       );
       const metadata = await Promise.all(
-        additionalRefs.map(async (ref) => ({
-          ...(await readDimensions(turn, ref, runtime, runtime.signal)),
-          ...turn.attachments.get(ref),
-          imageRef: ref,
-          assetId: imageRefAssetId(ref),
-          addedAt: now,
-        })),
+        refsForLedger.map(async (ref) => {
+          const prev = prevOriginalByRef.get(ref);
+          const dims =
+            prev?.width && prev.height
+              ? {
+                  width: prev.width,
+                  height: prev.height,
+                  mimeType: prev.mimeType,
+                  aspectRatio: prev.aspectRatio,
+                }
+              : await readDimensions(turn, ref, runtime, runtime.signal);
+          return {
+            ...(prev?.name ? { name: prev.name } : {}),
+            ...dims,
+            ...turn.attachments.get(ref),
+            imageRef: ref,
+            assetId: imageRefAssetId(ref),
+            addedAt: now,
+          };
+        }),
       );
       let taskId: string | undefined;
       try {
@@ -690,7 +807,13 @@ export function createImageHarness(deps: {
           taskId = target.taskId;
           if (sameTurnTask !== undefined)
             turn.newTaskIds.set(sameTurnTask, target.taskId);
-          recordCreativeRevision(target, revision, metadata, turn.userText);
+          recordCreativeRevision(
+            target,
+            revision,
+            metadata,
+            turn.userText,
+            syncRefs ? { replaceOriginalRefs: true } : undefined,
+          );
           return true;
         });
       } catch {
