@@ -24,6 +24,25 @@ export type Database = {
           usage: Json | null;
         };
       };
+      design_documents: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          app_id: string;
+          title: string;
+          source_asset_id: string;
+          preview_asset_id: string | null;
+          preview_revision: number | null;
+          revision: number;
+          last_commit_id: string | null;
+          editor_version: string;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+          deleted_at: string | null;
+        };
+      };
       asset_objects: {
         Row: {
           bucket: string;

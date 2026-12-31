@@ -13,6 +13,13 @@ const DEFAULTS: Record<string, RecordData> = {
     thumbnail_path: null,
     created_by: null,
   },
+  design_documents: {
+    deleted_at: null,
+    preview_asset_id: null,
+    preview_revision: null,
+    revision: 1,
+    last_commit_id: null,
+  },
   canvases: {
     canvas_type: "workflow",
     deleted_at: null,
@@ -135,6 +142,15 @@ const REQUIRED: Record<string, string[]> = {
   workspaces: ["name", "owner_user_id"],
   projects: ["workspace_id", "name", "slug"],
   canvases: ["project_id", "name"],
+  design_documents: [
+    "workspace_id",
+    "project_id",
+    "app_id",
+    "title",
+    "source_asset_id",
+    "editor_version",
+    "created_by",
+  ],
   chat_sessions: ["canvas_id", "title"],
   chat_messages: ["session_id", "role", "content"],
   agent_runs: ["session_id", "thread_id", "status"],
@@ -152,6 +168,10 @@ export const REFERENCES: Record<string, Record<string, string>> = {
   workspaces: { owner_user_id: "profiles" },
   projects: { workspace_id: "workspaces" },
   canvases: { project_id: "projects" },
+  design_documents: {
+    workspace_id: "workspaces",
+    project_id: "projects",
+  },
   chat_sessions: { canvas_id: "canvases" },
   chat_messages: { session_id: "chat_sessions" },
   agent_runs: { session_id: "chat_sessions" },
@@ -177,6 +197,7 @@ export function visibilityTables(table: string): string[] {
   if (
     [
       "canvases",
+      "design_documents",
       "chat_sessions",
       "chat_messages",
       "agent_runs",

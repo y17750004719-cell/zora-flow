@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { OpenPencilHost } from "@/components/editors/open-pencil-host";
 import { hasOpenDialog } from "@/components/workflow/utils/dialog-shortcuts";
+import { OpenPencilConflictError } from "@/lib/open-pencil/api";
 import {
   OpenPencilProvider,
   useOpenPencil,
@@ -13,10 +14,29 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import type { OpenPencilDocument } from "@zora/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const status = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/open-pencil/api", () => ({ fetchOpenPencilStatus: status }));
+const { status, loadDocument, loadSource, keepDocument, connect } = vi.hoisted(
+  () => ({
+    status: vi.fn(),
+    loadDocument: vi.fn(),
+    loadSource: vi.fn(),
+    keepDocument: vi.fn(),
+    connect: vi.fn(),
+  }),
+);
+vi.mock("@/lib/open-pencil/api", async (original) => ({
+  ...(await original<typeof import("@/lib/open-pencil/api")>()),
+  fetchOpenPencilStatus: status,
+  fetchOpenPencilDocument: loadDocument,
+  fetchOpenPencilSource: loadSource,
+  saveOpenPencilDocument: keepDocument,
+}));
+vi.mock("@/lib/open-pencil/bridge", async (original) => ({
+  ...(await original<typeof import("@/lib/open-pencil/bridge")>()),
+  connectOpenPencilDocument: connect,
+}));
 const origin = "http://127.0.0.1:41002";
 const valid = { available: true, origin, url: `${origin}/` };
 
@@ -91,7 +111,7 @@ async function enter() {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  status.mockReset();
+  vi.resetAllMocks();
 });
 
 it("loads lazily, merges entries and keeps one iframe until confirmed close", async () => {
@@ -169,3 +189,220 @@ it("drops a frame that fails to signal readiness in 15 seconds", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("加载超时");
   expect(container.querySelector("iframe")).toBeNull();
 });
+
+const design = (id: string, revision = 1): OpenPencilDocument => ({
+  id,
+  projectId: "project",
+  appId: "open-pencil",
+  title: id,
+  sourceAssetId: "source",
+  previewAssetId: null,
+  previewRevision: revision,
+  revision,
+  editorVersion: "v0.19.0",
+  updatedAt: "2026-12-31T08:00:00.000Z",
+});
+
+function ProjectFixture() {
+  const editor = useOpenPencil();
+  if (!editor) throw new Error("Missing provider");
+  const open = (id: string) =>
+    editor.openOpenPencil({
+      source: "node",
+      nodeId: id,
+      documentId: id,
+      resolveDocument: async () => ({
+        projectId: "project",
+        canvasId: "canvas",
+        nodeId: id,
+        documentId: id,
+        accessToken: "local",
+        onDocument: vi.fn(),
+        onCopy: vi.fn(),
+      }),
+    });
+  return (
+    <>
+      <button type="button" onClick={() => void open("doc-a")}>
+        文档 A
+      </button>
+      <button type="button" onClick={() => void open("doc-b")}>
+        文档 B
+      </button>
+      <button type="button" onClick={() => void editor.openStandalone()}>
+        独立模式
+      </button>
+      <OpenPencilHost />
+    </>
+  );
+}
+
+function mountProject() {
+  status.mockResolvedValue({
+    ...valid,
+    version: "v0.19.0",
+    upstreamCommit: "67542b8ea4c1311acab0dc5c2ff3a8d8a0c34294",
+  });
+  loadDocument.mockImplementation(async (_token, id) => design(id));
+  loadSource.mockResolvedValue({ bytes: new Blob(["source"]), revision: 1 });
+  return render(
+    <OpenPencilProvider>
+      <ProjectFixture />
+    </OpenPencilProvider>,
+  );
+}
+
+type EditorCallbacks = Parameters<
+  typeof import("@/lib/open-pencil/bridge").connectOpenPencilDocument
+>[2];
+
+it("locks switching while saving, preserves re-edits, and rejects stale iframe saves", async () => {
+  const close = vi.fn();
+  connect.mockResolvedValue({ close, export: vi.fn() });
+  let finish: (value: OpenPencilDocument) => void = () => {
+    throw new Error("Save has not started");
+  };
+  keepDocument.mockImplementation(
+    () =>
+      new Promise<OpenPencilDocument>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  mountProject();
+  fireEvent.click(screen.getByText("文档 A"));
+  const frameA = await screen.findByTitle("OpenPencil");
+  await waitFor(() => expect(connect).toHaveBeenCalledOnce());
+  const a = connect.mock.calls[0]?.[2] as EditorCallbacks;
+  const aFile = new File(["A"], "doc-a.fig");
+  let save: object | Promise<object | undefined> | undefined;
+  act(() => {
+    a.edited(true);
+    save = a.save({ file: aFile });
+  });
+  expect(
+    screen.getByRole("button", { name: "关闭编辑器并释放内存" }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByText("文档 B"));
+  expect(connect).toHaveBeenCalledOnce();
+  await act(async () => {
+    a.edited(true);
+    finish(design("doc-a", 2));
+    await save;
+    a.edited(false);
+  });
+  expect(screen.getByRole("img", { name: "未保存" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回画布" }));
+  fireEvent.click(screen.getByText("文档 A"));
+  await waitFor(() =>
+    expect(frameA.parentElement?.parentElement).not.toHaveClass("invisible"),
+  );
+  expect(connect).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText("文档 B"));
+  expect(await screen.findByRole("dialog")).toHaveTextContent(
+    "设计稿有未保存的修改",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+  const frameB = screen.getByTitle("OpenPencil");
+  expect(frameB).not.toBe(frameA);
+  expect(frameA.isConnected).toBe(false);
+  expect(close).toHaveBeenCalled();
+  await expect(a.save({ file: aFile })).rejects.toThrow("中止");
+  const b = connect.mock.calls[1]?.[2] as typeof a;
+  await act(async () => {
+    await expect(b.save({ file: aFile })).rejects.toThrow("中止");
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("已中止自动回写");
+  await expect(b.save({ file: new File(["B"], "doc-b.fig") })).rejects.toThrow(
+    "中止",
+  );
+  expect(keepDocument).toHaveBeenCalledOnce();
+});
+
+describe("saving before leaving", () => {
+  const file = new File(["A"], "doc-a.fig");
+  const exportFile = vi.fn<() => Promise<File>>();
+  let callbacks: EditorCallbacks;
+  let frame: HTMLIFrameElement;
+
+  beforeEach(async () => {
+    exportFile.mockResolvedValue(file);
+    connect.mockResolvedValue({ close: vi.fn(), export: exportFile });
+    keepDocument.mockResolvedValue(design("doc-a", 2));
+    mountProject();
+    fireEvent.click(screen.getByText("文档 A"));
+    frame = await screen.findByTitle<HTMLIFrameElement>("OpenPencil");
+    await waitFor(() => expect(connect).toHaveBeenCalledOnce());
+    callbacks = connect.mock.calls[0]?.[2] as EditorCallbacks;
+    act(() => callbacks.edited(true));
+  });
+
+  it("saves and switches even when the editor emits no clean signal", async () => {
+    fireEvent.click(screen.getByText("文档 B"));
+    fireEvent.click(await screen.findByRole("button", { name: "保存后继续" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+    expect(frame.isConnected).toBe(false);
+    expect(keepDocument).toHaveBeenCalledWith(
+      "local",
+      "doc-a",
+      expect.objectContaining({ baseRevision: 1 }),
+      file,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each(["export", "write", "conflict"])(
+    "keeps the current dirty session when interrupted during %s",
+    async (stage) => {
+      if (stage === "export")
+        exportFile.mockImplementationOnce(async () => {
+          callbacks.edited(true);
+          return file;
+        });
+      if (stage === "write")
+        keepDocument.mockImplementationOnce(async () => {
+          callbacks.edited(true);
+          return design("doc-a", 2);
+        });
+      if (stage === "conflict")
+        keepDocument.mockRejectedValueOnce(
+          new OpenPencilConflictError(2, "版本冲突"),
+        );
+
+      fireEvent.click(screen.getByText("文档 B"));
+      const save = await screen.findByRole("button", { name: "保存后继续" });
+      await act(async () => {
+        fireEvent.click(save);
+      });
+      expect(keepDocument).toHaveBeenCalledOnce();
+      expect(connect).toHaveBeenCalledOnce();
+      expect(screen.getByTitle("OpenPencil")).toBe(frame);
+      expect(screen.getByRole("img", { name: "未保存" })).toBeVisible();
+    },
+  );
+});
+
+it.each([false, true])(
+  "confirms a switch from standalone (hidden: %s) and keeps it on cancel",
+  async (hidden) => {
+    connect.mockResolvedValue({ close: vi.fn(), export: vi.fn() });
+    mountProject();
+    fireEvent.click(screen.getByText("独立模式"));
+    const frame = await enter();
+    if (hidden)
+      fireEvent.click(screen.getByRole("button", { name: "返回画布" }));
+
+    fireEvent.click(screen.getByText("文档 A"));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("未导出的草图");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTitle("OpenPencil")).toBe(frame);
+    expect(loadDocument).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("文档 A"));
+    fireEvent.click(await screen.findByRole("button", { name: "关闭编辑器" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledOnce());
+    expect(screen.getByTitle("OpenPencil")).not.toBe(frame);
+    expect(frame.isConnected).toBe(false);
+  },
+);

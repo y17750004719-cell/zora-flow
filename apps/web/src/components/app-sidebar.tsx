@@ -189,8 +189,12 @@ function MobileBottomBar() {
 function OpenPencilNavButton() {
   const editor = useOpenPencil();
   if (!editor) return null;
-  const visible = editor.status !== "idle" && editor.status !== "hidden-alive";
-  const alive = editor.status === "open" || editor.status === "hidden-alive";
+  const standalone = editor.session?.kind !== "project-document";
+  const visible =
+    standalone && editor.status !== "idle" && editor.status !== "hidden-alive";
+  const alive =
+    standalone &&
+    (editor.status === "open" || editor.status === "hidden-alive");
   return (
     <button
       type="button"
@@ -205,10 +209,9 @@ function OpenPencilNavButton() {
         if (visible) editor.hideOpenPencil();
         else {
           const button = event.currentTarget;
-          void editor.openOpenPencil({
-            source: "sidebar",
-            onAfterReturn: () => button.focus({ preventScroll: true }),
-          });
+          void editor.openStandalone(() =>
+            button.focus({ preventScroll: true }),
+          );
         }
       }}
     >
@@ -216,7 +219,7 @@ function OpenPencilNavButton() {
       {alive && (
         <span
           aria-hidden="true"
-          className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-green-500"
+          className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-foreground/50"
         />
       )}
     </button>

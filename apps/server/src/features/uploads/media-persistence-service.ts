@@ -18,6 +18,7 @@ import { externalizeMedia, mediaWorkspace } from "./inline-media.js";
 const SOURCE_TABLES = [
   "projects",
   "canvases",
+  "design_documents",
   "chat_messages",
   "agent_runs",
   "background_jobs",

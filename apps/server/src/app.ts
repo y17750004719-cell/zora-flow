@@ -87,6 +87,7 @@ import {
   type ThreadService,
   createThreadService,
 } from "./features/chat/thread-service.js";
+import { createOpenPencilDocumentService } from "./features/editors/open-pencil-document-service.js";
 import { unavailableOpenPencil } from "./features/editors/open-pencil-static-server.js";
 import {
   type JobService,
@@ -100,6 +101,7 @@ import {
   type SettingsService,
   createSettingsService,
 } from "./features/settings/settings-service.js";
+import { createMediaDatabase } from "./features/uploads/media-persistence-service.js";
 import {
   type UploadService,
   createUploadService,
@@ -517,6 +519,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerOpenPencilRoutes(
     app,
     options.openPencilStatus ?? unavailableOpenPencil(),
+    {
+      auth,
+      documents: createOpenPencilDocumentService(
+        createMediaDatabase(env),
+        env.openPencilRoot,
+        (error, message) => app.log.warn({ err: error }, message),
+      ),
+    },
   );
   void registerAdminCleanupRoutes(app, {
     auth,

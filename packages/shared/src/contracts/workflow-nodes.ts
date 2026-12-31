@@ -44,6 +44,7 @@ export const workflowCanvasNodeSchema = z.object({
       assetId: identifierSchema.optional(),
       appId: z.literal(OPEN_PENCIL_APP_ID).optional(),
       editorMode: openPencilEditorModeSchema.optional(),
+      previewRevision: z.number().int().positive().nullable().optional(),
       designDocumentId: identifierSchema.optional(),
       previewAssetId: identifierSchema.optional(),
       sourceRevision: z.number().int().nonnegative().optional(),

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -12,8 +12,10 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LOCAL_USER_ID, OPEN_PENCIL_FIG_MIME } from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/server/src/app.js";
+import { closeSqlite } from "../../../apps/server/src/database/sqlite-connection.js";
 import { startOpenPencilStaticServer } from "../../../apps/server/src/features/editors/open-pencil-static-server.js";
 
 const verificationScript = fileURLToPath(
@@ -34,6 +36,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
+  closeSqlite(root);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -296,4 +299,101 @@ it("reports port conflicts and detects bundle corruption", async () => {
   expect(spawnSync(process.execPath, [verificationScript, root]).status).toBe(
     1,
   );
+});
+
+it("creates and imports project files, streams exact source and returns conflict metadata", async () => {
+  const openPencilRoot = fileURLToPath(
+    new URL("../../../integrations/open-pencil/", import.meta.url),
+  );
+  const app = buildApp({
+    env: { dataRoot: root, openPencilRoot, providerConnections: [] },
+  });
+  cleanup.push(() => app.close());
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/projects",
+    payload: { name: "Document HTTP" },
+  });
+  expect(created.statusCode).toBe(201);
+  const projectId = created.json().project.id;
+  const projectUrl = `/api/projects/${projectId}/design-documents`;
+  const blank = await app.inject({
+    method: "POST",
+    url: projectUrl,
+    payload: {},
+  });
+  expect(blank.statusCode).toBe(201);
+  expect(blank.json()).toMatchObject({
+    projectId,
+    revision: 1,
+    previewAssetId: null,
+  });
+  const docUrl = `/api/design-documents/${blank.json().id}`;
+  const source = await app.inject(`${docUrl}/source`);
+  expect(source.statusCode).toBe(200);
+  expect(source.headers).toMatchObject({
+    "cache-control": "no-store",
+    "x-zora-document-revision": "1",
+  });
+  expect(source.rawPayload).toEqual(
+    await readFile(join(openPencilRoot, "templates", "blank-v0.19.0.fig")),
+  );
+  const payload = Buffer.concat([
+    Buffer.from(
+      '--zora-test\r\nContent-Disposition: form-data; name="file"; filename="Brand.fig"\r\nContent-Type: application/octet-stream\r\n\r\n',
+    ),
+    source.rawPayload,
+    Buffer.from("\r\n--zora-test--\r\n"),
+  ]);
+  const imported = await app.inject({
+    method: "POST",
+    url: projectUrl,
+    headers: { "content-type": "multipart/form-data; boundary=zora-test" },
+    payload,
+  });
+  expect(imported.statusCode).toBe(201);
+  expect(imported.json()).toMatchObject({
+    title: "Brand",
+    revision: 1,
+    projectId,
+  });
+  const headers = { "content-type": OPEN_PENCIL_FIG_MIME };
+  const save = await app.inject({
+    method: "PUT",
+    url: `${docUrl}/source?baseRevision=1&commitId=${randomUUID()}`,
+    headers,
+    payload: source.rawPayload,
+  });
+  expect(save.statusCode).toBe(200);
+  expect(save.json().revision).toBe(2);
+  const stale = await app.inject({
+    method: "PUT",
+    url: `${docUrl}/source?baseRevision=1&commitId=${randomUUID()}`,
+    headers,
+    payload: source.rawPayload,
+  });
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json().error).toMatchObject({
+    code: "revision_conflict",
+    currentRevision: 2,
+  });
+  const unauthorized = buildApp({
+    auth: { authenticate: async () => null },
+    env: { dataRoot: root, openPencilRoot, providerConnections: [] },
+  });
+  cleanup.push(() => unauthorized.close());
+  expect((await unauthorized.inject(docUrl)).statusCode).toBe(401);
+  const otherUser = buildApp({
+    auth: {
+      authenticate: async () => ({
+        accessToken: "synthetic",
+        id: randomUUID(),
+        email: "other@example.test",
+        userMetadata: { createdFor: LOCAL_USER_ID },
+      }),
+    },
+    env: { dataRoot: root, openPencilRoot, providerConnections: [] },
+  });
+  cleanup.push(() => otherUser.close());
+  expect((await otherUser.inject(`${docUrl}/source`)).statusCode).toBe(404);
 });

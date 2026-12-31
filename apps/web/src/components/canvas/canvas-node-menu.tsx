@@ -38,21 +38,31 @@ export function CanvasNodeMenu({
   const id = useId();
   const [placement, setPlacement] = useState(position);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [group, setGroup] = useState<CanvasNodeMenuItem | null>(null);
+  const [groups, setGroups] = useState<string[]>([]);
+  const group = groups.reduce<CanvasNodeMenuItem | undefined>(
+    (parent, id, i) =>
+      (i === 0 ? rootItems : parent?.children)?.find((item) => item.id === id),
+    undefined,
+  );
   const items = group?.children ?? rootItems;
   const enterGroup = (item: CanvasNodeMenuItem) => {
-    setGroup(item);
+    setGroups((path) => [...path, item.id]);
     setActiveIndex(0);
     menuRef.current?.focus();
   };
   const leaveGroup = () => {
+    const parentPath = groups.slice(0, -1);
+    const siblings = parentPath.reduce<CanvasNodeMenuItem[]>(
+      (level, id) => level.find((item) => item.id === id)?.children ?? [],
+      rootItems,
+    );
     setActiveIndex(
       Math.max(
         0,
-        rootItems.findIndex((item) => item.id === group?.id),
+        siblings.findIndex((item) => item.id === group?.id),
       ),
     );
-    setGroup(null);
+    setGroups(parentPath);
     menuRef.current?.focus();
   };
   const select = (item: CanvasNodeMenuItem | undefined) => {

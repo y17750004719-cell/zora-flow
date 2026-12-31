@@ -91,6 +91,12 @@ function scope(
 ): FileState {
   const selected: FileState = {};
   selected.projects = table === "projects" ? [row] : [];
+  selected.design_documents = tableRows(state, "design_documents").filter(
+    (document) =>
+      tableRows(selected, "projects").some(
+        (project) => project.id === document.project_id,
+      ),
+  );
   selected.canvases = tableRows(state, "canvases").filter(
     (c) =>
       (table === "canvases" && c.id === row.id) ||
@@ -152,6 +158,9 @@ function scope(
 function scopedAssets(state: FileState, selected: FileState) {
   const ids: Record<string, Set<unknown>> = {
     project: new Set(tableRows(selected, "projects").map((r) => r.id)),
+    design_document: new Set(
+      tableRows(selected, "design_documents").map((r) => r.id),
+    ),
     canvas: new Set(tableRows(selected, "canvases").map((r) => r.id)),
     chat: new Set(tableRows(selected, "chat_messages").map((r) => r.id)),
     agent_run: new Set(tableRows(selected, "agent_runs").map((r) => r.id)),

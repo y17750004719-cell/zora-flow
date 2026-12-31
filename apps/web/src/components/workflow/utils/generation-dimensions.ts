@@ -1,11 +1,13 @@
 import { getAddonNode } from "@/providers/addon-nodes";
-import { parseImageRatio } from "@zora/shared";
+import { OPEN_PENCIL_NODE_TYPE, parseImageRatio } from "@zora/shared";
 import type { WorkflowNode } from "../types";
 
 export function constrainGenerationDimensions(
   node: WorkflowNode,
 ): WorkflowNode {
+  const isOpenPencil = node.type === OPEN_PENCIL_NODE_TYPE;
   if (
+    !isOpenPencil &&
     node.type !== "image-input" &&
     node.type !== "layer-frame" &&
     node.type !== "image-generator" &&
@@ -15,14 +17,15 @@ export function constrainGenerationDimensions(
     return node;
 
   const output =
-    node.type === "image-input"
+    isOpenPencil || node.type === "image-input"
       ? undefined
       : node.data.outputs?.find(
           (item) => item.id === node.data.currentOutputId,
         );
   let ratio = node.type === "video-generator" ? 16 / 9 : 1;
   try {
-    ratio = parseImageRatio(node.data.aspectRatio ?? String(ratio));
+    if (!isOpenPencil || node.data.previewAssetId)
+      ratio = parseImageRatio(node.data.aspectRatio ?? String(ratio));
   } catch {
     // Incomplete custom ratio input keeps the node at its default ratio.
   }
@@ -40,10 +43,11 @@ export function constrainGenerationDimensions(
   )
     ratio = output.width / output.height;
 
-  const longSide = Math.max(
-    Math.max(node.width ?? 0, node.height ?? 0) || 400,
-    80 * Math.max(ratio, 1 / ratio),
-  );
+  if (isOpenPencil) ratio = Math.min(3, Math.max(1 / 3, ratio));
+  const currentLongSide = Math.max(node.width ?? 0, node.height ?? 0) || 400;
+  const longSide = isOpenPencil
+    ? currentLongSide
+    : Math.max(currentLongSide, 80 * Math.max(ratio, 1 / ratio));
   const width = ratio >= 1 ? longSide : longSide * ratio;
   const height = ratio >= 1 ? longSide / ratio : longSide;
   if (

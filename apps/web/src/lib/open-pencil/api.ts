@@ -1,5 +1,18 @@
 import { getServerBaseUrl } from "@/lib/env";
-import { openPencilStatusResponseSchema } from "@zora/shared";
+import {
+  apiResponse,
+  authHeaders,
+  authJsonHeaders,
+  handleErrorResponse,
+} from "@/lib/server-api/client";
+import {
+  OPEN_PENCIL_FIG_MIME,
+  type OpenPencilSaveDocumentRequest,
+  openPencilConflictErrorSchema,
+  openPencilDocumentSchema,
+  openPencilRevisionSchema,
+  openPencilStatusResponseSchema,
+} from "@zora/shared";
 
 export async function fetchOpenPencilStatus(signal: AbortSignal) {
   const response = await fetch(
@@ -29,4 +42,125 @@ export async function fetchOpenPencilStatus(signal: AbortSignal) {
     }
   }
   return status;
+}
+
+export class OpenPencilConflictError extends Error {
+  constructor(
+    readonly currentRevision: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const documentPath = (id: string) =>
+  `/api/design-documents/${encodeURIComponent(id)}`;
+
+async function parseDocument(response: Response) {
+  return openPencilDocumentSchema.parse(await response.json());
+}
+
+export async function createOpenPencilDocument(
+  accessToken: string,
+  projectId: string,
+  file?: File,
+) {
+  const form = file ? new FormData() : null;
+  if (form && file) form.set("file", file);
+  return parseDocument(
+    await apiResponse(
+      `/api/projects/${encodeURIComponent(projectId)}/design-documents`,
+      {
+        method: "POST",
+        headers: form ? authHeaders(accessToken) : authJsonHeaders(accessToken),
+        body: form ?? "{}",
+      },
+    ),
+  );
+}
+
+export async function fetchOpenPencilDocument(
+  accessToken: string,
+  id: string,
+  signal: AbortSignal,
+) {
+  return parseDocument(
+    await apiResponse(documentPath(id), {
+      headers: authHeaders(accessToken),
+      signal,
+      cache: "no-store",
+    }),
+  );
+}
+
+export async function fetchOpenPencilSource(
+  accessToken: string,
+  id: string,
+  signal: AbortSignal,
+) {
+  const response = await apiResponse(`${documentPath(id)}/source`, {
+    headers: authHeaders(accessToken),
+    signal,
+    cache: "no-store",
+  });
+  return {
+    bytes: await response.blob(),
+    revision: openPencilRevisionSchema.parse(
+      Number(response.headers.get("X-Zora-Document-Revision")),
+    ),
+  };
+}
+
+export async function saveOpenPencilDocument(
+  accessToken: string,
+  id: string,
+  request: OpenPencilSaveDocumentRequest,
+  file: File,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    baseRevision: String(request.baseRevision),
+    commitId: request.commitId,
+  });
+  const url = `${getServerBaseUrl()}${documentPath(id)}/source?${params}`;
+  const init = {
+    method: "PUT",
+    headers: {
+      ...authHeaders(accessToken),
+      "Content-Type": OPEN_PENCIL_FIG_MIME,
+    },
+    body: file,
+    signal,
+  };
+  const response = await fetch(url, init).catch((error: unknown) => {
+    if (!(error instanceof TypeError) || signal.aborted) throw error;
+    return fetch(url, init);
+  });
+  if (response.status === 409) {
+    const { error } = openPencilConflictErrorSchema.parse(
+      await response.json(),
+    );
+    throw new OpenPencilConflictError(error.currentRevision, error.message);
+  }
+  if (!response.ok) return handleErrorResponse(response);
+  return parseDocument(response);
+}
+
+export async function copyOpenPencilDocument(
+  accessToken: string,
+  id: string,
+  file: File,
+  signal: AbortSignal,
+) {
+  return parseDocument(
+    await apiResponse(`${documentPath(id)}/copy`, {
+      method: "POST",
+      headers: {
+        ...authHeaders(accessToken),
+        "Content-Type": OPEN_PENCIL_FIG_MIME,
+      },
+      body: file,
+      signal,
+    }),
+  );
 }

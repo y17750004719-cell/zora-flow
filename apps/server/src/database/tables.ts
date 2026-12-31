@@ -3,6 +3,7 @@ export const GROUPS: Record<string, string[]> = {
   workspaces: ["workspaces", "workspace_settings"],
   projects: ["projects"],
   canvases: ["canvases"],
+  "design-documents": ["design_documents"],
   chats: ["chat_sessions", "chat_messages", "agent_runs"],
   jobs: ["background_jobs", "queue_messages"],
   assets: ["asset_objects", "assets", "asset_references", "checkpoint_assets"],

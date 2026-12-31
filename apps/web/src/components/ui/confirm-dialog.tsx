@@ -17,16 +17,19 @@ export type ConfirmDialogOptions = {
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  alternateLabel?: string;
   destructive?: boolean;
   neutral?: boolean;
 };
+
+type ConfirmDecision = boolean | "alternate";
 
 export function ConfirmDialog({
   options,
   onResolve,
 }: {
   options: ConfirmDialogOptions | null;
-  onResolve: (confirmed: boolean) => void;
+  onResolve: (confirmed: ConfirmDecision) => void;
 }) {
   return (
     <Dialog
@@ -52,6 +55,11 @@ export function ConfirmDialog({
             <Button variant="outline" onClick={() => onResolve(false)}>
               {options.cancelLabel ?? "取消"}
             </Button>
+            {options.alternateLabel && (
+              <Button variant="outline" onClick={() => onResolve("alternate")}>
+                {options.alternateLabel}
+              </Button>
+            )}
             <Button
               variant={options.destructive ? "destructive" : "default"}
               className={
@@ -72,9 +80,9 @@ export function ConfirmDialog({
 
 export function useConfirmDialog() {
   const [options, setOptions] = useState<ConfirmDialogOptions | null>(null);
-  const pending = useRef<((confirmed: boolean) => void) | null>(null);
+  const pending = useRef<((confirmed: ConfirmDecision) => void) | null>(null);
 
-  const resolve = useCallback((confirmed: boolean) => {
+  const resolve = useCallback((confirmed: ConfirmDecision) => {
     const settle = pending.current;
     if (!settle) return;
     pending.current = null;
@@ -91,16 +99,22 @@ export function useConfirmDialog() {
     [],
   );
 
-  const confirm = useCallback((next: ConfirmDialogOptions) => {
+  const confirmWithAlternate = useCallback((next: ConfirmDialogOptions) => {
     pending.current?.(false);
-    return new Promise<boolean>((settle) => {
+    return new Promise<ConfirmDecision>((settle) => {
       pending.current = settle;
       setOptions(next);
     });
   }, []);
 
+  const confirm = useCallback(
+    async (next: ConfirmDialogOptions) =>
+      (await confirmWithAlternate(next)) === true,
+    [confirmWithAlternate],
+  );
   return {
     confirm,
+    confirmWithAlternate,
     dialog: <ConfirmDialog options={options} onResolve={resolve} />,
   };
 }

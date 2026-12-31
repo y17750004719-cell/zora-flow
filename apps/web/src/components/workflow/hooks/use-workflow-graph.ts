@@ -82,15 +82,8 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
     () =>
       canvas.content.nodes.map(({ width, height, ...node }) => ({
         ...node,
-        ...(node.type === OPEN_PENCIL_NODE_TYPE
-          ? {
-              width: width ?? openPencilNodeSize.width,
-              height: height ?? openPencilNodeSize.height,
-            }
-          : {
-              ...(width !== undefined ? { width } : {}),
-              ...(height !== undefined ? { height } : {}),
-            }),
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
         type: node.type,
         data: node.data as WorkflowNodeData,
       })),
@@ -415,7 +408,11 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
   );
 
   const addNode = useCallback(
-    (type: WorkflowNodeType, atPosition?: XYPosition) => {
+    (
+      type: WorkflowNodeType,
+      atPosition?: XYPosition,
+      initialData?: Partial<WorkflowNodeData>,
+    ) => {
       if (nodesRef.current.length >= 500) {
         setEditError("画布已达到 500 个节点，请先删除部分节点。");
         return null;
@@ -501,7 +498,7 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         id: crypto.randomUUID(),
         type,
         position,
-        data,
+        data: { ...data, ...initialData },
         ...(type === "text" || type === OPEN_PENCIL_NODE_TYPE ? size : {}),
       };
       next.selected = true;

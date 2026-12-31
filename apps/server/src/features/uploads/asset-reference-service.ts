@@ -5,6 +5,7 @@ export const DELETION_GRACE_MS = 7 * 86400_000;
 export const REFERENCE_TABLES = [
   "projects",
   "canvases",
+  "design_documents",
   "chat_sessions",
   "chat_messages",
   "agent_runs",
@@ -17,6 +18,7 @@ export const REFERENCE_TABLES = [
 ];
 
 export type AssetReferenceType =
+  | "design_document"
   | "canvas"
   | "chat"
   | "agent_run"
@@ -131,6 +133,13 @@ export function collectReferenceDocuments(
   };
   for (const row of state.canvases ?? [])
     add("canvas", row, row.content, row.project_id);
+  for (const row of state.design_documents ?? [])
+    add(
+      "design_document",
+      row,
+      [row.source_asset_id, row.preview_asset_id],
+      row.project_id,
+    );
   for (const row of state.chat_messages ?? []) add("chat", row, row);
   for (const row of state.agent_runs ?? []) add("agent_run", row, row);
   for (const row of state.checkpoint_assets ?? [])

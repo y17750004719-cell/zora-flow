@@ -16,10 +16,19 @@ export function OpenPencilHost() {
   const origin = editor?.origin;
   const ready = editor?.frameReady;
   const failed = editor?.frameFailed;
+  const mountDocumentFrame = editor?.mountDocumentFrame;
+  const session = editor?.session;
+  const project = session?.kind === "project-document" ? session : undefined;
+  const projectSeq = project?.seq;
+  useEffect(() => {
+    if (projectSeq !== undefined && iframe.current)
+      return mountDocumentFrame?.(iframe.current, projectSeq);
+  }, [mountDocumentFrame, projectSeq]);
   useEffect(() => {
     if (status !== "loading" || !origin || !ready || !failed) return;
     const receive = (event: MessageEvent) => {
       if (
+        projectSeq === undefined &&
         event.source === iframe.current?.contentWindow &&
         event.origin === origin &&
         event.data?.openpencil === 1 &&
@@ -28,12 +37,12 @@ export function OpenPencilHost() {
         ready();
     };
     window.addEventListener("message", receive);
-    const timeout = window.setTimeout(failed, 15000);
+    const timeout = window.setTimeout(() => failed(), 15000);
     return () => {
       window.removeEventListener("message", receive);
       window.clearTimeout(timeout);
     };
-  }, [status, origin, ready, failed]);
+  }, [status, origin, ready, failed, projectSeq]);
   useEffect(() => {
     if (status === "loading" || status === "error") {
       returnButton.current?.focus({ preventScroll: true });
@@ -74,10 +83,47 @@ export function OpenPencilHost() {
           aria-label="关闭编辑器并释放内存"
           title="关闭编辑器并释放内存"
           className={button}
+          disabled={project?.saving}
           onClick={() => void editor.closeOpenPencil()}
         >
           <X size={14} aria-hidden="true" />
         </button>
+        {project && (
+          <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
+            <span className="truncate" title={project.document.title}>
+              {project.document.title}
+            </span>
+            <span className="shrink-0">v{project.document.revision}</span>
+            {project.dirty && (
+              <span
+                role="img"
+                aria-label="未保存"
+                className="size-1.5 shrink-0 rounded-full bg-foreground/50"
+              />
+            )}
+            {project.saving && <output className="shrink-0">保存中…</output>}
+            {(project.circuitOpenReason || project.saveError) && (
+              <span
+                role="alert"
+                className="truncate"
+                title={project.circuitOpenReason ?? project.saveError}
+              >
+                {project.circuitOpenReason ?? project.saveError}
+              </span>
+            )}
+            {project.conflictRevision !== undefined &&
+              !project.circuitOpenReason && (
+                <button
+                  type="button"
+                  className={cn(button, "w-auto shrink-0 px-2")}
+                  disabled={project.saving}
+                  onClick={() => void editor.copyDocument()}
+                >
+                  另存为副本
+                </button>
+              )}
+          </div>
+        )}
         {editor.reopenChat && (
           <button
             type="button"
@@ -93,6 +139,7 @@ export function OpenPencilHost() {
       <div className="relative min-h-0 flex-1">
         {editor.url && (
           <iframe
+            key={session?.seq}
             ref={iframe}
             title="OpenPencil"
             src={editor.url}

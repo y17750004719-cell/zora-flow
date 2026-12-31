@@ -43,6 +43,7 @@ export type WorkflowNodeData = Record<string, unknown> & {
   label: string;
   appId?: WorkflowCanvasNode["data"]["appId"];
   editorMode?: WorkflowCanvasNode["data"]["editorMode"];
+  previewRevision?: WorkflowCanvasNode["data"]["previewRevision"];
   designDocumentId?: WorkflowCanvasNode["data"]["designDocumentId"];
   previewAssetId?: WorkflowCanvasNode["data"]["previewAssetId"];
   sourceRevision?: WorkflowCanvasNode["data"]["sourceRevision"];

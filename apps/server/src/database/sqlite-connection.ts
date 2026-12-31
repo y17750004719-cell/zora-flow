@@ -150,7 +150,7 @@ export function getSqlite(root: string): Database.Database {
   const version = db
     .prepare("SELECT max(version) AS version FROM schema_migrations")
     .get() as { version: number | null };
-  if (version.version && version.version > 4) {
+  if (version.version && version.version > 5) {
     db.close();
     throw new Error("Database schema is newer than this application");
   }
@@ -201,6 +201,15 @@ export function getSqlite(root: string): Database.Database {
   db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (3)").run();
   // Session bindings are JSON-backed, so existing rows need no rewrite.
   db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (4)").run();
+  if ((version.version ?? 0) < 5)
+    db.transaction(() => {
+      db.exec(
+        `CREATE TABLE IF NOT EXISTS "design_documents" (_key TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)), ${columns.map((c) => `"${c}" GENERATED ALWAYS AS (json_extract(data, '$.${c}')) VIRTUAL`).join(",")})`,
+      );
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_design_documents_id ON design_documents(id);
+        CREATE INDEX IF NOT EXISTS idx_design_documents_project_updated ON design_documents(project_id, updated_at)`);
+      db.prepare("INSERT OR IGNORE INTO schema_migrations VALUES (5)").run();
+    }).immediate();
   connections.set(location, db);
   return db;
 }

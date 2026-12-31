@@ -22,6 +22,14 @@ export function thumbnailAssetId(nodes: WorkflowCanvasContent["nodes"]) {
       ) ?? node.data.outputs?.[0];
     if (output?.mimeType.startsWith("image/")) return output.assetId;
   }
+  return (
+    nodes.find(
+      (node) =>
+        node.type === "open-pencil" &&
+        node.data.previewAssetId &&
+        node.data.previewRevision === node.data.sourceRevision,
+    )?.data.previewAssetId ?? undefined
+  );
 }
 
 export async function workflowThumbnail(accessToken: string, assetId?: string) {

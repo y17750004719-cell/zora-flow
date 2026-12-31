@@ -21,4 +21,12 @@ export function workflowThumbnailAssetId(content: unknown): string | undefined {
       outputs[0];
     if (output?.mimeType.startsWith("image/")) return output.assetId;
   }
+  return (
+    parsed.data.nodes.find(
+      (node) =>
+        node.type === "open-pencil" &&
+        node.data.previewAssetId &&
+        node.data.previewRevision === node.data.sourceRevision,
+    )?.data.previewAssetId ?? undefined
+  );
 }

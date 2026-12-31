@@ -1,13 +1,16 @@
 import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
+import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import type { NodeProps } from "@xyflow/react";
-import { useId } from "react";
+import { useState } from "react";
 import { useNodeAuthoritativeSize } from "../hooks/use-sync-node-handle-internals";
 import type { WorkflowNode } from "../types";
+import { useWorkflowCanvas } from "../workflow-context";
 import { WorkflowNodeFrame, WorkflowNodeResizer } from "./workflow-node-frame";
 import { WorkflowNodeLabel } from "./workflow-node-label";
+import { WorkflowPreviewImage } from "./workflow-preview-image";
 
-export const openPencilNodeSize = { width: 248, height: 248 };
+export const openPencilNodeSize = getImageDisplayDimensions("1:1");
 
 export function OpenPencilNode({
   id,
@@ -17,14 +20,26 @@ export function OpenPencilNode({
   height,
 }: NodeProps<WorkflowNode>) {
   const editor = useOpenPencil();
-  const grid = useId();
+  const { updateNodeData } = useWorkflowCanvas();
+  const [missingAsset, setMissingAsset] = useState<string>();
+  const session = editor?.session;
+  const active =
+    session?.kind === "project-document" &&
+    session.binding.nodeId === id &&
+    session.binding.documentId === data.designDocumentId
+      ? session
+      : undefined;
+  const previewPending =
+    !!data.sourceRevision && data.previewRevision !== data.sourceRevision;
+  const previewAssetId = data.previewAssetId;
+  const previewMissing = !!previewAssetId && missingAsset === previewAssetId;
+  const hasPreview = !!previewAssetId && !previewMissing;
   const size = useNodeAuthoritativeSize(
     id,
     width ?? openPencilNodeSize.width,
     height ?? openPencilNodeSize.height,
   );
-  const open = () =>
-    void editor?.openOpenPencil({ source: "node", nodeId: id });
+  const open = () => void editor?.openDocument(id, data.designDocumentId);
   return (
     <WorkflowNodeFrame
       data-node-kind="open-pencil"
@@ -47,73 +62,52 @@ export function OpenPencilNode({
       }
     >
       <WorkflowNodeResizer selected={selected} />
-      <div className="relative size-full overflow-hidden rounded-[8px] bg-muted text-foreground">
-        <svg
-          viewBox="0 0 248 248"
-          className="pointer-events-none size-full"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern
-              id={grid}
-              width="16"
-              height="16"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M16 0H0V16"
-                fill="none"
-                stroke="currentColor"
-                opacity=".07"
-              />
-            </pattern>
-          </defs>
-          <rect width="248" height="248" fill={`url(#${grid})`} />
-          <rect
-            x="34"
-            y="42"
-            width="180"
-            height="164"
-            rx="10"
-            className="fill-card stroke-foreground/15"
+      <div
+        className="workflow-generator-preview relative"
+        data-empty={!hasPreview}
+        title={
+          previewPending
+            ? "封面待更新"
+            : previewMissing
+              ? "封面暂不可用"
+              : undefined
+        }
+      >
+        {hasPreview ? (
+          <WorkflowPreviewImage
+            key={previewAssetId}
+            assetId={previewAssetId}
+            mimeType="image/png"
+            alt={`${data.label}封面`}
+            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+              const aspectRatio = `${naturalWidth}:${naturalHeight}`;
+              if (
+                naturalWidth > 0 &&
+                naturalHeight > 0 &&
+                aspectRatio !== data.aspectRatio
+              )
+                updateNodeData(id, { aspectRatio });
+            }}
+            onError={() => {
+              setMissingAsset(previewAssetId);
+              if (data.aspectRatio !== undefined)
+                updateNodeData(id, { aspectRatio: undefined });
+            }}
+            className="pointer-events-none h-full w-full object-contain"
           />
-          <rect
-            x="50"
-            y="60"
-            width="66"
-            height="44"
-            rx="6"
-            fill="none"
-            stroke="currentColor"
-            strokeDasharray="3 3"
-            opacity=".45"
+        ) : null}
+        {active?.dirty && (
+          <span
+            role="img"
+            aria-label="未保存"
+            className="pointer-events-none absolute right-2 top-2 size-1.5 rounded-full bg-foreground/50"
           />
-          <circle
-            cx="158"
-            cy="82"
-            r="21"
-            fill="none"
-            stroke="currentColor"
-            opacity=".65"
-          />
-          <path
-            d="M52 152C88 112 134 176 192 128"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path
-            d="M52 179H137M52 191H103"
-            stroke="currentColor"
-            strokeWidth="6"
-            strokeLinecap="round"
-            opacity=".18"
-          />
-        </svg>
-        <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-background/90 px-2 py-1 text-[10px]">
-          应用入口
-        </span>
+        )}
+        {active?.saving && (
+          <output className="pointer-events-none absolute inset-0 grid place-items-center bg-background/80 text-xs">
+            保存中…
+          </output>
+        )}
         {editor?.bundleError && (
           <p className="pointer-events-none absolute inset-x-2 bottom-2 rounded-md bg-background/95 p-2 text-xs">
             {editor.bundleError}

@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 describe("SQLite Zora migration", () => {
-  it("adds v4 without rewriting historical session documents", async () => {
+  it("adds v4 and v5 without rewriting historical session documents", async () => {
     const root = await mkdtemp(join(tmpdir(), "zora-sqlite-v3-"));
     roots.push(root);
     const database = getSqlite(root);
@@ -32,24 +32,44 @@ describe("SQLite Zora migration", () => {
     database
       .prepare("INSERT INTO chat_sessions (_key, data) VALUES (?, ?)")
       .run("session", session);
-    database.prepare("DELETE FROM schema_migrations WHERE version = 4").run();
+    database.exec(
+      "DROP TABLE design_documents; DELETE FROM schema_migrations WHERE version >= 4",
+    );
     closeSqlite(root);
     const migrated = getSqlite(root);
     expect(
       migrated
         .prepare("SELECT version FROM schema_migrations ORDER BY version")
         .all(),
-    ).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+    ).toEqual([
+      { version: 1 },
+      { version: 2 },
+      { version: 3 },
+      { version: 4 },
+      { version: 5 },
+    ]);
     expect(
       migrated
         .prepare("SELECT data FROM chat_sessions WHERE _key = 'session'")
         .get(),
     ).toEqual({ data: session });
+    expect(migrated.prepare("SELECT * FROM design_documents").all()).toEqual(
+      [],
+    );
+    expect(
+      migrated.prepare("PRAGMA index_list('design_documents')").all(),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "idx_design_documents_project_updated",
+        }),
+      ]),
+    );
     closeSqlite(root);
     expect(
       getSqlite(root)
         .prepare(
-          "SELECT count(*) AS count FROM schema_migrations WHERE version = 4",
+          "SELECT count(*) AS count FROM schema_migrations WHERE version = 5",
         )
         .get(),
     ).toEqual({ count: 1 });

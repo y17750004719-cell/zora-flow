@@ -14,6 +14,7 @@ import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { SIDEBAR_MAX } from "@/hooks/use-sidebar-resize";
+import { createOpenPencilDocument } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import {
   type Edge,
@@ -24,7 +25,10 @@ import {
   useNodesInitialized,
   useReactFlow,
 } from "@xyflow/react";
-import { isLayerDecompositionOnlyModel } from "@zora/shared";
+import {
+  type OpenPencilDocument,
+  isLayerDecompositionOnlyModel,
+} from "@zora/shared";
 import { useReducedMotion } from "framer-motion";
 import { Boxes, FileText, ImageUp, Sparkles, Video, X } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -67,6 +71,17 @@ import { WorkflowWorkspaceChrome } from "./workflow-workspace-chrome";
 const EDGE_TYPES = { default: WorkflowFlowEdge };
 const MULTI_SELECTION_KEYS = ["Shift", "Meta", "Control"];
 
+function designNodeData(document: OpenPencilDocument) {
+  return {
+    label: document.title,
+    editorMode: "document" as const,
+    designDocumentId: document.id,
+    sourceRevision: document.revision,
+    previewAssetId: document.previewAssetId ?? undefined,
+    previewRevision: document.previewRevision,
+  };
+}
+
 function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const {
     canvas,
@@ -97,6 +112,16 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   } | null>(null);
   const closeNodeMenu = useCallback(() => setNodeMenu(null), []);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const figInputRef = useRef<HTMLInputElement>(null);
+  const importPosition = useRef<XYPosition | null>(null);
+  const creatingDesign = useRef(false);
+  const canvasMounted = useRef(false);
+  useEffect(() => {
+    canvasMounted.current = true;
+    return () => {
+      canvasMounted.current = false;
+    };
+  }, []);
   const composerBoundaryRef = useRef<HTMLDivElement>(null);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -235,12 +260,26 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     restoreDraft,
     discardDraft,
   } = useWorkflowPersistence(
-    props,
+    { canvas, accessToken },
     graph,
     history.acceptExternal,
     history.layerHistoryAssetIds,
     onAgentNodesAdded,
   );
+
+  const guardBeforeLeave = editor?.guardBeforeLeave;
+  const flushBeforeLeave = useCallback(async () => {
+    await flush();
+    await guardBeforeLeave?.();
+  }, [flush, guardBeforeLeave]);
+  useEffect(() => {
+    const ref = props.beforeLeaveRef;
+    if (!ref) return;
+    ref.current = flushBeforeLeave;
+    return () => {
+      if (ref.current === flushBeforeLeave) ref.current = null;
+    };
+  }, [props.beforeLeaveRef, flushBeforeLeave]);
 
   const { selectOutput } = useWorkflowMedia(graph);
   const { uploadImage, uploadAsset, appendImage, insertPersistedImageNode } =
@@ -318,6 +357,44 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     setViewport: moveViewport,
   } = useReactFlow<WorkflowNode, Edge>();
   const canvasEntry = editor?.canvasEntry;
+  const reportDesignError = useToast(true)?.error;
+  const addDesignNode = useCallback(
+    (document: OpenPencilDocument, at?: XYPosition) => {
+      if (!canvasMounted.current) return;
+      const nodeId = addNode("open-pencil", at, designNodeData(document));
+      if (!nodeId) {
+        reportDesignError?.("画布已满，无法添加设计稿节点。");
+        return;
+      }
+      void flush().catch((error: unknown) =>
+        reportDesignError?.(
+          error instanceof Error ? error.message : "设计稿节点保存失败。",
+        ),
+      );
+    },
+    [addNode, flush, reportDesignError],
+  );
+  const createDesignNode = async (at: XYPosition, file?: File) => {
+    if (creatingDesign.current || nodesRef.current.length >= 500) {
+      reportDesignError?.("画布已满或正在添加设计稿。");
+      return;
+    }
+    creatingDesign.current = true;
+    try {
+      const document = await createOpenPencilDocument(
+        accessToken,
+        canvas.projectId,
+        file,
+      );
+      addDesignNode(document, at);
+    } catch (error) {
+      reportDesignError?.(
+        error instanceof Error ? error.message : "无法添加设计稿。",
+      );
+    } finally {
+      creatingDesign.current = false;
+    }
+  };
   const setNodes = graph.setNodes;
   useEffect(() => {
     if (!canvasEntry) return;
@@ -329,6 +406,45 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       const focus = document.activeElement;
       return {
         ...entry,
+        resolveDocument: async () => {
+          const node = nodesRef.current.find(
+            (item) => item.id === entry.nodeId && item.type === "open-pencil",
+          );
+          if (!node) throw new Error("设计稿节点已移除。");
+          let documentId = node.data.designDocumentId;
+          if (!documentId) {
+            const blank = await createOpenPencilDocument(
+              accessToken,
+              canvas.projectId,
+            );
+            if (
+              !canvasMounted.current ||
+              !nodesRef.current.some((item) => item.id === node.id)
+            )
+              throw new Error("设计稿节点已移除。");
+            documentId = blank.id;
+            updateNodeData(node.id, designNodeData(blank));
+            await flush();
+          }
+          return {
+            accessToken,
+            projectId: canvas.projectId,
+            canvasId: canvas.id,
+            nodeId: node.id,
+            documentId,
+            onCopy: addDesignNode,
+            onDocument: (document) => {
+              if (!canvasMounted.current) return;
+              for (const item of nodesRef.current) {
+                if (
+                  item.data.designDocumentId === document.id &&
+                  (item.data.sourceRevision ?? 0) <= document.revision
+                )
+                  updateNodeData(item.id, designNodeData(document));
+              }
+            },
+          };
+        },
         beforeEnter: async () => {
           closeNodeMenu();
           setEdgeCut(null);
@@ -373,6 +489,10 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       if (canvasEntry.current === enhance) canvasEntry.current = null;
     };
   }, [
+    accessToken,
+    addDesignNode,
+    canvas.id,
+    canvas.projectId,
     canvasEntry,
     closeNodeMenu,
     flush,
@@ -380,6 +500,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     moveViewport,
     nodesRef,
     setNodes,
+    updateNodeData,
   ]);
   const getCanvasVisibleBounds = useCallback(() => {
     const viewport = getViewport();
@@ -583,10 +704,10 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
               return;
             event.preventDefault();
             event.stopPropagation();
-            void editor?.openOpenPencil({
-              source: "node",
-              nodeId: selected[0].id,
-            });
+            void editor?.openDocument(
+              selected[0].id,
+              selected[0].data.designDocumentId,
+            );
           }}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         >
@@ -729,7 +850,26 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                             id: "open-pencil",
                             label: "OpenPencil",
                             icon: <OpenPencilIcon className="size-4" />,
-                            onSelect: () => createNodeFromMenu("open-pencil"),
+                            children: [
+                              {
+                                id: "open-pencil-blank",
+                                label: "新建空白设计稿",
+                                onSelect: () => {
+                                  closeNodeMenu();
+                                  void createDesignNode(nodeMenu.flowPosition);
+                                },
+                              },
+                              {
+                                id: "open-pencil-import",
+                                label: "导入本地 .fig 文件",
+                                onSelect: () => {
+                                  importPosition.current =
+                                    nodeMenu.flowPosition;
+                                  closeNodeMenu();
+                                  figInputRef.current?.click();
+                                },
+                              },
+                            ],
                           },
                         ],
                       },
@@ -804,7 +944,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           getCanvasVisibleBounds={getCanvasVisibleBounds}
           images={images}
           selectedImageIds={selectedImageIds}
-          flush={flush}
+          flush={flushBeforeLeave}
           beforeSend={async () => {
             const replacements = await refreshAll();
             await flush();
@@ -854,6 +994,22 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             event.currentTarget.value = "";
           }}
         />
+        {editor && (
+          <input
+            ref={figInputRef}
+            type="file"
+            accept=".fig"
+            aria-label="导入本地 .fig 文件"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              const position = importPosition.current;
+              event.currentTarget.value = "";
+              importPosition.current = null;
+              if (file && position) void createDesignNode(position, file);
+            }}
+          />
+        )}
         <CanvasEmptyHint
           empty={nodes.length === 0}
           onOpenChat={() => setChatOpen(true)}
