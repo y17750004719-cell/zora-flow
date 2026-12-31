@@ -109,3 +109,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 The Codex and ACP event mappers and native chat tool summary and tool line also adapt stablyai/orca at `4182feee1eec6adb631e6157673b8d93bd1b4c80` (MIT, Copyright (c) 2026 Lovecast Inc.).
+
+## OpenPencil and Noto Sans SC
+
+- OpenPencil v0.19.0, commit `67542b8ea4c1311acab0dc5c2ff3a8d8a0c34294`, is licensed under MIT. The original license is distributed as `integrations/open-pencil/dist/LICENSE`. [OpenPencil source](https://github.com/open-pencil/open-pencil/tree/v0.19.0)
+- Noto Sans SC 2.004 is licensed under SIL Open Font License 1.1. Copyright 2014–2021 Adobe, with Reserved Font Name “Source”. The original license is distributed as `integrations/open-pencil/dist/NotoSansSC-OFL.txt`. [Noto CJK Sans2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004)

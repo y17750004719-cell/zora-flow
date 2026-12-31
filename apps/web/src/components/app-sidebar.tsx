@@ -5,9 +5,12 @@ import { Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
 import { ZoraLogo } from "@/components/icons/zora-logo";
 import { ThemeToggleButton } from "@/components/theme-toggle-button";
+import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import { cn } from "@/lib/utils";
+import { Fragment } from "react";
 
 // ---------------------------------------------------------------------------
 // Nav item definitions
@@ -147,6 +150,7 @@ function MobileBottomBar() {
         );
       })}
 
+      <OpenPencilNavButton />
       <ThemeToggleButton />
 
       {/* Settings in bottom bar */}
@@ -182,6 +186,43 @@ function MobileBottomBar() {
 // AppSidebar (desktop: icon rail, mobile: bottom nav bar)
 // ---------------------------------------------------------------------------
 
+function OpenPencilNavButton() {
+  const editor = useOpenPencil();
+  if (!editor) return null;
+  const visible = editor.status !== "idle" && editor.status !== "hidden-alive";
+  const alive = editor.status === "open" || editor.status === "hidden-alive";
+  return (
+    <button
+      type="button"
+      title={alive ? "OpenPencil · 正在运行" : "OpenPencil"}
+      aria-label="OpenPencil"
+      aria-pressed={visible}
+      className={cn(
+        "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.055] hover:text-foreground focus-visible:outline focus-visible:outline-foreground/50 md:h-9 md:w-9",
+        alive && "bg-foreground/[0.08] text-foreground",
+      )}
+      onClick={(event) => {
+        if (visible) editor.hideOpenPencil();
+        else {
+          const button = event.currentTarget;
+          void editor.openOpenPencil({
+            source: "sidebar",
+            onAfterReturn: () => button.focus({ preventScroll: true }),
+          });
+        }
+      }}
+    >
+      <OpenPencilIcon className="size-5" />
+      {alive && (
+        <span
+          aria-hidden="true"
+          className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-green-500"
+        />
+      )}
+    </button>
+  );
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
 
@@ -214,7 +255,10 @@ export function AppSidebar() {
 
         {/* Top nav items */}
         {TOP_NAV_ITEMS.map((item) => (
-          <NavButton key={item.href} item={item} active={isActive(item.href)} />
+          <Fragment key={item.href}>
+            <NavButton item={item} active={isActive(item.href)} />
+            {item.href === "/projects" && <OpenPencilNavButton />}
+          </Fragment>
         ))}
 
         {/* Spacer pushes bottom section down */}

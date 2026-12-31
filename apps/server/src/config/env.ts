@@ -143,6 +143,8 @@ export type ServerEnv = {
   agentModel: string;
   providerConnections: ProviderConnection[];
   localStorageRoot: string;
+  openPencilRoot?: string;
+  openPencilPort?: number;
   port: number;
   version: string;
   skillsRoot?: string;
@@ -162,7 +164,7 @@ function positiveWorkerInteger(value?: number | string) {
 export function loadServerEnv(
   overrides: Partial<ServerEnv> = {},
   source: NodeJS.ProcessEnv = process.env,
-): ServerEnv {
+): ServerEnv & Required<Pick<ServerEnv, "openPencilRoot" | "openPencilPort">> {
   const dataRoot = resolveDataRoot(
     overrides.dataRoot ?? envValue(source, "LOOMIC_DATA_ROOT"),
   );
@@ -215,6 +217,15 @@ export function loadServerEnv(
 
   return {
     dataRoot,
+    openPencilRoot:
+      overrides.openPencilRoot ??
+      normalizeOptionalString(source.ZORA_OPEN_PENCIL_DIR) ??
+      join(PROJECT_ROOT, "integrations", "open-pencil"),
+    openPencilPort:
+      overrides.openPencilPort ??
+      (normalizeOptionalString(source.ZORA_OPEN_PENCIL_PORT) === undefined
+        ? 3002
+        : Number(source.ZORA_OPEN_PENCIL_PORT)),
     ...(adminCleanupToken ? { adminCleanupToken } : {}),
     authMode: "local",
     agentBackendMode:

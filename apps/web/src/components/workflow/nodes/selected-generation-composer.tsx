@@ -24,7 +24,7 @@ export function SelectedGenerationComposer({
     if (selected)
       return state.nodeLookup.get(selected.id) as InternalNode<WorkflowNode>;
   });
-  if (!node || overlayBlocked) return null;
+  if (!node || overlayBlocked || node.type === "open-pencil") return null;
   if (node.type === "text") {
     return (
       <TextNodeOverlay

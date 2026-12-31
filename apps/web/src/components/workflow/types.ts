@@ -41,6 +41,11 @@ export type WorkflowNodeData = Record<string, unknown> & {
   mjRunKey?: string | undefined;
   mjProgress?: string | undefined;
   label: string;
+  appId?: WorkflowCanvasNode["data"]["appId"];
+  editorMode?: WorkflowCanvasNode["data"]["editorMode"];
+  designDocumentId?: WorkflowCanvasNode["data"]["designDocumentId"];
+  previewAssetId?: WorkflowCanvasNode["data"]["previewAssetId"];
+  sourceRevision?: WorkflowCanvasNode["data"]["sourceRevision"];
   origin?: "agent" | undefined;
   duration?: number | undefined;
   enableAudio?: boolean | undefined;

@@ -1,0 +1,67 @@
+diff --git a/packages/core/src/text/fallbacks.ts b/packages/core/src/text/fallbacks.ts
+index 3b36e2d..839cf3d 100644
+--- a/packages/core/src/text/fallbacks.ts
++++ b/packages/core/src/text/fallbacks.ts
+@@ -188,12 +188,12 @@ export function fontFallbackManifest(
+   return {
+     cjk: {
+       script: 'cjk',
+-      localFamilies: cjkLocalFallbackFamilies(userAgent),
++      localFamilies: ['Noto Sans SC', ...cjkLocalFallbackFamilies(userAgent)],
+       remoteFamilies: [...CJK_GOOGLE_FONTS]
+     },
+     'cjk-sc': {
+       script: 'cjk-sc',
+-      localFamilies: cjkScriptLocalFallbackFamilies('cjk-sc', userAgent),
++      localFamilies: ['Noto Sans SC', ...cjkScriptLocalFallbackFamilies('cjk-sc', userAgent)],
+       remoteFamilies: CJK_SCRIPT_REMOTE_FAMILIES['cjk-sc']
+     },
+     'cjk-tc': {
+diff --git a/src/app/editor/fonts/index.ts b/src/app/editor/fonts/index.ts
+index 47164e9..639851f 100644
+--- a/src/app/editor/fonts/index.ts
++++ b/src/app/editor/fonts/index.ts
+@@ -89,7 +89,29 @@ function configureTauriFontCache() {
+ 
+ fontManager.setWebFontStore(appWebFontStore())
+ configureTauriFontCache()
+-if (!isTauri()) fontManager.setWebFontFetch(browserWebFontFetch)
++if (!isTauri()) {
++  fontManager.setWebFontFetch(browserWebFontFetch)
++  const family = 'Noto Sans SC'
++  fontManager.setHostFontCatalog([{
++    family,
++    faces: [
++      { style: 'Regular', weight: 400, italic: false },
++      { style: 'Bold', weight: 700, italic: false }
++    ]
++  }])
++  let request: Promise<ArrayBuffer> | undefined
++  fontManager.setHostFontLoader(async (name, style) => {
++    if (name !== family || (style !== 'Regular' && style !== 'Bold')) return null
++    request ??= fetch(`${import.meta.env.BASE_URL}NotoSansSC-VF.ttf`).then((response) => {
++      if (!response.ok) throw new Error(`Noto Sans SC: HTTP ${response.status}`)
++      return response.arrayBuffer()
++    }).catch((error) => {
++      request = undefined
++      throw error
++    })
++    return request
++  })
++}
+ 
+ let tauriFontsCache: HostFontFamily[] | null = null
+ let tauriFontsPromise: Promise<HostFontFamily[]> | null = null
+diff --git a/vite/pwa.ts b/vite/pwa.ts
+index 0fe5a16..da7abd5 100644
+--- a/vite/pwa.ts
++++ b/vite/pwa.ts
+@@ -32,7 +32,7 @@ export function openPencilPwaPlugin({ disable = false }: { disable?: boolean } =
+       // reports anyway.
+       sourcemap: false,
+       globPatterns: ['**/*.{js,css,html,wasm,png,svg,ico,ttf,webmanifest}'],
+-      globIgnores: ['assets/shiki/**']
++      globIgnores: ['assets/shiki/**', 'NotoSansSC-VF.ttf']
+     },
+     manifest: {
+       name: 'OpenPencil',

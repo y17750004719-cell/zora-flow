@@ -8,6 +8,7 @@ import { useLatestRef } from "../hooks/use-latest-ref";
 
 import { useCallback, useRef, useState } from "react";
 
+import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import type {
   CanvasVisibleBounds,
   ImageArtifact,
@@ -263,6 +264,7 @@ export function ChatSidebar({
     ],
   );
 
+  const setChatResizing = useOpenPencil()?.setChatResizing;
   const {
     sidebarWidth,
     sidebarMin: SIDEBAR_MIN,
@@ -270,7 +272,7 @@ export function ChatSidebar({
     handleMouseDown,
     handleTouchStart,
     handleResizeKeyDown,
-  } = useSidebarResize(onWidthChange);
+  } = useSidebarResize(onWidthChange, setChatResizing);
 
   const {
     handleSend,

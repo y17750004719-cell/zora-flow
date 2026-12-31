@@ -5,10 +5,11 @@ import {
   Hand,
   ImageUp,
   MousePointer2,
+  Plus,
   Sparkles,
   Video,
 } from "lucide-react";
-import type { Ref } from "react";
+import type { MouseEvent, Ref } from "react";
 
 export type CanvasTool = "hand" | "selection" | "image";
 type ToolGroup =
@@ -43,6 +44,7 @@ export function CanvasToolbar({
   onCreateImage,
   onCreateVideo,
   onCreateText,
+  onAddNode,
   workflowTools,
   chatOpen = false,
   sidebarWidth = 400,
@@ -53,6 +55,7 @@ export function CanvasToolbar({
   onCreateImage: () => void;
   onCreateVideo: () => void;
   onCreateText?: () => void;
+  onAddNode?: (event: MouseEvent<HTMLButtonElement>) => void;
   workflowTools?: {
     type: string;
     label: string;
@@ -122,6 +125,19 @@ export function CanvasToolbar({
         </button>
       ))}
       <div className="mx-0.5 h-6 w-px bg-border" />
+      {onAddNode && (
+        <button
+          type="button"
+          title="添加节点"
+          aria-label="添加节点"
+          aria-haspopup="menu"
+          data-node-menu-trigger
+          className={iconButtonClass}
+          onClick={onAddNode}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+        </button>
+      )}
       {onCreateText && (
         <button
           type="button"

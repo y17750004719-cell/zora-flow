@@ -78,3 +78,5 @@ CODE_REVIEW_*.md
 # Local database maintenance backups (contain credentials and conversation data)
 /data-backups/
 /data-before-restore-*/
+
+/integrations/open-pencil/dist/

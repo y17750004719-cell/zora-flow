@@ -3,6 +3,7 @@ import {
   isLayerFrameCompositeFresh,
 } from "../layer-frame.js";
 import type { MjResult } from "../midjourney/schema.js";
+import { OPEN_PENCIL_NODE_TYPE } from "./open-pencil.js";
 import type {
   WorkflowCanvasEdge,
   WorkflowCanvasNode,
@@ -175,6 +176,8 @@ export function isValidWorkflowConnection(
     !source ||
     !target ||
     source.id === target.id ||
+    source.type === OPEN_PENCIL_NODE_TYPE ||
+    target.type === OPEN_PENCIL_NODE_TYPE ||
     source.type === "image-preview" ||
     source.type === "video-generator" ||
     target.type === "image-input" ||

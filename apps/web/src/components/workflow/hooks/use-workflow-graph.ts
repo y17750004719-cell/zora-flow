@@ -21,10 +21,13 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import {
+  OPEN_PENCIL_APP_ID,
+  OPEN_PENCIL_NODE_TYPE,
   type WorkflowCanvasDetail,
   isValidWorkflowConnection,
 } from "@zora/shared";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { openPencilNodeSize } from "../nodes/open-pencil-node";
 import { textNodeSize } from "../nodes/text-node";
 import type {
   WorkflowNode,
@@ -79,8 +82,15 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
     () =>
       canvas.content.nodes.map(({ width, height, ...node }) => ({
         ...node,
-        ...(width !== undefined ? { width } : {}),
-        ...(height !== undefined ? { height } : {}),
+        ...(node.type === OPEN_PENCIL_NODE_TYPE
+          ? {
+              width: width ?? openPencilNodeSize.width,
+              height: height ?? openPencilNodeSize.height,
+            }
+          : {
+              ...(width !== undefined ? { width } : {}),
+              ...(height !== undefined ? { height } : {}),
+            }),
         type: node.type,
         data: node.data as WorkflowNodeData,
       })),
@@ -415,17 +425,19 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         .find((n) => n.type === type)
         ?.initialData() ?? {
         label:
-          type === "midjourney-generator" || type === "midjourney-result"
-            ? "Midjourney"
-            : type === "image-input"
-              ? "图片素材"
-              : type === "image-generator"
-                ? "图片生成"
-                : type === "video-generator"
-                  ? "视频生成"
-                  : type === "text"
-                    ? "文本"
-                    : "图片预览",
+          type === OPEN_PENCIL_NODE_TYPE
+            ? "OpenPencil"
+            : type === "midjourney-generator" || type === "midjourney-result"
+              ? "Midjourney"
+              : type === "image-input"
+                ? "图片素材"
+                : type === "image-generator"
+                  ? "图片生成"
+                  : type === "video-generator"
+                    ? "视频生成"
+                    : type === "text"
+                      ? "文本"
+                      : "图片预览",
         ...(type === "midjourney-generator"
           ? {
               mjParams: {
@@ -442,6 +454,9 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
               status: "idle" as const,
             }
           : {}),
+        ...(type === OPEN_PENCIL_NODE_TYPE
+          ? { appId: OPEN_PENCIL_APP_ID, editorMode: "launcher" as const }
+          : {}),
         ...(type === "text" ? { text: "", prompt: "" } : {}),
         ...(type === "image-generator" || type === "video-generator"
           ? {
@@ -453,13 +468,15 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
           : {}),
       };
       const size =
-        type === "text"
-          ? textNodeSize
-          : type === "video-generator"
-            ? getVideoDisplayDimensions("16:9")
-            : getImageDisplayDimensions(
-                (atPosition && data.aspectRatio) || "1:1",
-              );
+        type === OPEN_PENCIL_NODE_TYPE
+          ? openPencilNodeSize
+          : type === "text"
+            ? textNodeSize
+            : type === "video-generator"
+              ? getVideoDisplayDimensions("16:9")
+              : getImageDisplayDimensions(
+                  (atPosition && data.aspectRatio) || "1:1",
+                );
       let position: XYPosition;
       if (atPosition) {
         position = {
@@ -485,7 +502,7 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         type,
         position,
         data,
-        ...(type === "text" ? size : {}),
+        ...(type === "text" || type === OPEN_PENCIL_NODE_TYPE ? size : {}),
       };
       next.selected = true;
       const updated = [

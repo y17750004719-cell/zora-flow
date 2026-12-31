@@ -9,8 +9,11 @@ import { SelectedGenerationComposer } from "../nodes/selected-generation-compose
 import { TextNode } from "../nodes/text-node";
 import { UnknownWorkflowNode, addonNodeTypes } from "./addon-node-adapters";
 
+import { OpenPencilNode } from "../nodes/open-pencil-node";
+
 const knownNodeTypes: NodeTypes = {
   ...addonNodeTypes,
+  "open-pencil": OpenPencilNode,
   "midjourney-generator": MidjourneyNode,
   "midjourney-result": MidjourneyNode,
   "image-input": ImageInputNode,

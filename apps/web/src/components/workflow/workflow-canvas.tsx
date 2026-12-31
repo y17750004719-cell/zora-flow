@@ -1,15 +1,20 @@
 "use client";
 import { resolveCanvasSurfaceTheme } from "@/components/agent-bot-avatar";
 import { CanvasEmptyHint } from "@/components/canvas-empty-hint";
-import { CanvasNodeMenu } from "@/components/canvas/canvas-node-menu";
+import {
+  CanvasNodeMenu,
+  type CanvasNodeMenuItem,
+} from "@/components/canvas/canvas-node-menu";
 import {
   type CanvasTool,
   CanvasToolbar,
 } from "@/components/canvas/canvas-toolbar";
+import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { SIDEBAR_MAX } from "@/hooks/use-sidebar-resize";
+import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import {
   type Edge,
   ReactFlow,
@@ -21,7 +26,7 @@ import {
 } from "@xyflow/react";
 import { isLayerDecompositionOnlyModel } from "@zora/shared";
 import { useReducedMotion } from "framer-motion";
-import { FileText, ImageUp, Sparkles, Video, X } from "lucide-react";
+import { Boxes, FileText, ImageUp, Sparkles, Video, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEdgeBoxSelection } from "./hooks/use-edge-box-selection";
@@ -108,6 +113,19 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     position: { x: number; y: number };
   } | null>(null);
   const rightInset = breakpoint === "desktop" && chatOpen ? sidebarWidth : 0;
+  const editor = useOpenPencil();
+  const openPencilOpen =
+    !!editor && editor.status !== "idle" && editor.status !== "hidden-alive";
+  const setChatRightInset = editor?.setChatRightInset;
+  const setReopenChat = editor?.setReopenChat;
+  useEffect(() => {
+    setChatRightInset?.(rightInset);
+    return () => setChatRightInset?.(0);
+  }, [rightInset, setChatRightInset]);
+  useEffect(() => {
+    setReopenChat?.(() => (chatOpen ? null : () => setChatOpen(true)));
+    return () => setReopenChat?.(null);
+  }, [chatOpen, setReopenChat]);
   const rightInsetRef = useRef(rightInset);
   rightInsetRef.current = rightInset;
   const graph = useWorkflowGraph(canvas, rightInset);
@@ -293,10 +311,76 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   runNodeRef.current = runNode;
   useWorkflowRecovery(props, graph);
   useJobPolling(accessToken, graph, addonHost);
-  const { fitView, getViewport, screenToFlowPosition } = useReactFlow<
-    WorkflowNode,
-    Edge
-  >();
+  const {
+    fitView,
+    getViewport,
+    screenToFlowPosition,
+    setViewport: moveViewport,
+  } = useReactFlow<WorkflowNode, Edge>();
+  const canvasEntry = editor?.canvasEntry;
+  const setNodes = graph.setNodes;
+  useEffect(() => {
+    if (!canvasEntry) return;
+    const enhance: NonNullable<typeof canvasEntry.current> = (entry) => {
+      const viewport = getViewport();
+      const selectedIds = new Set(
+        nodesRef.current.filter((node) => node.selected).map((node) => node.id),
+      );
+      const focus = document.activeElement;
+      return {
+        ...entry,
+        beforeEnter: async () => {
+          closeNodeMenu();
+          setEdgeCut(null);
+          setReferenceSelection(null);
+          await flush();
+          await entry.beforeEnter?.();
+        },
+        onAfterReturn: () => {
+          const section = canvasPasteTargetRef.current;
+          if (!section?.isConnected) return;
+          void moveViewport?.(viewport);
+          setNodes((items) =>
+            items.map((node) =>
+              node.selected === selectedIds.has(node.id)
+                ? node
+                : { ...node, selected: selectedIds.has(node.id) },
+            ),
+          );
+          requestAnimationFrame(() => {
+            if (
+              entry.nodeId &&
+              !nodesRef.current.some((node) => node.id === entry.nodeId)
+            ) {
+              section.focus({ preventScroll: true });
+            } else if (entry.onAfterReturn) {
+              entry.onAfterReturn();
+            } else if (
+              focus instanceof HTMLElement &&
+              focus.isConnected &&
+              section.contains(focus)
+            ) {
+              focus.focus({ preventScroll: true });
+            } else {
+              section.focus({ preventScroll: true });
+            }
+          });
+        },
+      };
+    };
+    canvasEntry.current = enhance;
+    return () => {
+      if (canvasEntry.current === enhance) canvasEntry.current = null;
+    };
+  }, [
+    canvasEntry,
+    closeNodeMenu,
+    flush,
+    getViewport,
+    moveViewport,
+    nodesRef,
+    setNodes,
+  ]);
   const getCanvasVisibleBounds = useCallback(() => {
     const viewport = getViewport();
     const rect = canvasPasteTargetRef.current?.getBoundingClientRect();
@@ -338,6 +422,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     setNodeMenu,
     closeNodeMenu,
     setImageImportError,
+    openPencilOpen,
     exitEdit,
     frameDnd,
   });
@@ -351,6 +436,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     canOpenNodeMenu,
     handleCanvasDoubleClick,
     createNodeFromMenu,
+    openToolbarNodeMenu,
     importImage,
     handleCanvasPaste,
     focusCanvasPasteTarget,
@@ -480,6 +566,28 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           tabIndex={-1}
           onPaste={handleCanvasPaste}
           onDoubleClick={handleCanvasDoubleClick}
+          inert={openPencilOpen}
+          onKeyDownCapture={(event) => {
+            if (
+              event.key !== "Enter" ||
+              event.repeat ||
+              event.nativeEvent.isComposing ||
+              !(event.target instanceof Element) ||
+              event.target.closest(
+                "input, textarea, button, [contenteditable=true], [role=menu]",
+              )
+            )
+              return;
+            const selected = nodesRef.current.filter((node) => node.selected);
+            if (selected.length !== 1 || selected[0]?.type !== "open-pencil")
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            void editor?.openOpenPencil({
+              source: "node",
+              nodeId: selected[0].id,
+            });
+          }}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         >
           {/* Keep node controls in the canvas layer below the Agent sidebar. */}
@@ -535,7 +643,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
               viewportMotionHandlers.onMoveStart(event, viewport);
             }}
             isValidConnection={isValidConnection}
-            deleteKeyCode={["Backspace", "Delete"]}
+            deleteKeyCode={openPencilOpen ? null : ["Backspace", "Delete"]}
             onBeforeDelete={async ({ nodes, edges }) => {
               const frameId = frameDnd.editingFrameId;
               if (!nodes.some(({ id }) => id === frameId)) return true;
@@ -610,6 +718,23 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                   icon: <FileText className="size-4" />,
                   onSelect: () => createNodeFromMenu("text"),
                 },
+                ...(editor
+                  ? ([
+                      {
+                        id: "applications",
+                        label: "应用",
+                        icon: <Boxes className="size-4" />,
+                        children: [
+                          {
+                            id: "open-pencil",
+                            label: "OpenPencil",
+                            icon: <OpenPencilIcon className="size-4" />,
+                            onSelect: () => createNodeFromMenu("open-pencil"),
+                          },
+                        ],
+                      },
+                    ] satisfies CanvasNodeMenuItem[])
+                  : []),
                 ...enabledAddonNodes.map((node) => ({
                   id: node.type,
                   label: node.menuLabel,
@@ -691,7 +816,9 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           toolbarRef={toolbarRef}
           bottomBarControlsRef={bottomBarControlsRef}
           topLeftChromeRef={topLeftChromeRef}
-          overlayBlocked={chatOpen && breakpoint !== "desktop"}
+          overlayBlocked={
+            openPencilOpen || (chatOpen && breakpoint !== "desktop")
+          }
           canvasSurfaceTheme={resolveCanvasSurfaceTheme(
             backgroundColor,
             resolvedTheme,
@@ -710,6 +837,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           }))}
           onCreateVideo={() => createToolbarNode("video-generator")}
           onCreateText={() => createToolbarNode("text")}
+          onAddNode={openToolbarNodeMenu}
           chatOpen={chatOpen && breakpoint === "desktop"}
           sidebarWidth={sidebarWidth}
         />

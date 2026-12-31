@@ -87,6 +87,7 @@ import {
   type ThreadService,
   createThreadService,
 } from "./features/chat/thread-service.js";
+import { unavailableOpenPencil } from "./features/editors/open-pencil-static-server.js";
 import {
   type JobService,
   createJobService,
@@ -118,6 +119,7 @@ import { registerJobRoutes } from "./http/jobs.js";
 import { registerLayerDecompositionRoutes } from "./http/layer-decomposition.js";
 import { registerLayerFrameRoutes } from "./http/layer-frames.js";
 import { registerModelRoutes } from "./http/models.js";
+import { registerOpenPencilRoutes } from "./http/open-pencil.js";
 import { registerProjectRoutes } from "./http/projects.js";
 import { registerProviderSettingsRoutes } from "./http/provider-settings.js";
 import { registerRunRoutes } from "./http/runs.js";
@@ -138,6 +140,7 @@ import { CanvasEventBuffer } from "./ws/event-buffer.js";
 import { registerWsRoute } from "./ws/handler.js";
 
 export type BuildAppOptions = {
+  openPencilStatus?: ReturnType<typeof unavailableOpenPencil>;
   processRegistry?: ActiveProcessRegistry;
   runnerConfigStore?: RuntimeAgentRunnerConfigStore;
   externalRunners?: readonly ExternalAgentRunner[];
@@ -511,6 +514,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     }
   });
   void registerHealthRoutes(app, env);
+  registerOpenPencilRoutes(
+    app,
+    options.openPencilStatus ?? unavailableOpenPencil(),
+  );
   void registerAdminCleanupRoutes(app, {
     auth,
     getAdminClient,

@@ -8,6 +8,7 @@ import { createLocalRequestAuthenticator } from "./database/user.js";
 import { createAgentRunMetadataService } from "./features/agent-runs/agent-run-service.js";
 import { createViewerService } from "./features/bootstrap/ensure-user-foundation.js";
 import { startCleanupJobs } from "./features/cleanup/scheduled-cleanup.js";
+import { startOpenPencilStaticServer } from "./features/editors/open-pencil-static-server.js";
 import { createLocalClient } from "./local-client.js";
 import {
   installOutboundProxyDispatcher,
@@ -32,11 +33,19 @@ const adminClient = createLocalClient(env);
 const agentRunMetadataService = createAgentRunMetadataService({
   getAdminClient: () => adminClient,
 });
+const openPencil = await startOpenPencilStaticServer({
+  root: env.openPencilRoot,
+  port: env.openPencilPort,
+  coi: process.env.ZORA_OPEN_PENCIL_COI === "1",
+  warn: (message, error) => structuredLogger.warn(message, { error }),
+});
 const app = buildApp({
   agentRunMetadataService,
   env,
   providerSettingsStore,
+  openPencilStatus: openPencil.status,
 });
+app.addHook("onClose", openPencil.close);
 
 const host = process.env.HOST ?? "127.0.0.1";
 

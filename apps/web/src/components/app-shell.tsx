@@ -10,8 +10,10 @@ import {
 } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import { OpenPencilHost } from "@/components/editors/open-pencil-host";
 import { WorkspaceQuotaStatusBar } from "@/components/status-bar/workspace-quota-status-bar";
 import { useToast } from "@/components/toast";
+import { OpenPencilProvider } from "@/lib/open-pencil/open-pencil-context";
 
 export const BeforeLeaveContext = createContext<RefObject<
   (() => Promise<void>) | null
@@ -49,31 +51,38 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <BeforeLeaveContext.Provider value={beforeLeaveRef}>
-      <div className="flex h-[100dvh] flex-col overflow-hidden pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-0 md:pl-[60px]">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
-        >
-          跳到主内容
-        </a>
-        <div onClickCapture={navigate}>
-          <AppSidebar />
+      <OpenPencilProvider>
+        <div className="flex h-[100dvh] flex-col overflow-hidden pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-0 md:pl-[60px]">
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
+          >
+            跳到主内容
+          </a>
+          <div onClickCapture={navigate}>
+            <AppSidebar />
+          </div>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <main
+              onClickCapture={(event) => {
+                if (
+                  (event.target as Element).closest("a[data-guard-navigation]")
+                )
+                  navigate(event);
+              }}
+              id="main"
+              tabIndex={-1}
+              className="relative min-h-0 min-w-0 flex-1 overflow-auto"
+            >
+              {children}
+            </main>
+            <OpenPencilHost />
+          </div>
+          <div onClickCapture={navigate} className="shrink-0">
+            <WorkspaceQuotaStatusBar />
+          </div>
         </div>
-        <main
-          onClickCapture={(event) => {
-            if ((event.target as Element).closest("a[data-guard-navigation]"))
-              navigate(event);
-          }}
-          id="main"
-          tabIndex={-1}
-          className="relative min-h-0 min-w-0 flex-1 overflow-auto"
-        >
-          {children}
-        </main>
-        <div onClickCapture={navigate} className="shrink-0">
-          <WorkspaceQuotaStatusBar />
-        </div>
-      </div>
+      </OpenPencilProvider>
     </BeforeLeaveContext.Provider>
   );
 }

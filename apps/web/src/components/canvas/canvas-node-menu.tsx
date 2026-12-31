@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -14,13 +15,15 @@ export type CanvasNodeMenuItem = {
   label: string;
   icon?: ReactNode;
   iconSrc?: string | undefined;
-  onSelect: () => void;
-};
+} & (
+  | { onSelect: () => void; children?: never }
+  | { children: CanvasNodeMenuItem[]; onSelect?: never }
+);
 
 type Point = { x: number; y: number };
 
 export function CanvasNodeMenu({
-  items,
+  items: rootItems,
   position,
   rightInset,
   onClose,
@@ -35,6 +38,27 @@ export function CanvasNodeMenu({
   const id = useId();
   const [placement, setPlacement] = useState(position);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [group, setGroup] = useState<CanvasNodeMenuItem | null>(null);
+  const items = group?.children ?? rootItems;
+  const enterGroup = (item: CanvasNodeMenuItem) => {
+    setGroup(item);
+    setActiveIndex(0);
+    menuRef.current?.focus();
+  };
+  const leaveGroup = () => {
+    setActiveIndex(
+      Math.max(
+        0,
+        rootItems.findIndex((item) => item.id === group?.id),
+      ),
+    );
+    setGroup(null);
+    menuRef.current?.focus();
+  };
+  const select = (item: CanvasNodeMenuItem | undefined) => {
+    if (item?.children) enterGroup(item);
+    else item?.onSelect?.();
+  };
   const index = Math.min(activeIndex, items.length - 1);
 
   useLayoutEffect(() => {
@@ -70,7 +94,11 @@ export function CanvasNodeMenu({
     const dismissOutside = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
-        !menuRef.current?.contains(event.target)
+        !menuRef.current?.contains(event.target) &&
+        !(
+          event.target instanceof Element &&
+          event.target.closest("[data-node-menu-trigger]")
+        )
       )
         onClose();
     };
@@ -98,11 +126,23 @@ export function CanvasNodeMenu({
       case "End":
         next = items.length - 1;
         break;
+      case "ArrowRight": {
+        const item = items[index];
+        if (item?.children) enterGroup(item);
+        break;
+      }
+      case "ArrowLeft":
+        if (group) leaveGroup();
+        break;
       case "Enter":
       case " ":
-        items[index]?.onSelect();
+        select(items[index]);
         break;
       case "Escape":
+        if (group) {
+          leaveGroup();
+          break;
+        }
         onClose();
         previousFocus.current?.focus({ preventScroll: true });
         break;
@@ -140,7 +180,17 @@ export function CanvasNodeMenu({
           id={`${id}-label`}
           className="px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
         >
-          添加节点
+          {group ? (
+            <button
+              type="button"
+              onClick={leaveGroup}
+              className="rounded px-1 hover:bg-muted hover:text-foreground"
+            >
+              ← {group.label}
+            </button>
+          ) : (
+            "添加节点"
+          )}
         </div>
         {items.map((item, itemIndex) => (
           <button
@@ -150,7 +200,8 @@ export function CanvasNodeMenu({
             role="menuitem"
             tabIndex={-1}
             onPointerMove={() => setActiveIndex(itemIndex)}
-            onClick={item.onSelect}
+            aria-haspopup={item.children ? "menu" : undefined}
+            onClick={() => select(item)}
             className={`flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-sm outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground${itemIndex === index ? " bg-muted text-foreground" : ""}`}
           >
             <span
@@ -169,6 +220,9 @@ export function CanvasNodeMenu({
               )}
             </span>
             <span className="truncate">{item.label}</span>
+            {item.children && (
+              <ChevronRight className="ml-auto size-3" aria-hidden="true" />
+            )}
           </button>
         ))}
       </div>

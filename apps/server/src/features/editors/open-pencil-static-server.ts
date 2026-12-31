@@ -1,0 +1,143 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  createServer,
+} from "node:http";
+import type { OpenPencilStatusResponse } from "@zora/shared";
+import {
+  bundleMimeType,
+  loadOpenPencilBundle,
+  resolveBundleFile,
+} from "./open-pencil-bundle.js";
+
+export function unavailableOpenPencil(
+  reason: OpenPencilStatusResponse["reason"] = "server_unavailable",
+): OpenPencilStatusResponse {
+  return {
+    available: false,
+    version: null,
+    upstreamCommit: null,
+    url: null,
+    origin: null,
+    reason,
+  };
+}
+
+export async function startOpenPencilStaticServer(options: {
+  root: string;
+  port: number;
+  coi: boolean;
+  warn: (message: string, error?: unknown) => void;
+}) {
+  function unavailable(reason: OpenPencilStatusResponse["reason"]) {
+    return { status: unavailableOpenPencil(reason), close: async () => {} };
+  }
+
+  let bundle: Awaited<ReturnType<typeof loadOpenPencilBundle>>;
+  try {
+    bundle = await loadOpenPencilBundle(options.root);
+  } catch (error) {
+    options.warn("OpenPencil bundle is invalid", error);
+    return unavailable("invalid_manifest");
+  }
+  if (!bundle.root) {
+    options.warn("OpenPencil bundle is missing");
+    return unavailable(bundle.reason);
+  }
+  const { root, manifest } = bundle;
+  async function serve(request: IncomingMessage, response: ServerResponse) {
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    if (options.coi) {
+      response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+      response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    const raw = request.url?.split("?")[0];
+    if (!raw?.startsWith("/")) {
+      response.writeHead(400).end();
+      return;
+    }
+    const key = raw === "/" ? "index.html" : decodeURIComponent(raw.slice(1));
+    if (!Object.hasOwn(manifest.files, key)) {
+      response.writeHead(404).end();
+      return;
+    }
+    const path = await resolveBundleFile(root, key);
+    if (!path) {
+      response.writeHead(404).end();
+      return;
+    }
+    const file = await stat(path);
+    if (!file.isFile() || file.size !== manifest.files[key]?.bytes) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, {
+      "Content-Type": bundleMimeType(key),
+      "Content-Length": file.size,
+      "Cache-Control": /^assets\/.*-[A-Za-z0-9_-]{8}\.[^.]+$/.test(key)
+        ? "public, max-age=31536000, immutable"
+        : key.endsWith(".ttf")
+          ? "public, max-age=86400"
+          : "no-cache",
+    });
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+    const stream = createReadStream(path);
+    stream.once("error", (error) => response.destroy(error));
+    response.once("close", () => stream.destroy());
+    stream.pipe(response);
+  }
+
+  const server = createServer((request, response) => {
+    void serve(request, response).catch((error: unknown) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (response.headersSent) {
+        response.destroy();
+      } else {
+        response
+          .writeHead(
+            error instanceof URIError ? 400 : code === "ENOENT" ? 404 : 500,
+          )
+          .end();
+      }
+    });
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(options.port, "127.0.0.1", () => {
+        server.off("error", reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    options.warn("OpenPencil loopback server could not start", error);
+    return unavailable("server_unavailable");
+  }
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Missing loopback address");
+  const origin = `http://127.0.0.1:${address.port}`;
+  return {
+    status: {
+      available: true,
+      version: manifest.tag,
+      upstreamCommit: manifest.commit,
+      url: `${origin}/`,
+      origin,
+    } satisfies OpenPencilStatusResponse,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  };
+}

@@ -1,4 +1,5 @@
-const dialog = 'dialog[open], [role="dialog"], [role="alertdialog"]';
+const dialog =
+  'dialog[open], [role="dialog"], [role="alertdialog"], [data-open-pencil-overlay="open"]';
 
 export function hasOpenDialog(target: EventTarget | null) {
   return Boolean(

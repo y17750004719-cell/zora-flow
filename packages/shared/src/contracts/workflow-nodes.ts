@@ -15,6 +15,10 @@ import {
   layerDecompositionOptionsSchema,
 } from "../layer-frame.js";
 import { mjParamsSchema, mjResultSchema } from "../midjourney/schema.js";
+import {
+  OPEN_PENCIL_APP_ID,
+  openPencilEditorModeSchema,
+} from "./open-pencil.js";
 import { identifierSchema } from "./primitives.js";
 
 const workflowImageSettings = z.object({
@@ -38,6 +42,11 @@ export const workflowCanvasNodeSchema = z.object({
       label: z.string().default("图片"),
       origin: z.literal("agent").optional(),
       assetId: identifierSchema.optional(),
+      appId: z.literal(OPEN_PENCIL_APP_ID).optional(),
+      editorMode: openPencilEditorModeSchema.optional(),
+      designDocumentId: identifierSchema.optional(),
+      previewAssetId: identifierSchema.optional(),
+      sourceRevision: z.number().int().nonnegative().optional(),
       canvasWidth: layerCompositeRequestSchema.shape.canvasWidth.optional(),
       canvasHeight: layerCompositeRequestSchema.shape.canvasHeight.optional(),
       layers: layerCompositeRequestSchema.shape.layers.optional(),

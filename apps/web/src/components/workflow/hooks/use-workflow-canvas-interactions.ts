@@ -35,6 +35,7 @@ export function useWorkflowCanvasInteractions({
   setImageImportError,
   exitEdit,
   frameDnd,
+  openPencilOpen,
 }: {
   nodes: WorkflowNode[];
   edges: import("@xyflow/react").Edge[];
@@ -77,6 +78,7 @@ export function useWorkflowCanvasInteractions({
   setImageImportError: (message: string | null) => void;
   exitEdit: () => void;
   frameDnd: { editingFrameId?: string | null };
+  openPencilOpen: boolean;
 }) {
   const images = useMemo(() => getWorkflowImageItems(nodes), [nodes]);
   const selectedImageIds = useMemo(
@@ -187,7 +189,10 @@ export function useWorkflowCanvasInteractions({
     [closeNodeMenu, imageInputRef, setActiveTool],
   );
   const canOpenNodeMenu =
-    !referenceSelection && !frameDnd.editingFrameId && activeTool !== "hand";
+    !openPencilOpen &&
+    !referenceSelection &&
+    !frameDnd.editingFrameId &&
+    activeTool !== "hand";
   useEffect(() => {
     if (!canOpenNodeMenu) closeNodeMenu();
   }, [canOpenNodeMenu, closeNodeMenu]);
@@ -206,6 +211,27 @@ export function useWorkflowCanvasInteractions({
     setNodeMenu({
       position: { x: clientX - bounds.left, y: clientY - bounds.top },
       flowPosition: screenToFlowPosition({ x: clientX, y: clientY }),
+    });
+  };
+  const openToolbarNodeMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (openPencilOpen || referenceSelection || frameDnd.editingFrameId) return;
+    if (nodeMenu) {
+      closeNodeMenu();
+      return;
+    }
+    const bounds = canvasPasteTargetRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const trigger = event.currentTarget.getBoundingClientRect();
+    setActiveTool("selection");
+    setNodeMenu({
+      position: {
+        x: trigger.left - bounds.left,
+        y: trigger.top - bounds.top - 190,
+      },
+      flowPosition: screenToFlowPosition({
+        x: trigger.left,
+        y: bounds.top + bounds.height / 2,
+      }),
     });
   };
   const createNodeFromMenu = (type: WorkflowNodeType) => {
@@ -307,6 +333,7 @@ export function useWorkflowCanvasInteractions({
   );
   const handleCanvasPaste = useCallback(
     (event: React.ClipboardEvent<HTMLElement>) => {
+      if (openPencilOpen) return;
       const target = event.target;
       if (
         !(target instanceof Element) ||
@@ -333,7 +360,7 @@ export function useWorkflowCanvasInteractions({
       event.preventDefault();
       for (const file of files) importImage(file);
     },
-    [importImage],
+    [importImage, openPencilOpen],
   );
   const focusCanvasPasteTarget = useCallback(() => {
     setEdgeCut(null);
@@ -354,6 +381,7 @@ export function useWorkflowCanvasInteractions({
     canOpenNodeMenu,
     handleCanvasDoubleClick,
     createNodeFromMenu,
+    openToolbarNodeMenu,
     importImage,
     handleCanvasPaste,
     focusCanvasPasteTarget,

@@ -1,0 +1,33 @@
+diff --git a/src/views/WorkspaceView.vue b/src/views/WorkspaceView.vue
+--- a/src/views/WorkspaceView.vue
++++ b/src/views/WorkspaceView.vue
+@@ -98,7 +98,10 @@
+ // Home is pinned first everywhere but tests and the demo, and opens in front, as Figma's does:
+ // it is where a design or a board is started, with or without recent files to list.
+ const pinHome = !appRuntimeConfig.test && !route.meta.demo
+-const showHomeFirst = route.path === '/' && pinHome
++// Embedded launchers open directly on a blank design.
++const embeddedLauncher =
++  window.parent !== window && readEmbedderOrigin(window.location.search) !== null
++const showHomeFirst = route.path === '/' && pinHome && !embeddedLauncher
+ // The view stays mounted from /demo to /, so Home is pinned once a route that has it is reached.
+ watch(
+   () => !appRuntimeConfig.test && !route.meta.demo,
+@@ -150,7 +153,7 @@
+ 
+ // A first visit to the demo link is a first run too; the welcome there skips the tour offer.
+ const welcomeShown =
+-  createdInitialTab && (route.path === '/' || route.meta.demo) && !appRuntimeConfig.test
++  !embeddedLauncher && createdInitialTab && (route.path === '/' || route.meta.demo) && !appRuntimeConfig.test
+     ? offerAISetupOnFirstRun({ inTour: route.meta.demo === true })
+     : false
+ const sharingStarted = startSharing()
+@@ -169,7 +172,7 @@
+     },
+     { once: true }
+   )
+-} else {
++} else if (!embeddedLauncher) {
+   // Asked once the window shows what it opened, not over the loading screen.
+   whenever(
+     () => !openingCloudLink.value,
