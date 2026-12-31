@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "upstreamTag": "v0.19.0",
+  "upstreamCommit": "67542b8ea4c1311acab0dc5c2ff3a8d8a0c34294",
+  "releaseTag": "open-pencil-web-v0.19.0-zora-r1",
+  "asset": "open-pencil-web-v0.19.0-zora-r1.zip",
+  "repo": "y17750004719-cell/zora-flow",
+  "archiveBytes": 27845717,
+  "archiveSha256": "8aa9969df99062eac4ae54dfafc9995ce15323adb468976b8bbf643b9e19a260",
+  "fileCount": 400,
+  "unpackedBytes": 64555602
+}

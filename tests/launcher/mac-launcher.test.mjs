@@ -128,6 +128,10 @@ for (const scenario of [
   "peer",
   "changes-during-cleanup",
   "build-failure",
+  "open-pencil-ready",
+  "open-pencil-opt-out",
+  "open-pencil-placeholder",
+  "open-pencil-offline",
 ]) {
   test(`launcher exit checks child cwd: ${scenario}`, (t) => {
     const { root, peer } = roots(t);
@@ -139,6 +143,37 @@ for (const scenario of [
       "packages/shared/dist/index.js",
     ])
       writeFileSync(join(root, file), "");
+    if (scenario.startsWith("open-pencil-")) {
+      const integration = join(root, "integrations/open-pencil");
+      mkdirSync(join(integration, "scripts"), { recursive: true });
+      for (const file of [
+        "scripts/install-bundle.mjs",
+        "scripts/zip-utils.mjs",
+        "version.json",
+        "release.json",
+      ]) {
+        copyFileSync(
+          new URL(`../../integrations/open-pencil/${file}`, import.meta.url),
+          join(integration, file),
+        );
+      }
+      if (scenario === "open-pencil-ready") {
+        mkdirSync(join(integration, "dist"));
+        writeFileSync(join(integration, "dist/index.html"), "");
+      }
+      if (scenario === "open-pencil-opt-out") {
+        writeFileSync(
+          join(root, ".env.local"),
+          'export ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL = "1"\n',
+        );
+      }
+      if (scenario === "open-pencil-placeholder") {
+        const releasePath = join(integration, "release.json");
+        const release = JSON.parse(readFileSync(releasePath, "utf8"));
+        release.archiveSha256 = "0".repeat(64);
+        writeFileSync(releasePath, JSON.stringify(release));
+      }
+    }
     const launcher = join(root, "start.command");
     copyFileSync(new URL("../../start.command", import.meta.url), launcher);
     writeFileSync(
@@ -169,6 +204,12 @@ corepack() {
   esac
 }
 node() {
+  if [[ "$1" == */install-bundle.mjs ]]; then
+    [[ "$2" != --check-auto ]] || printf 'CHECK_AUTO\n'
+    [[ "$2" != --auto ]] || printf 'AUTO\n'
+    "$REAL_NODE" "$@"
+    return
+  fi
   [[ "$*" == *scripts/check-agent-provider.ts &&
     "$(cat "$ROOT_FIXTURE/packages/shared/dist/index.js")" == fresh ]] || return 1
   printf 'PREFLIGHT\n'
@@ -202,6 +243,11 @@ kill() {
         ROOT_FIXTURE: root,
         PEER: peer,
         SCENARIO: scenario,
+        REAL_NODE: process.execPath,
+        HTTPS_PROXY: "http://127.0.0.1:1",
+        NO_PROXY: "",
+        ZORA_OPEN_PENCIL_DIR: "",
+        ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL: "",
       },
       timeout: 5000,
     });
@@ -210,18 +256,41 @@ kill() {
       scenario === "build-failure" ? 1 : 0,
       result.stdout + result.stderr,
     );
-    const phases = result.stdout.match(/^(BUILD|PREFLIGHT|DEV)$/gm);
+    const phases = result.stdout.match(
+      /^(BUILD|PREFLIGHT|CHECK_AUTO|AUTO|DEV)$/gm,
+    );
     if (scenario === "build-failure") {
       assert.deepEqual(phases, ["BUILD"]);
       assert.match(result.stdout, /无法构建启动检查所需的共享模块/);
       return;
     }
-    assert.deepEqual(phases, ["BUILD", "PREFLIGHT", "DEV"]);
+    if (scenario === "open-pencil-offline") {
+      assert.deepEqual(phases, [
+        "BUILD",
+        "PREFLIGHT",
+        "CHECK_AUTO",
+        "AUTO",
+        "DEV",
+      ]);
+      assert.match(
+        result.stderr,
+        /OpenPencil installation failed: .*ECONNREFUSED/,
+      );
+      assert.match(result.stdout, /pnpm open-pencil:install/);
+    } else if (
+      ["open-pencil-opt-out", "open-pencil-placeholder"].includes(scenario)
+    ) {
+      assert.deepEqual(phases, ["BUILD", "PREFLIGHT", "CHECK_AUTO", "DEV"]);
+    } else {
+      assert.deepEqual(phases, ["BUILD", "PREFLIGHT", "DEV"]);
+    }
     const cleanup = result.stdout.match(/^CLEANUP_PORTS (\d+)$/m);
     assert.equal(Boolean(cleanup), scenario !== "peer");
     assert.equal(
       result.stdout.match(/^SIGNAL -TERM (\d+)$/m)?.[1],
-      scenario === "own" ? cleanup?.[1] : undefined,
+      scenario === "peer" || scenario === "changes-during-cleanup"
+        ? undefined
+        : cleanup?.[1],
     );
   });
 }

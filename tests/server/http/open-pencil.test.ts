@@ -144,9 +144,24 @@ it.each([false, true])(
       },
     );
     expect(traversalStatus).toBe(404);
-    await rm(join(root, "dist", "index.html"));
-    await symlink(join(root, "version.json"), join(root, "dist", "index.html"));
-    expect((await fetch(`${origin}/`)).status).toBe(404);
+    if (process.platform === "win32") {
+      const escapedAssets = join(root, "escaped-assets");
+      await mkdir(escapedAssets);
+      // A matching name and size make realpath containment the deciding check.
+      await writeFile(join(escapedAssets, "module-abcdefgh.js"), "1234567890");
+      await rm(join(root, "dist", "assets"), { recursive: true });
+      await symlink(escapedAssets, join(root, "dist", "assets"), "junction");
+      expect((await fetch(`${origin}/assets/module-abcdefgh.js`)).status).toBe(
+        404,
+      );
+    } else {
+      await rm(join(root, "dist", "index.html"));
+      await symlink(
+        join(root, "version.json"),
+        join(root, "dist", "index.html"),
+      );
+      expect((await fetch(`${origin}/`)).status).toBe(404);
+    }
   },
 );
 

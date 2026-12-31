@@ -8,6 +8,7 @@
     "dev:worker": "pnpm --filter @zora/server dev:worker",
     "build": "turbo run build",
     "lint": "biome check .",
+    "open-pencil:install": "node integrations/open-pencil/scripts/install-bundle.mjs",
     "test:workspace": "node --test \"tests/workspace/*.test.mjs\" \"tests/launcher/*.test.mjs\"",
     "test:packages": "turbo run test",
     "test": "pnpm run test:workspace && pnpm run test:packages",

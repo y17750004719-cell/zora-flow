@@ -52,3 +52,34 @@ test("launcher invokes wrapper or falls back when PowerShell is absent", async (
     /start "Zora Dev Server" cmd \/k "chcp 65001 >nul && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\win-run-dev\.ps1"/,
   );
 });
+
+test("launcher builds Shared before OpenPencil and stops on build failure", async () => {
+  const script = (await read(files[0])).toString("ascii");
+  assert.match(
+    script,
+    /call pnpm\.cmd --filter @zora\/shared build\s+if errorlevel 1 \([^)]*pause\s+exit \/b 1\s+\)[\s\S]*\[7\/8\][\s\S]*start "Zora Dev Server"/,
+  );
+});
+
+test("launcher gates the OpenPencil download and continues on failure", async () => {
+  const script = (await read(files[0])).toString("ascii");
+  const stage = script.split("[7/8]")[1].split("[8/8]")[0];
+  const installer =
+    "node integrations\\open-pencil\\scripts\\install-bundle.mjs";
+  assert.match(
+    stage,
+    /if not exist "integrations\\open-pencil\\dist\\index\.html"/,
+  );
+  assert.match(stage, /if not defined ZORA_OPEN_PENCIL_DIR/);
+  assert.match(stage, /if not "!ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL!"=="1"/);
+  assert.match(stage, /if exist "integrations\\open-pencil\\release\.json"/);
+  assert.ok(stage.includes(`${installer} --check-auto`));
+  assert.ok(stage.includes(`${installer} --auto`));
+  assert.match(
+    stage,
+    /if not errorlevel 1 \(\s+echo[^\r\n]*\r\n\s+node[^\r\n]* --auto/,
+  );
+  assert.match(stage, /if errorlevel 1 \(\s+echo \[WARNING\]/);
+  assert.match(stage, /Retry manually later with: pnpm open-pencil:install/);
+  assert.doesNotMatch(stage, /pause|exit \/b/i);
+});

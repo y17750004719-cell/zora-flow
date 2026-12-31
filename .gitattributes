@@ -2,3 +2,5 @@ patches/*.patch -whitespace
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+integrations/open-pencil/patches/*.patch text eol=lf -whitespace
+integrations/open-pencil/version.json text eol=lf
