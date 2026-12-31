@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import {
   type IncomingMessage,
   type ServerResponse,
@@ -11,6 +11,13 @@ import {
   loadOpenPencilBundle,
   resolveBundleFile,
 } from "./open-pencil-bundle.js";
+
+const darkThemeRoute = "/_zora/themes/dark.css";
+const darkThemeFile = new URL(
+  "../../../../../integrations/open-pencil/themes/zora-dark.css",
+  import.meta.url,
+);
+const darkThemeLink = `<link rel="stylesheet" href="${darkThemeRoute}">`;
 
 export function unavailableOpenPencil(
   reason: OpenPencilStatusResponse["reason"] = "server_unavailable",
@@ -30,6 +37,7 @@ export async function startOpenPencilStaticServer(options: {
   port: number;
   coi: boolean;
   warn: (message: string, error?: unknown) => void;
+  darkThemePath?: string;
 }) {
   function unavailable(reason: OpenPencilStatusResponse["reason"]) {
     return { status: unavailableOpenPencil(reason), close: async () => {} };
@@ -47,6 +55,16 @@ export async function startOpenPencilStaticServer(options: {
     return unavailable(bundle.reason);
   }
   const { root, manifest } = bundle;
+  const themeFile = options.darkThemePath ?? darkThemeFile;
+
+  async function readDarkTheme() {
+    try {
+      return await readFile(themeFile);
+    } catch (error) {
+      options.warn("OpenPencil could not read zora-dark.css", error);
+    }
+  }
+
   async function serve(request: IncomingMessage, response: ServerResponse) {
     response.setHeader("X-Content-Type-Options", "nosniff");
     if (options.coi) {
@@ -61,6 +79,21 @@ export async function startOpenPencilStaticServer(options: {
     const raw = request.url?.split("?")[0];
     if (!raw?.startsWith("/")) {
       response.writeHead(400).end();
+      return;
+    }
+    if (raw === darkThemeRoute) {
+      const css = await readDarkTheme();
+      if (!css) {
+        response.writeHead(404).end();
+        return;
+      }
+      response
+        .writeHead(200, {
+          "Content-Type": "text/css; charset=utf-8",
+          "Content-Length": css.byteLength,
+          "Cache-Control": "no-cache",
+        })
+        .end(request.method === "HEAD" ? undefined : css);
       return;
     }
     const key = raw === "/" ? "index.html" : decodeURIComponent(raw.slice(1));
@@ -78,14 +111,41 @@ export async function startOpenPencilStaticServer(options: {
       response.writeHead(404).end();
       return;
     }
+    const searchParams = new URLSearchParams(request.url?.slice(raw.length));
+    if (
+      key === "index.html" &&
+      searchParams.get("zoraTheme") === "1" &&
+      (await readDarkTheme())
+    ) {
+      const html = await readFile(path, "utf8");
+      if (html.includes("</head>")) {
+        const body = html.includes(darkThemeLink)
+          ? html
+          : html.replace("</head>", `${darkThemeLink}</head>`);
+        response
+          .writeHead(200, {
+            "Content-Type": bundleMimeType(key),
+            "Content-Length": Buffer.byteLength(body),
+            "Cache-Control": "no-store",
+          })
+          .end(request.method === "HEAD" ? undefined : body);
+        return;
+      }
+      options.warn(
+        "OpenPencil index.html is missing </head> for zora-dark.css",
+      );
+    }
     response.writeHead(200, {
       "Content-Type": bundleMimeType(key),
       "Content-Length": file.size,
-      "Cache-Control": /^assets\/.*-[A-Za-z0-9_-]{8}\.[^.]+$/.test(key)
-        ? "public, max-age=31536000, immutable"
-        : key.endsWith(".ttf")
-          ? "public, max-age=86400"
-          : "no-cache",
+      "Cache-Control":
+        key === "index.html"
+          ? "no-store"
+          : /^assets\/.*-[A-Za-z0-9_-]{8}\.[^.]+$/.test(key)
+            ? "public, max-age=31536000, immutable"
+            : key.endsWith(".ttf")
+              ? "public, max-age=86400"
+              : "no-cache",
     });
     if (request.method === "HEAD") {
       response.end();

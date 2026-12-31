@@ -42,9 +42,14 @@ const digest = (value: string | Buffer) => ({
   sha256: createHash("sha256").update(value).digest("hex"),
 });
 
-async function writeBundle() {
+const originalHtml =
+  "<!doctype html><html><head><title>OpenPencil 测试</title></head></html>";
+const themeRoute = "/_zora/themes/dark.css";
+const themeLink = `<link rel="stylesheet" href="${themeRoute}">`;
+
+async function writeBundle(indexHtml = originalHtml) {
   const inputs = {
-    "index.html": "<!doctype html><title>OpenPencil test</title>",
+    "index.html": indexHtml,
     LICENSE: "test",
     "NotoSansSC-VF.ttf": "font",
     "NotoSansSC-OFL.txt": "test",
@@ -76,12 +81,17 @@ async function writeBundle() {
   );
 }
 
-async function start(coi = false, port = 0) {
+async function start(
+  coi = false,
+  port = 0,
+  overrides: Partial<Parameters<typeof startOpenPencilStaticServer>[0]> = {},
+) {
   const service = await startOpenPencilStaticServer({
     root,
     port,
     coi,
     warn: vi.fn(),
+    ...overrides,
   });
   cleanup.push(service.close);
   return service;
@@ -109,7 +119,7 @@ it.each([false, true])(
     const origin = service.status.origin;
     expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const home = await fetch(`${origin}/`);
-    expect(home.headers.get("cache-control")).toBe("no-cache");
+    expect(home.headers.get("cache-control")).toBe("no-store");
     expect(home.headers.get("set-cookie")).toBeNull();
     expect(home.headers.get("cross-origin-opener-policy")).toBe(
       coi ? "same-origin" : null,
@@ -164,6 +174,98 @@ it.each([false, true])(
     }
   },
 );
+
+it("serves the built-in dark stylesheet outside the bundle manifest", async () => {
+  await writeBundle();
+  const { status } = await start(true);
+  const url = `${status.origin}${themeRoute}`;
+  const get = await fetch(url);
+  const head = await fetch(url, { method: "HEAD" });
+  const css = await get.text();
+  expect(css).toContain('html[data-theme="dark"]');
+  expect(css).toContain("--color-canvas: #111111");
+  for (const result of [get, head]) {
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    expect(result.headers.get("cache-control")).toBe("no-cache");
+    expect(result.headers.get("content-length")).toBe(
+      String(Buffer.byteLength(css)),
+    );
+    expect(result.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(result.headers.get("cross-origin-opener-policy")).toBe(
+      "same-origin",
+    );
+    expect(result.headers.get("cross-origin-embedder-policy")).toBe(
+      "require-corp",
+    );
+    expect(result.headers.get("cross-origin-resource-policy")).toBe(
+      "cross-origin",
+    );
+  }
+  expect(await head.text()).toBe("");
+  const post = await fetch(url, { method: "POST" });
+  expect(post.status).toBe(405);
+  expect(post.headers.get("allow")).toBe("GET, HEAD");
+});
+
+it.each(["/", "/index.html"])(
+  "opts in to theme injection at %s",
+  async (path) => {
+    await writeBundle();
+    const { status } = await start();
+    const url = `${status.origin}${path}`;
+    for (const query of ["", "?zoraTheme=0", "?zoraTheme=../dark.css"]) {
+      const standalone = await fetch(url + query);
+      expect(standalone.headers.get("cache-control")).toBe("no-store");
+      expect(await standalone.text()).toBe(originalHtml);
+    }
+    const embedded = `${url}?zoraTheme=1&zoraTheme=1`;
+    const get = await fetch(embedded);
+    const head = await fetch(embedded, { method: "HEAD" });
+    const body = await get.text();
+    expect(body).toBe(originalHtml.replace("</head>", `${themeLink}</head>`));
+    for (const result of [get, head]) {
+      expect(result.status).toBe(200);
+      expect(result.headers.get("content-length")).toBe(
+        String(Buffer.byteLength(body)),
+      );
+      expect(result.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(await head.text()).toBe("");
+  },
+);
+
+it("warns and returns the original HTML when the theme file is missing", async () => {
+  await writeBundle();
+  const warn = vi.fn();
+  const { status } = await start(false, 0, {
+    darkThemePath: join(root, "missing.css"),
+    warn,
+  });
+  const url = `${status.origin}/?zoraTheme=1`;
+  const get = await fetch(url);
+  expect(get.status).toBe(200);
+  expect(get.headers.get("cache-control")).toBe("no-store");
+  expect(await get.text()).toBe(originalHtml);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("zora-dark.css"),
+    expect.objectContaining({ code: "ENOENT" }),
+  );
+  expect((await fetch(`${status.origin}${themeRoute}`)).status).toBe(404);
+});
+
+it("warns and returns unmodified HTML when there is no closing head tag", async () => {
+  const html = "<!doctype html><title>OpenPencil</title>";
+  await writeBundle(html);
+  const warn = vi.fn();
+  const { status } = await start(false, 0, { warn });
+  const get = await fetch(`${status.origin}/?zoraTheme=1`);
+  expect(get.status).toBe(200);
+  expect(get.headers.get("cache-control")).toBe("no-store");
+  expect(await get.text()).toBe(html);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("index.html"));
+});
 
 it("keeps main API healthy without a bundle", async () => {
   const app = appWith(await start());

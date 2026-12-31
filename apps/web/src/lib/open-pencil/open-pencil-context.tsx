@@ -83,6 +83,7 @@ function useOpenPencilController() {
         }
         const url = new URL(status.url);
         url.searchParams.set("embedder", window.location.origin);
+        url.searchParams.set("zoraTheme", "1");
         setBundleError(undefined);
         update({ status: "loading", url: url.href, origin: status.origin });
       } catch (error) {

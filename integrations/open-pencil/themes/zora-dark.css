@@ -1,0 +1,13 @@
+html[data-theme="dark"] {
+  --loader-bg: #111111;
+  --color-canvas: #111111;
+  --color-panel: #1a1a1a;
+  --color-panel-secondary: #161616;
+  --color-ruler-bg: #161616;
+  --color-input: #1a1a1a;
+  --color-panel-field: #242424;
+  --color-panel-field-hover: #303030;
+  --color-hover: #292929;
+  --color-muted: #969696;
+  --color-border: rgb(255 255 255 / 9%);
+}

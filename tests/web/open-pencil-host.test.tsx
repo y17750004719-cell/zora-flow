@@ -108,6 +108,9 @@ it("loads lazily, merges entries and keeps one iframe until confirmed close", as
   expect(status).toHaveBeenCalledOnce();
   expect(hasOpenDialog(null)).toBe(true);
   expect(frame).toHaveAttribute("allow", "clipboard-read; clipboard-write");
+  const url = new URL(frame.getAttribute("src") ?? "");
+  expect(url.searchParams.get("embedder")).toBe(window.location.origin);
+  expect(url.searchParams.get("zoraTheme")).toBe("1");
   fireEvent.click(screen.getByText("展开聊天"));
   expect(frame.parentElement?.parentElement).toHaveStyle({ right: "485px" });
   fireEvent.click(screen.getByText("拖动聊天"));
