@@ -19,6 +19,7 @@ import {
   OPEN_PENCIL_APP_ID,
   openPencilEditorModeSchema,
 } from "./open-pencil.js";
+import { PHOTOCRAFT_APP_ID } from "./photocraft.js";
 import { identifierSchema } from "./primitives.js";
 
 const workflowImageSettings = z.object({
@@ -42,7 +43,7 @@ export const workflowCanvasNodeSchema = z.object({
       label: z.string().default("图片"),
       origin: z.literal("agent").optional(),
       assetId: identifierSchema.optional(),
-      appId: z.literal(OPEN_PENCIL_APP_ID).optional(),
+      appId: z.enum([OPEN_PENCIL_APP_ID, PHOTOCRAFT_APP_ID]).optional(),
       editorMode: openPencilEditorModeSchema.optional(),
       previewRevision: z.number().int().positive().nullable().optional(),
       designDocumentId: identifierSchema.optional(),

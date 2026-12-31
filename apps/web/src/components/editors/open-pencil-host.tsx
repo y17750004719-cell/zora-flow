@@ -140,7 +140,10 @@ export function OpenPencilHost() {
         {editor.url && (
           <iframe
             key={session?.seq}
-            ref={iframe}
+            ref={(frame) => {
+              iframe.current = frame;
+              editor.frame.current = frame;
+            }}
             title="OpenPencil"
             src={editor.url}
             allow="clipboard-read; clipboard-write"

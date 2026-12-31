@@ -114,3 +114,9 @@ The Codex and ACP event mappers and native chat tool summary and tool line also 
 
 - OpenPencil v0.19.0, commit `67542b8ea4c1311acab0dc5c2ff3a8d8a0c34294`, is licensed under MIT. The original license is distributed as `integrations/open-pencil/dist/LICENSE`. [OpenPencil source](https://github.com/open-pencil/open-pencil/tree/v0.19.0)
 - Noto Sans SC 2.004 is licensed under SIL Open Font License 1.1. Copyright 2014–2021 Adobe, with Reserved Font Name “Source”. The original license is distributed as `integrations/open-pencil/dist/NotoSansSC-OFL.txt`. [Noto CJK Sans2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004)
+
+## Atelier Canvas and PhotoCraft
+
+- [Atelier Canvas](https://github.com/zhengxinlan1995-code/Atelier-Canvas/tree/d9829ef4e2ed53156291a00aeaf2c992cd314012) supplies the prebuilt web shell and local editor bridge. The MIT license is preserved in `integrations/photocraft/LICENSE-ATELIER` and in the bundle.
+- [PhotoCraft v0.20.2](https://github.com/storytold/photocraft/tree/7c12f647150f8e7b2e07718f7993b1fcaa57fefe) supplies the editor engine under MIT OR Apache-2.0. The archive includes the original `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md` and all per-asset license files from the upstream bundle.
+- [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) ships unchanged in the editor bundle for offline Chinese text. Its SIL Open Font License 1.1 is retained in `fonts/OFL.txt`.

@@ -114,6 +114,7 @@ export type PreparedImageAction = Awaited<
 
 export type WorkflowCanvasContextValue = {
   accessToken: string;
+  editInPhotoCraft?: (assetId: string, mimeType: string, label: string) => void;
   canvas: WorkflowCanvasDetail;
   nodesRef: { current: WorkflowNode[] };
   edgesRef: { current: Edge[] };

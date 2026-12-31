@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32 } from "node:zlib";
+import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
+import sharp from "sharp";
+import { expect, it, vi } from "vitest";
+import { closeSqlite } from "../../apps/server/src/database/sqlite-connection.js";
+import { validatePhotoCraftPackage } from "../../apps/server/src/features/editors/pcraft-package.js";
+import { createPhotoCraftDocumentService } from "../../apps/server/src/features/editors/photocraft-document-service.js";
+import { createLocalClient } from "../../apps/server/src/local-client.js";
+
+function fixtureZip(
+  name = "manifest.json",
+  mode = 0o100644,
+  inflated?: number,
+) {
+  const data = Buffer.from(
+    JSON.stringify({
+      format_version: 1,
+      document: { layers: [], size: { width: 4, height: 5 } },
+    }),
+  );
+  const filename = Buffer.from(name);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt32LE(crc32(data), 14);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(filename.length, 26);
+
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50);
+  central.writeUInt16LE(0x0314, 4);
+  local.copy(central, 6, 4, 28);
+  if (inflated) {
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(inflated, 24);
+  }
+  central.writeUInt32LE(mode * 65536, 38);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + filename.length, 12);
+  end.writeUInt32LE(local.length + filename.length + data.length, 16);
+  return Buffer.concat([local, filename, data, central, filename, end]);
+}
+
+const png = () =>
+  sharp({
+    create: { width: 4, height: 5, channels: 4, background: "#30303080" },
+  })
+    .png()
+    .toBuffer();
+
+it("rejects unsafe ZIP entries, cumulative size overflow and actual oversized covers", async () => {
+  const cover = await png();
+  await expect(
+    validatePhotoCraftPackage(fixtureZip(), cover),
+  ).resolves.toBeUndefined();
+  await expect(
+    validatePhotoCraftPackage(fixtureZip("../manifest.json"), cover),
+  ).rejects.toThrow("无法读取");
+  await expect(
+    validatePhotoCraftPackage(fixtureZip("manifest.json", 0o120777), cover),
+  ).rejects.toThrow("ZIP");
+  await expect(
+    validatePhotoCraftPackage(
+      fixtureZip("manifest.json", 0o100644, 512 * 1024 * 1024 + 1),
+      cover,
+    ),
+  ).rejects.toThrow("ZIP");
+  await expect(
+    validatePhotoCraftPackage(fixtureZip(), Buffer.alloc(8 * 1024 * 1024 + 1)),
+  ).rejects.toThrow("8 MiB");
+});
+
+it("stores both asset references in the same revision and enforces ownership, retries and conflicts", async () => {
+  const root = await mkdtemp(join(tmpdir(), "photocraft-documents-"));
+  try {
+    const client = createLocalClient({
+      dataRoot: root,
+      localStorageRoot: join(root, "storage"),
+      port: 0,
+    });
+    await client.operation("bootstrap_local_viewer");
+    const created = await client.operation("create_project_with_canvas_local", {
+      p_user_id: LOCAL_USER_ID,
+      p_workspace_id: LOCAL_WORKSPACE_ID,
+      p_name: "PhotoCraft",
+      p_slug: "photocraft",
+      p_canvas_name: "Canvas",
+    });
+    if (created.error) throw new Error(created.error.message);
+    const { project } = created.data as { project: { id: string } };
+    const create = {
+      projectId: project.id,
+      title: "中文修图",
+      baseRevision: 0,
+      commitId: randomUUID(),
+    };
+    const service = createPhotoCraftDocumentService(client.database, vi.fn());
+    const id = randomUUID();
+    const cover = await png();
+    const source = fixtureZip();
+    await expect(
+      service.saveDocumentSnapshot(
+        LOCAL_USER_ID,
+        id,
+        create,
+        source,
+        Buffer.from("bad"),
+      ),
+    ).rejects.toThrow("PNG");
+    expect(client.database.rows("asset_objects")).toHaveLength(0);
+    const saved = await service.saveDocumentSnapshot(
+      LOCAL_USER_ID,
+      id,
+      create,
+      source,
+      cover,
+    );
+    expect(saved).toMatchObject({
+      id,
+      appId: "photocraft",
+      revision: 1,
+      previewRevision: 1,
+    });
+    expect(
+      client.database.rows("asset_objects", [
+        saved.sourceAssetId,
+        String(saved.previewAssetId),
+      ]),
+    ).toHaveLength(2);
+    const { stream } = await service.openDocumentSource(LOCAL_USER_ID, id);
+    const bytes: Buffer[] = [];
+    for await (const chunk of stream) bytes.push(chunk);
+    expect(Buffer.concat(bytes)).toEqual(source);
+    await expect(
+      service.saveDocumentSnapshot(LOCAL_USER_ID, id, create, source, cover),
+    ).resolves.toEqual(saved);
+    await expect(
+      service.saveDocumentSnapshot(
+        LOCAL_USER_ID,
+        id,
+        { ...create, commitId: randomUUID() },
+        source,
+        cover,
+      ),
+    ).rejects.toMatchObject({ statusCode: 409, currentRevision: 1 });
+    expect(() => service.getDocument(randomUUID(), id)).toThrow("找不到");
+    expect(service.getDocument(LOCAL_USER_ID, id)).toEqual(saved);
+  } finally {
+    closeSqlite(root);
+    await rm(root, { force: true, recursive: true });
+  }
+});

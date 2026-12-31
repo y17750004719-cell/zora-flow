@@ -23,11 +23,14 @@ import {
 import {
   OPEN_PENCIL_APP_ID,
   OPEN_PENCIL_NODE_TYPE,
+  PHOTOCRAFT_APP_ID,
+  PHOTOCRAFT_NODE_TYPE,
   type WorkflowCanvasDetail,
   isValidWorkflowConnection,
 } from "@zora/shared";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { openPencilNodeSize } from "../nodes/open-pencil-node";
+import { photoCraftNodeSize } from "../nodes/photocraft-node";
 import { textNodeSize } from "../nodes/text-node";
 import type {
   WorkflowNode,
@@ -424,17 +427,19 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         label:
           type === OPEN_PENCIL_NODE_TYPE
             ? "OpenPencil"
-            : type === "midjourney-generator" || type === "midjourney-result"
-              ? "Midjourney"
-              : type === "image-input"
-                ? "图片素材"
-                : type === "image-generator"
-                  ? "图片生成"
-                  : type === "video-generator"
-                    ? "视频生成"
-                    : type === "text"
-                      ? "文本"
-                      : "图片预览",
+            : type === PHOTOCRAFT_NODE_TYPE
+              ? "未命名图像"
+              : type === "midjourney-generator" || type === "midjourney-result"
+                ? "Midjourney"
+                : type === "image-input"
+                  ? "图片素材"
+                  : type === "image-generator"
+                    ? "图片生成"
+                    : type === "video-generator"
+                      ? "视频生成"
+                      : type === "text"
+                        ? "文本"
+                        : "图片预览",
         ...(type === "midjourney-generator"
           ? {
               mjParams: {
@@ -454,6 +459,9 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         ...(type === OPEN_PENCIL_NODE_TYPE
           ? { appId: OPEN_PENCIL_APP_ID, editorMode: "launcher" as const }
           : {}),
+        ...(type === PHOTOCRAFT_NODE_TYPE
+          ? { appId: PHOTOCRAFT_APP_ID, editorMode: "document" as const }
+          : {}),
         ...(type === "text" ? { text: "", prompt: "" } : {}),
         ...(type === "image-generator" || type === "video-generator"
           ? {
@@ -467,13 +475,15 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
       const size =
         type === OPEN_PENCIL_NODE_TYPE
           ? openPencilNodeSize
-          : type === "text"
-            ? textNodeSize
-            : type === "video-generator"
-              ? getVideoDisplayDimensions("16:9")
-              : getImageDisplayDimensions(
-                  (atPosition && data.aspectRatio) || "1:1",
-                );
+          : type === PHOTOCRAFT_NODE_TYPE
+            ? photoCraftNodeSize
+            : type === "text"
+              ? textNodeSize
+              : type === "video-generator"
+                ? getVideoDisplayDimensions("16:9")
+                : getImageDisplayDimensions(
+                    (atPosition && data.aspectRatio) || "1:1",
+                  );
       let position: XYPosition;
       if (atPosition) {
         position = {
@@ -499,7 +509,11 @@ export function useWorkflowGraph(canvas: WorkflowCanvasDetail, rightInset = 0) {
         type,
         position,
         data: { ...data, ...initialData },
-        ...(type === "text" || type === OPEN_PENCIL_NODE_TYPE ? size : {}),
+        ...(type === "text" ||
+        type === OPEN_PENCIL_NODE_TYPE ||
+        type === PHOTOCRAFT_NODE_TYPE
+          ? size
+          : {}),
       };
       next.selected = true;
       const updated = [

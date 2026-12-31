@@ -1,5 +1,5 @@
 const dialog =
-  'dialog[open], [role="dialog"], [role="alertdialog"], [data-open-pencil-overlay="open"]';
+  'dialog[open], [role="dialog"], [role="alertdialog"], [data-open-pencil-overlay="open"], [data-editor-overlay="open"]';
 
 export function hasOpenDialog(target: EventTarget | null) {
   return Boolean(

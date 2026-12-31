@@ -144,6 +144,19 @@ if [[ ! -f "$ROOT_DIR/integrations/open-pencil/dist/index.html" &&
     print_line "稍后可在网络恢复后手动重试：pnpm open-pencil:install"
   fi
 fi
+PHOTOCRAFT_RELEASE="$ROOT_DIR/integrations/photocraft/release.json"
+PHOTOCRAFT_INSTALLER="$ROOT_DIR/integrations/photocraft/scripts/install-bundle.mjs"
+if [[ ! -f "$ROOT_DIR/integrations/photocraft/dist/index.html" &&
+  -z "${ZORA_PHOTOCRAFT_DIR:-}" && "${ZORA_SKIP_PHOTOCRAFT_AUTO_INSTALL:-}" != "1" &&
+  -f "$PHOTOCRAFT_RELEASE" && -f "$PHOTOCRAFT_INSTALLER" ]] &&
+  grep -Eq '"archiveSha256"[[:space:]]*:[[:space:]]*"[0-9a-f]{64}"' "$PHOTOCRAFT_RELEASE" &&
+  node "$PHOTOCRAFT_INSTALLER" --check-auto; then
+  print_line "检测到本地缺少 PhotoCraft 资源包，正在自动拉取 Release 包..."
+  (if ! node "$PHOTOCRAFT_INSTALLER" --auto; then
+    print_line "提示：PhotoCraft 自动拉取未完成（原因见上方输出），将继续启动 Zora 主服务。"
+    print_line "稍后可在网络恢复后手动重试：pnpm photocraft:install"
+  fi) &
+fi
 
 NEXT_PUBLIC_SERVER_BASE_URL_VALUE="$(env_value NEXT_PUBLIC_SERVER_BASE_URL 2>/dev/null || true)"
 if [[ -n "$NEXT_PUBLIC_SERVER_BASE_URL_VALUE" ]]; then

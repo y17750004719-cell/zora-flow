@@ -47,10 +47,10 @@ function hasReleaseDigest(release) {
   );
 }
 
-async function launcherSettings(target) {
+async function launcherSettings(target, delivery) {
   // A --target fixture has its own .env.local and cannot read the live workspace's.
   const envPath = join(
-    target === integrationDir ? repoRoot : target,
+    target === delivery.integrationDir ? repoRoot : target,
     ".env.local",
   );
   let local;
@@ -62,18 +62,17 @@ async function launcherSettings(target) {
   }
   return {
     override: Boolean(
-      process.env.ZORA_OPEN_PENCIL_DIR || local.ZORA_OPEN_PENCIL_DIR,
+      process.env[delivery.overrideEnv] || local[delivery.overrideEnv],
     ),
     skip:
-      process.env.ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL === "1" ||
-      local.ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL === "1",
+      process.env[delivery.skipEnv] === "1" || local[delivery.skipEnv] === "1",
   };
 }
 
-async function autoSkipReason(target) {
-  const settings = await launcherSettings(target);
-  if (settings.override) return "ZORA_OPEN_PENCIL_DIR is set";
-  if (settings.skip) return "ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL=1";
+async function autoSkipReason(target, delivery) {
+  const settings = await launcherSettings(target, delivery);
+  if (settings.override) return `${delivery.overrideEnv} is set`;
+  if (settings.skip) return `${delivery.skipEnv}=1`;
   try {
     await stat(join(target, "dist", "index.html"));
     return "the local bundle already exists";
@@ -89,7 +88,7 @@ async function autoSkipReason(target) {
   return "release metadata has no usable archive SHA-256";
 }
 
-function releaseUrl(release, manifest) {
+function releaseUrl(release, manifest, delivery) {
   const files = Object.values(manifest.files);
   if (
     release?.schemaVersion !== 1 ||
@@ -104,6 +103,7 @@ function releaseUrl(release, manifest) {
     !hasReleaseDigest(release) ||
     typeof release.releaseTag !== "string" ||
     !/^(?!\.)[\w.-]+$/.test(release.releaseTag) ||
+    (delivery.releaseTag && release.releaseTag !== delivery.releaseTag) ||
     release.asset !== `${release.releaseTag}.zip` ||
     typeof release.repo !== "string" ||
     !/^[\w-]+\/[\w.-]+$/.test(release.repo) ||
@@ -283,10 +283,10 @@ async function replaceBundle(target, stage) {
   }
 }
 
-function alreadyInstalled(target) {
+function alreadyInstalled(target, delivery) {
   try {
-    console.log(verifyBundle(target));
-    console.log("OpenPencil bundle is already installed.");
+    console.log(delivery.verifyBundle(target));
+    console.log(`${delivery.name} bundle is already installed.`);
     return true;
   } catch (error) {
     if (error.status !== 1) throw error;
@@ -294,7 +294,7 @@ function alreadyInstalled(target) {
   }
 }
 
-async function main() {
+export async function installBundle(delivery) {
   const args = process.argv.slice(2);
   // pnpm forwards an explicit separator to the script.
   if (args[0] === "--") args.shift();
@@ -305,44 +305,47 @@ async function main() {
       "check-auto": { type: "boolean" },
       file: { type: "string" },
       force: { type: "boolean" },
-      target: { type: "string", default: integrationDir },
+      target: { type: "string", default: delivery.integrationDir },
     },
   });
   const target = resolve(values.target);
   if (values.auto || values["check-auto"]) {
-    const reason = await autoSkipReason(target);
+    const reason = await autoSkipReason(target, delivery);
     if (values["check-auto"]) {
       if (reason) process.exitCode = 1;
       return;
     }
     if (reason) {
-      console.log(`OpenPencil auto-install skipped: ${reason}.`);
+      console.log(`${delivery.name} auto-install skipped: ${reason}.`);
       return;
     }
   }
 
   const manifest = await readJson(join(target, "version.json"));
   const release = await readJson(join(target, "release.json"));
-  const url = releaseUrl(release, manifest);
-  if (!values.file && !values.force && alreadyInstalled(target)) return;
+  const url = releaseUrl(release, manifest, delivery);
+  if (!values.file && !values.force && alreadyInstalled(target, delivery))
+    return;
 
-  const stage = await mkdtemp(join(target, ".open-pencil-install-"));
+  const stage = await mkdtemp(
+    join(target, `.${basename(resolve(delivery.integrationDir))}-install-`),
+  );
   try {
     const part = join(stage, `${release.asset}.part`);
     if (values.file) {
       await saveArchive(createReadStream(values.file), part, release);
-      if (!values.force && alreadyInstalled(target)) return;
+      if (!values.force && alreadyInstalled(target, delivery)) return;
     } else {
       await downloadArchive(url, part, release);
     }
-    await copyManifest(target, stage);
+    await delivery.copyManifest(target, stage);
     await extractZip(await readFile(part), stage, manifest.files);
-    console.log(verifyBundle(stage));
+    console.log(delivery.verifyBundle(stage));
     await replaceBundle(target, stage);
-    console.log("OpenPencil bundle installed.");
-    if (!values.auto && (await launcherSettings(target)).override) {
+    console.log(`${delivery.name} bundle installed.`);
+    if (!values.auto && (await launcherSettings(target, delivery)).override) {
       console.log(
-        "ZORA_OPEN_PENCIL_DIR still overrides the default bundle. Remove the override and restart Zora to use this installation.",
+        `${delivery.overrideEnv} still overrides the default bundle. Remove the override and restart Zora to use this installation.`,
       );
     }
   } finally {
@@ -354,7 +357,14 @@ if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
-  main().catch((error) => {
+  installBundle({
+    integrationDir,
+    verifyBundle,
+    copyManifest,
+    name: "OpenPencil",
+    overrideEnv: "ZORA_OPEN_PENCIL_DIR",
+    skipEnv: "ZORA_SKIP_OPEN_PENCIL_AUTO_INSTALL",
+  }).catch((error) => {
     console.error(
       "OpenPencil installation failed:",
       error.stderr?.trim() || error.message,

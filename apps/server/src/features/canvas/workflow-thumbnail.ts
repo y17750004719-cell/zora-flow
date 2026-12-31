@@ -24,7 +24,7 @@ export function workflowThumbnailAssetId(content: unknown): string | undefined {
   return (
     parsed.data.nodes.find(
       (node) =>
-        node.type === "open-pencil" &&
+        (node.type === "open-pencil" || node.type === "photocraft") &&
         node.data.previewAssetId &&
         node.data.previewRevision === node.data.sourceRevision,
     )?.data.previewAssetId ?? undefined

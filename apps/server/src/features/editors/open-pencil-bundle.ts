@@ -47,7 +47,10 @@ export async function resolveBundleFile(root: string, key: string) {
   return isWithinRoot(root, actual) ? actual : null;
 }
 
-export async function loadOpenPencilBundle(integrationRoot: string) {
+export async function loadEditorBundle(
+  integrationRoot: string,
+  requiredFiles: string[],
+) {
   const configuredDist = resolve(integrationRoot, "dist");
   let root: string;
   try {
@@ -59,7 +62,7 @@ export async function loadOpenPencilBundle(integrationRoot: string) {
     throw error;
   }
   if (!isWithinRoot(await realpath(integrationRoot), root)) {
-    throw new Error("OpenPencil dist is outside the integration root");
+    throw new Error("Editor dist is outside the integration root");
   }
 
   const manifest = manifestSchema.parse(
@@ -67,12 +70,7 @@ export async function loadOpenPencilBundle(integrationRoot: string) {
       await readFile(resolve(integrationRoot, "version.json"), "utf8"),
     ),
   );
-  for (const key of [
-    "index.html",
-    "NotoSansSC-VF.ttf",
-    "NotoSansSC-OFL.txt",
-    "LICENSE",
-  ]) {
+  for (const key of requiredFiles) {
     if (!Object.hasOwn(manifest.files, key))
       throw new Error(`Missing bundle entry ${key}`);
   }
@@ -89,4 +87,13 @@ export async function loadOpenPencilBundle(integrationRoot: string) {
     }
   }
   return { root, manifest };
+}
+
+export function loadOpenPencilBundle(integrationRoot: string) {
+  return loadEditorBundle(integrationRoot, [
+    "index.html",
+    "NotoSansSC-VF.ttf",
+    "NotoSansSC-OFL.txt",
+    "LICENSE",
+  ]);
 }

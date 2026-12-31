@@ -1,4 +1,6 @@
 "use client";
+import { PhotoCraftIcon } from "@/components/icons/photocraft-icon";
+import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
 
 import { motion } from "framer-motion";
 import { Settings2 } from "lucide-react";
@@ -151,6 +153,7 @@ function MobileBottomBar() {
       })}
 
       <OpenPencilNavButton />
+      <PhotoCraftNavButton />
       <ThemeToggleButton />
 
       {/* Settings in bottom bar */}
@@ -185,6 +188,27 @@ function MobileBottomBar() {
 // ---------------------------------------------------------------------------
 // AppSidebar (desktop: icon rail, mobile: bottom nav bar)
 // ---------------------------------------------------------------------------
+
+function PhotoCraftNavButton() {
+  const editor = usePhotoCraft();
+  if (!editor) return null;
+  const active = !!editor.session && !editor.session.entry.nodeId;
+  return (
+    <button
+      type="button"
+      title="PhotoCraft"
+      aria-label="PhotoCraft"
+      aria-pressed={active}
+      className={cn(
+        "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.055] hover:text-foreground focus-visible:outline focus-visible:outline-foreground/50 md:h-9 md:w-9",
+        active && "bg-foreground/[0.08] text-foreground",
+      )}
+      onClick={() => void (active ? editor.close() : editor.open())}
+    >
+      <PhotoCraftIcon className="size-5" />
+    </button>
+  );
+}
 
 function OpenPencilNavButton() {
   const editor = useOpenPencil();
@@ -260,7 +284,12 @@ export function AppSidebar() {
         {TOP_NAV_ITEMS.map((item) => (
           <Fragment key={item.href}>
             <NavButton item={item} active={isActive(item.href)} />
-            {item.href === "/projects" && <OpenPencilNavButton />}
+            {item.href === "/projects" && (
+              <>
+                <OpenPencilNavButton />
+                <PhotoCraftNavButton />
+              </>
+            )}
           </Fragment>
         ))}
 

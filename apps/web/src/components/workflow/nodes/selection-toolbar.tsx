@@ -1,4 +1,5 @@
 import { useComposerBoundary } from "@/components/canvas/composer-boundary";
+import { PhotoCraftIcon } from "@/components/icons/photocraft-icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +52,7 @@ export function SelectionToolbar({
   onSelectOutput,
   onCrop,
   onEditLayers,
+  onPhotoCraft,
   onDownload,
   onCompareOriginal,
   onAction,
@@ -74,6 +76,7 @@ export function SelectionToolbar({
   currentOutputId?: string | undefined;
   onSelectOutput: (id: string) => void;
   onCrop?: () => void;
+  onPhotoCraft?: (() => void) | undefined;
   onEditLayers?: (() => void) | undefined;
   onDownload?: (() => void) | undefined;
   onCompareOriginal?: (() => void) | undefined;
@@ -203,6 +206,18 @@ export function SelectionToolbar({
         </>
       ) : (
         <>
+          {onPhotoCraft && (
+            <button
+              type="button"
+              className={control}
+              title="在 PhotoCraft 中精修"
+              aria-label="在 PhotoCraft 中精修"
+              disabled={blocked || busy}
+              onClick={onPhotoCraft}
+            >
+              <PhotoCraftIcon size={16} />
+            </button>
+          )}
           {onCompareOriginal && (
             <button
               type="button"

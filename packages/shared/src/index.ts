@@ -49,3 +49,5 @@ export * from "./user-question.js";
 export * from "./bot-profile.js";
 
 export * from "./contracts/open-pencil.js";
+
+export * from "./contracts/photocraft.js";

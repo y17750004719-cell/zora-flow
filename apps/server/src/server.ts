@@ -1,4 +1,5 @@
 import { closeSqlite } from "./database/sqlite-connection.js";
+import { startPhotoCraftStaticServer } from "./features/editors/photocraft-static-server.js";
 import { MediaPersistenceService } from "./features/uploads/media-persistence-service.js";
 
 import { buildApp } from "./app.js";
@@ -39,13 +40,21 @@ const openPencil = await startOpenPencilStaticServer({
   coi: process.env.ZORA_OPEN_PENCIL_COI === "1",
   warn: (message, error) => structuredLogger.warn(message, { error }),
 });
+const photoCraft = await startPhotoCraftStaticServer({
+  root: env.photoCraftRoot,
+  port: env.photoCraftPort,
+  coi: process.env.ZORA_PHOTOCRAFT_COI === "1",
+  warn: (message, error) => structuredLogger.warn(message, { error }),
+});
 const app = buildApp({
   agentRunMetadataService,
   env,
   providerSettingsStore,
+  photoCraftStatus: photoCraft.status,
   openPencilStatus: openPencil.status,
 });
 app.addHook("onClose", openPencil.close);
+app.addHook("onClose", photoCraft.close);
 
 const host = process.env.HOST ?? "127.0.0.1";
 

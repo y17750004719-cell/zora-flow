@@ -29,6 +29,7 @@ export function GenerationComposerOverlay({
 }) {
   const {
     accessToken,
+    editInPhotoCraft,
     actions,
     refreshImageActions,
     imageModels,
@@ -125,6 +126,24 @@ export function GenerationComposerOverlay({
           top={toolbarTop}
           assetId={toolbarAssetId ?? ""}
           mimeType={image?.mimeType}
+          onPhotoCraft={
+            editInPhotoCraft &&
+            !video &&
+            toolbarAssetId &&
+            (!image?.mimeType ||
+              ["image/png", "image/jpeg", "image/webp"].includes(
+                image.mimeType,
+              ))
+              ? () =>
+                  void withFreshAsset((assetId) =>
+                    editInPhotoCraft(
+                      assetId,
+                      image?.mimeType ?? "image/png",
+                      node.data.label,
+                    ),
+                  )
+              : undefined
+          }
           onCompareOriginal={
             compareSource
               ? () =>

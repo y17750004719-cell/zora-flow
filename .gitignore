@@ -80,3 +80,5 @@ CODE_REVIEW_*.md
 /data-before-restore-*/
 
 /integrations/open-pencil/dist/
+
+/integrations/photocraft/dist/

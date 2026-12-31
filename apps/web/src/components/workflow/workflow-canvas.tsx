@@ -10,12 +10,16 @@ import {
   CanvasToolbar,
 } from "@/components/canvas/canvas-toolbar";
 import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
+import { PhotoCraftIcon } from "@/components/icons/photocraft-icon";
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { SIDEBAR_MAX } from "@/hooks/use-sidebar-resize";
+import { localMediaUrl } from "@/lib/local-media-url";
 import { createOpenPencilDocument } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
+import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
+import { authHeaders } from "@/lib/server-api/client";
 import {
   type Edge,
   ReactFlow,
@@ -110,8 +114,17 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     position: XYPosition;
     flowPosition: XYPosition;
   } | null>(null);
-  const closeNodeMenu = useCallback(() => setNodeMenu(null), []);
+  const [photoCraftMenu, setPhotoCraftMenu] = useState<{
+    position: XYPosition;
+    node: WorkflowNode;
+  } | null>(null);
+  const closeNodeMenu = useCallback(() => {
+    setNodeMenu(null);
+    setPhotoCraftMenu(null);
+  }, []);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const photoCraftInput = useRef<HTMLInputElement>(null);
+  const photoCraftImportPosition = useRef<XYPosition | null>(null);
   const figInputRef = useRef<HTMLInputElement>(null);
   const importPosition = useRef<XYPosition | null>(null);
   const creatingDesign = useRef(false);
@@ -139,8 +152,11 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   } | null>(null);
   const rightInset = breakpoint === "desktop" && chatOpen ? sidebarWidth : 0;
   const editor = useOpenPencil();
+  const photoCraft = usePhotoCraft();
+  const openPhotoCraft = photoCraft?.open;
   const openPencilOpen =
-    !!editor && editor.status !== "idle" && editor.status !== "hidden-alive";
+    !!photoCraft?.session ||
+    (!!editor && editor.status !== "idle" && editor.status !== "hidden-alive");
   const setChatRightInset = editor?.setChatRightInset;
   const setReopenChat = editor?.setReopenChat;
   useEffect(() => {
@@ -268,10 +284,12 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   );
 
   const guardBeforeLeave = editor?.guardBeforeLeave;
+  const guardPhotoCraftLeave = photoCraft?.guardBeforeLeave;
   const flushBeforeLeave = useCallback(async () => {
     await flush();
     await guardBeforeLeave?.();
-  }, [flush, guardBeforeLeave]);
+    await guardPhotoCraftLeave?.();
+  }, [flush, guardBeforeLeave, guardPhotoCraftLeave]);
   useEffect(() => {
     const ref = props.beforeLeaveRef;
     if (!ref) return;
@@ -502,6 +520,126 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     setNodes,
     updateNodeData,
   ]);
+  const preparePhotoCraft = photoCraft?.prepareCanvas;
+  useEffect(() => {
+    if (!preparePhotoCraft) return;
+    const prepare: NonNullable<typeof preparePhotoCraft.current> = async (
+      nodeId,
+    ) => {
+      closeNodeMenu();
+      setEdgeCut(null);
+      setReferenceSelection(null);
+      await flush();
+      const onReturn = () =>
+        canvasPasteTargetRef.current?.focus({ preventScroll: true });
+      if (!nodeId) return { onReturn };
+      const node = nodesRef.current.find(
+        (item) => item.id === nodeId && item.type === "photocraft",
+      );
+      if (!node) throw new Error("PhotoCraft 节点已移除。");
+      const documentId = node.data.designDocumentId ?? node.id;
+      return {
+        onReturn,
+        binding: {
+          nodeId,
+          documentId,
+          persisted: !!node.data.designDocumentId,
+          projectId: canvas.projectId,
+          accessToken,
+          title: node.data.label,
+          onSaved: async (document, aspectRatio) => {
+            if (
+              !canvasMounted.current ||
+              !nodesRef.current.some((item) => item.id === nodeId)
+            )
+              throw new Error("PhotoCraft 设计稿已保存，但原画布节点已移除。");
+            for (const item of nodesRef.current) {
+              if (
+                (item.id === nodeId ||
+                  item.data.designDocumentId === document.id) &&
+                (item.data.sourceRevision ?? 0) <= document.revision
+              )
+                updateNodeData(item.id, {
+                  label: document.title,
+                  appId: document.appId,
+                  designDocumentId: document.id,
+                  sourceRevision: document.revision,
+                  previewRevision: document.previewRevision,
+                  previewAssetId: document.previewAssetId ?? undefined,
+                  aspectRatio,
+                });
+            }
+            await flush();
+          },
+        },
+      };
+    };
+    preparePhotoCraft.current = prepare;
+    return () => {
+      if (preparePhotoCraft.current === prepare)
+        preparePhotoCraft.current = null;
+    };
+  }, [
+    accessToken,
+    canvas.projectId,
+    closeNodeMenu,
+    flush,
+    nodesRef,
+    preparePhotoCraft,
+    updateNodeData,
+  ]);
+
+  const createPhotoCraftNode = useCallback(
+    async (at?: XYPosition, file?: File) => {
+      if (!canvasMounted.current) return;
+      const nodeId = addNode(
+        "photocraft",
+        at,
+        file
+          ? {
+              label:
+                file.name
+                  .replace(/\.[^.]+$/, "")
+                  .trim()
+                  .slice(0, 200) || "未命名图像",
+            }
+          : undefined,
+      );
+      if (file && nodeId) await openPhotoCraft?.({ nodeId, file });
+      else await flush();
+    },
+    [addNode, flush, openPhotoCraft],
+  );
+
+  const editInPhotoCraft = useCallback(
+    (assetId: string, mimeType: string, label: string) => {
+      if (!openPhotoCraft) return;
+      void (async () => {
+        const response = await fetch(localMediaUrl("", assetId), {
+          headers: authHeaders(accessToken),
+        });
+        if (!response.ok) throw new Error("无法读取图片原稿。");
+        const blob = await response.blob();
+        const extension = {
+          "image/jpeg": "jpg",
+          "image/webp": "webp",
+          "image/png": "png",
+        }[mimeType];
+        if (!extension)
+          throw new Error("PhotoCraft 支持 PNG、JPEG 与 WebP 图片。");
+        await createPhotoCraftNode(
+          undefined,
+          new File([blob], `${label}.${extension}`, { type: mimeType }),
+        );
+      })().catch((error: unknown) =>
+        reportDesignError?.(
+          error instanceof Error ? error.message : "无法在 PhotoCraft 中精修。",
+        ),
+      );
+    },
+    [accessToken, createPhotoCraftNode, openPhotoCraft, reportDesignError],
+  );
+
   const getCanvasVisibleBounds = useCallback(() => {
     const viewport = getViewport();
     const rect = canvasPasteTargetRef.current?.getBoundingClientRect();
@@ -575,6 +713,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const contextValue = useMemo<WorkflowCanvasContextValue>(
     () => ({
       accessToken,
+      ...(openPhotoCraft ? { editInPhotoCraft } : {}),
       canvas,
       nodesRef: graph.nodesRef,
       edgesRef: graph.edgesRef,
@@ -627,6 +766,8 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     }),
     [
       accessToken,
+      editInPhotoCraft,
+      openPhotoCraft,
       canvas,
       graph.nodesRef,
       graph.edgesRef,
@@ -700,14 +841,18 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             )
               return;
             const selected = nodesRef.current.filter((node) => node.selected);
-            if (selected.length !== 1 || selected[0]?.type !== "open-pencil")
+            const node = selected[0];
+            if (
+              selected.length !== 1 ||
+              !node ||
+              !["open-pencil", "photocraft"].includes(node.type)
+            )
               return;
             event.preventDefault();
             event.stopPropagation();
-            void editor?.openDocument(
-              selected[0].id,
-              selected[0].data.designDocumentId,
-            );
+            if (node.type === "photocraft")
+              void openPhotoCraft?.({ nodeId: node.id });
+            else void editor?.openDocument(node.id, node.data.designDocumentId);
           }}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         >
@@ -743,6 +888,29 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             connectOnClick={false}
             connectionRadius={48}
             onNodeClick={handleCanvasNodeClick}
+            onNodeContextMenu={(event, node) => {
+              if (
+                !openPhotoCraft ||
+                node.type !== "image-input" ||
+                !node.data.assetId ||
+                !["image/png", "image/jpeg", "image/webp"].includes(
+                  node.data.mimeType ?? "image/png",
+                )
+              )
+                return;
+              event.preventDefault();
+              closeNodeMenu();
+              const bounds =
+                canvasPasteTargetRef.current?.getBoundingClientRect();
+              if (!bounds) return;
+              setPhotoCraftMenu({
+                position: {
+                  x: event.clientX - bounds.left,
+                  y: event.clientY - bounds.top,
+                },
+                node,
+              });
+            }}
             onEdgeClick={(event, edge) => {
               if (referenceSelection) return;
               setEdgeCut({
@@ -815,6 +983,31 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                 />
               )}
           </ReactFlow>
+          {photoCraftMenu && !openPencilOpen && (
+            <CanvasNodeMenu
+              title="图片操作"
+              position={photoCraftMenu.position}
+              rightInset={rightInset}
+              onClose={closeNodeMenu}
+              items={[
+                {
+                  id: "photocraft-retouch",
+                  label: "在 PhotoCraft 中精修",
+                  icon: <PhotoCraftIcon size={16} />,
+                  onSelect: () => {
+                    const { data } = photoCraftMenu.node;
+                    closeNodeMenu();
+                    if (data.assetId)
+                      editInPhotoCraft(
+                        data.assetId,
+                        data.mimeType ?? "image/png",
+                        data.label,
+                      );
+                  },
+                },
+              ]}
+            />
+          )}
           {nodeMenu && canOpenNodeMenu && (
             <CanvasNodeMenu
               position={nodeMenu.position}
@@ -871,6 +1064,43 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                               },
                             ],
                           },
+                          ...(openPhotoCraft
+                            ? [
+                                {
+                                  id: "photocraft",
+                                  label: "PhotoCraft",
+                                  icon: <PhotoCraftIcon className="size-4" />,
+                                  children: [
+                                    {
+                                      id: "photocraft-blank",
+                                      label: "新建空白画布",
+                                      onSelect: () => {
+                                        closeNodeMenu();
+                                        void createPhotoCraftNode(
+                                          nodeMenu.flowPosition,
+                                        ).catch((error: unknown) =>
+                                          reportDesignError?.(
+                                            error instanceof Error
+                                              ? error.message
+                                              : "无法添加 PhotoCraft 节点。",
+                                          ),
+                                        );
+                                      },
+                                    },
+                                    {
+                                      id: "photocraft-import",
+                                      label: "导入图片、.pcraft 或 PSD",
+                                      onSelect: () => {
+                                        photoCraftImportPosition.current =
+                                          nodeMenu.flowPosition;
+                                        closeNodeMenu();
+                                        photoCraftInput.current?.click();
+                                      },
+                                    },
+                                  ],
+                                },
+                              ]
+                            : []),
                         ],
                       },
                     ] satisfies CanvasNodeMenuItem[])
@@ -994,6 +1224,30 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             event.currentTarget.value = "";
           }}
         />
+        {openPhotoCraft && (
+          <input
+            ref={photoCraftInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,.pcraft,.psd"
+            aria-label="导入 PhotoCraft 文件"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              const position = photoCraftImportPosition.current;
+              event.currentTarget.value = "";
+              photoCraftImportPosition.current = null;
+              if (file && position)
+                void createPhotoCraftNode(position, file).catch(
+                  (error: unknown) =>
+                    reportDesignError?.(
+                      error instanceof Error
+                        ? error.message
+                        : "PhotoCraft 导入失败。",
+                    ),
+                );
+            }}
+          />
+        )}
         {editor && (
           <input
             ref={figInputRef}

@@ -33,6 +33,8 @@ import { resolveCodexBinary } from "./agent/runners/codex/probe.js";
 import { buildSanitizedCodexEnv } from "./agent/runners/codex/sandbox.js";
 import { clearVisionSupportCache } from "./agent/visual-critic.js";
 import { BotStorageService } from "./features/bot/bot-storage-service.js";
+import { createPhotoCraftDocumentService } from "./features/editors/photocraft-document-service.js";
+import { unavailablePhotoCraft } from "./features/editors/photocraft-static-server.js";
 import { readImageToolAsset } from "./features/jobs/image-erase.js";
 import { createSkillService } from "./features/skills/skill-service.js";
 import { registerAgentCenterRoutes } from "./http/agent-center.js";
@@ -40,6 +42,7 @@ import { registerAgentRunnerRoutes } from "./http/agent-runners.js";
 import { registerBotTidyUpRoutes } from "./http/bot-tidy-up-routes.js";
 import { registerBotRoutes } from "./http/bot.js";
 import { registerMidjourneyRoutes } from "./http/midjourney.js";
+import { registerPhotoCraftRoutes } from "./http/photocraft.js";
 import { registerProviderAccountRoutes } from "./http/provider-accounts.js";
 import { registerCanvasMcpServer } from "./mcp/canvas-mcp-server.js";
 import { McpRunBridgeRegistry } from "./mcp/mcp-run-bridge.js";
@@ -142,6 +145,7 @@ import { CanvasEventBuffer } from "./ws/event-buffer.js";
 import { registerWsRoute } from "./ws/handler.js";
 
 export type BuildAppOptions = {
+  photoCraftStatus?: ReturnType<typeof unavailablePhotoCraft>;
   openPencilStatus?: ReturnType<typeof unavailableOpenPencil>;
   processRegistry?: ActiveProcessRegistry;
   runnerConfigStore?: RuntimeAgentRunnerConfigStore;
@@ -516,6 +520,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     }
   });
   void registerHealthRoutes(app, env);
+  registerPhotoCraftRoutes(
+    app,
+    options.photoCraftStatus ?? unavailablePhotoCraft(),
+    auth,
+    createPhotoCraftDocumentService(
+      createMediaDatabase(env),
+      (error, message) => app.log.warn({ err: error }, message),
+    ),
+  );
   registerOpenPencilRoutes(
     app,
     options.openPencilStatus ?? unavailableOpenPencil(),

@@ -65,8 +65,10 @@ function useOpenPencilController() {
   const current = useRef(stage);
   const sequence = useRef(0);
   const transitioning = useRef(false);
+  const beforeEditorEnter = useRef<(() => Promise<boolean>) | null>(null);
   const request = useRef<AbortController | null>(null);
   const connection = useRef<AbortController | null>(null);
+  const frame = useRef<HTMLIFrameElement | null>(null);
   const handle = useRef<OpenPencilEditor | null>(null);
   const returnToCanvas = useRef<(() => void) | undefined>(undefined);
   const canvasEntry = useRef<((entry: Entry) => Entry) | null>(null);
@@ -290,6 +292,7 @@ function useOpenPencilController() {
       if (!preserve || current.current.status !== "open") {
         request.current?.abort();
         disconnect();
+        if (frame.current) frame.current.src = "about:blank";
         update({ status: "idle" });
       } else {
         update({ ...current.current, status: "hidden-alive" });
@@ -320,6 +323,8 @@ function useOpenPencilController() {
       request.current = controller;
       let startedLoading = false;
       try {
+        if (beforeEditorEnter.current && !(await beforeEditorEnter.current()))
+          return;
         const previous = current.current;
         const entry = canvasEntry.current?.(input) ?? input;
         const sameSession =
@@ -469,6 +474,31 @@ function useOpenPencilController() {
     }
   }, [allowLeave, confirmStandaloneClose, leave, projectSession]);
 
+  const releaseForEditorSwitch = useCallback(async () => {
+    if (transitioning.current) return false;
+    const { status } = current.current;
+    if (status === "idle" || status === "error") {
+      leave(false);
+      return true;
+    }
+    transitioning.current = true;
+    try {
+      const accepted = projectSession()?.dirty
+        ? await allowLeave("保存或放弃修改后切换到 PhotoCraft。")
+        : !projectSession()?.saving &&
+          (await confirm({
+            title: "关闭 OpenPencil 并打开 PhotoCraft？",
+            description: "切换时会关闭当前 OpenPencil 会话并释放内存。",
+            confirmLabel: "切换编辑器",
+            neutral: true,
+          }));
+      if (accepted) leave(false);
+      return accepted;
+    } finally {
+      transitioning.current = false;
+    }
+  }, [allowLeave, confirm, leave, projectSession]);
+
   const guardBeforeLeave = useCallback(async () => {
     if (!projectSession() && current.current.status !== "loading") return;
     if (transitioning.current)
@@ -610,6 +640,9 @@ function useOpenPencilController() {
     reopenChat,
     setReopenChat,
     canvasEntry,
+    frame,
+    beforeEditorEnter,
+    releaseForEditorSwitch,
     openOpenPencil,
     openStandalone,
     openDocument,

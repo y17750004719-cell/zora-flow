@@ -72,6 +72,17 @@ if not exist "integrations\open-pencil\dist\index.html" if not defined ZORA_OPEN
     )
 )
 
+echo     Checking PhotoCraft bundle...
+if not exist "integrations\photocraft\dist\index.html" if not defined ZORA_PHOTOCRAFT_DIR if not "!ZORA_SKIP_PHOTOCRAFT_AUTO_INSTALL!"=="1" (
+    if exist "integrations\photocraft\release.json" if exist "integrations\photocraft\scripts\install-bundle.mjs" (
+        node integrations\photocraft\scripts\install-bundle.mjs --check-auto
+        if not errorlevel 1 (
+            start "Zora PhotoCraft installer" /b node integrations\photocraft\scripts\install-bundle.mjs --auto
+            if errorlevel 1 echo [WARNING] PhotoCraft installer could not start. Retry with: pnpm photocraft:install
+        )
+    )
+)
+
 echo [8/8] Checking port availability...
 set PORT_ERROR=0
 for %%p in (3000 3001) do (

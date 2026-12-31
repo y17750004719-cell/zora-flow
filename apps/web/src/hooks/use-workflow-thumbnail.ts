@@ -25,7 +25,7 @@ export function thumbnailAssetId(nodes: WorkflowCanvasContent["nodes"]) {
   return (
     nodes.find(
       (node) =>
-        node.type === "open-pencil" &&
+        (node.type === "open-pencil" || node.type === "photocraft") &&
         node.data.previewAssetId &&
         node.data.previewRevision === node.data.sourceRevision,
     )?.data.previewAssetId ?? undefined

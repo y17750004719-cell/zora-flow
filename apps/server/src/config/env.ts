@@ -145,6 +145,8 @@ export type ServerEnv = {
   localStorageRoot: string;
   openPencilRoot?: string;
   openPencilPort?: number;
+  photoCraftRoot?: string;
+  photoCraftPort?: number | string;
   port: number;
   version: string;
   skillsRoot?: string;
@@ -164,7 +166,10 @@ function positiveWorkerInteger(value?: number | string) {
 export function loadServerEnv(
   overrides: Partial<ServerEnv> = {},
   source: NodeJS.ProcessEnv = process.env,
-): ServerEnv & Required<Pick<ServerEnv, "openPencilRoot" | "openPencilPort">> {
+): ServerEnv &
+  Required<
+    Pick<ServerEnv, "openPencilRoot" | "openPencilPort" | "photoCraftRoot">
+  > {
   const dataRoot = resolveDataRoot(
     overrides.dataRoot ?? envValue(source, "LOOMIC_DATA_ROOT"),
   );
@@ -217,6 +222,12 @@ export function loadServerEnv(
 
   return {
     dataRoot,
+    photoCraftRoot:
+      overrides.photoCraftRoot ??
+      normalizeOptionalString(source.ZORA_PHOTOCRAFT_DIR) ??
+      join(PROJECT_ROOT, "integrations", "photocraft"),
+    photoCraftPort:
+      overrides.photoCraftPort ?? source.ZORA_PHOTOCRAFT_PORT ?? 3003,
     openPencilRoot:
       overrides.openPencilRoot ??
       normalizeOptionalString(source.ZORA_OPEN_PENCIL_DIR) ??

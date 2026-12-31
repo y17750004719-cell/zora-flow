@@ -26,11 +26,13 @@ export function CanvasNodeMenu({
   items: rootItems,
   position,
   rightInset,
+  title = "添加节点",
   onClose,
 }: {
   items: CanvasNodeMenuItem[];
   position: Point;
   rightInset: number;
+  title?: string;
   onClose: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -199,7 +201,7 @@ export function CanvasNodeMenu({
               ← {group.label}
             </button>
           ) : (
-            "添加节点"
+            title
           )}
         </div>
         {items.map((item, itemIndex) => (

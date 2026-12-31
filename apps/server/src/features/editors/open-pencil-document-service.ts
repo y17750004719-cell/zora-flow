@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
+import { open, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   OPEN_PENCIL_APP_ID,
@@ -17,11 +17,15 @@ import {
   type RecordData,
   tableRows,
 } from "../../database/file-store.js";
-import { insertRecord, isVisibleRecord } from "../../database/records.js";
+import { insertRecord } from "../../database/records.js";
 import { localAssetPath } from "../../storage/local-assets.js";
 import { extractFigThumbnailPng, validateFigBuffer } from "./fig-package.js";
 
-const bucket = "project-assets";
+import {
+  designAssetBucket as bucket,
+  designProjectFor,
+  stageDesignAsset,
+} from "./design-document-assets.js";
 const tables = ["projects", "workspaces", "design_documents", "asset_objects"];
 const templateHash =
   "ed1d787b08b7498ed4f358fb4abf54688da603f20aa52e300d62e1ef193e96fd";
@@ -45,18 +49,6 @@ function notFound(): never {
   );
 }
 
-function projectFor(state: FileState, userId: string, projectId: unknown) {
-  const project = tableRows(state, "projects").find(
-    (row) => row.id === projectId,
-  );
-  if (!project || !isVisibleRecord(state, "projects", project)) notFound();
-  const workspace = tableRows(state, "workspaces").find(
-    (row) => row.id === project.workspace_id,
-  );
-  if (!workspace || workspace.owner_user_id !== userId) notFound();
-  return project;
-}
-
 function documentFor(state: FileState, userId: string, documentId: string) {
   const document = tableRows(state, "design_documents").find(
     (row) => row.id === documentId,
@@ -67,7 +59,12 @@ function documentFor(state: FileState, userId: string, documentId: string) {
     document.app_id !== OPEN_PENCIL_APP_ID
   )
     notFound();
-  const project = projectFor(state, userId, document.project_id);
+  const project = designProjectFor(
+    state,
+    userId,
+    document.project_id,
+    notFound,
+  );
   if (project.workspace_id !== document.workspace_id) notFound();
   return document;
 }
@@ -116,43 +113,6 @@ export function createOpenPencilDocumentService(
     }
   }
 
-  async function asset(
-    state: FileState,
-    moves: FileMove[],
-    stage: string,
-    owner: RecordData,
-    userId: string,
-    bytes: Buffer,
-    mimeType: string,
-  ) {
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const objectPath = `${owner.workspace_id}/content/${sha256}`;
-    const previous = tableRows(state, "asset_objects").find(
-      (row) => row.bucket === bucket && row.object_path === objectPath,
-    );
-    await mkdir(database.storageRoot, { recursive: true, mode: 0o700 });
-    await writeFile(stage, bytes, { flag: "wx", mode: 0o600, flush: true });
-    moves.push({
-      source: stage,
-      destination: localAssetPath(database.storageRoot, bucket, objectPath),
-    });
-    const metadata = {
-      workspace_id: owner.workspace_id,
-      bucket,
-      object_path: objectPath,
-      mime_type: mimeType,
-      byte_size: bytes.length,
-      sha256,
-      created_by: userId,
-    };
-    return previous
-      ? Object.assign(previous, metadata)
-      : insertRecord(state, "asset_objects", {
-          ...metadata,
-          project_id: owner.project_id ?? owner.id,
-        });
-  }
-
   function readState(id: string): FileState {
     const documents = database.rows("design_documents", [id]);
     const document = documents[0];
@@ -187,7 +147,8 @@ export function createOpenPencilDocumentService(
         )
           return dto(row);
         const cover = thumbnail
-          ? await asset(
+          ? await stageDesignAsset(
+              database,
               state,
               moves,
               stage,
@@ -214,9 +175,10 @@ export function createOpenPencilDocumentService(
     bytes: Buffer,
   ) {
     const saved = await publish(async (state, moves, stage) => {
-      const project = projectFor(state, userId, projectId);
+      const project = designProjectFor(state, userId, projectId, notFound);
       await validateFigBuffer(bytes);
-      const source = await asset(
+      const source = await stageDesignAsset(
+        database,
         state,
         moves,
         stage,
@@ -300,7 +262,8 @@ export function createOpenPencilDocumentService(
           );
         }
         await validateFigBuffer(bytes);
-        const source = await asset(
+        const source = await stageDesignAsset(
+          database,
           state,
           moves,
           stage,

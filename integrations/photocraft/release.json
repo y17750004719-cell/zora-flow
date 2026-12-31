@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "upstreamTag": "v0.20.2",
+  "upstreamCommit": "7c12f647150f8e7b2e07718f7993b1fcaa57fefe",
+  "releaseTag": "photocraft-web-v0.20.2-zora-r1",
+  "asset": "photocraft-web-v0.20.2-zora-r1.zip",
+  "repo": "y17750004719-cell/zora-flow",
+  "archiveBytes": 20844001,
+  "archiveSha256": "e77dc780e1192abc81ca87ac58f0bcb6b93622f5b6fe3dc0a16c10b252b0c358",
+  "fileCount": 24,
+  "unpackedBytes": 48400545
+}

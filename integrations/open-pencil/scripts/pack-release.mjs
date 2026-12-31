@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   copyManifest,
@@ -19,18 +20,19 @@ import {
   verifyBundle,
 } from "./zip-utils.mjs";
 
-async function main() {
+export async function packRelease(delivery) {
   const { values } = parseArgs({
     options: {
-      source: { type: "string", default: integrationDir },
+      source: { type: "string", default: delivery.integrationDir },
       out: { type: "string" },
       "out-dir": { type: "string" },
-      tag: { type: "string", default: "open-pencil-web-v0.19.0-zora-r1" },
+      tag: { type: "string", default: delivery.releaseTag },
       repo: { type: "string", default: "y17750004719-cell/zora-flow" },
       "write-release-json": { type: "boolean" },
     },
   });
   if (
+    (delivery.lockTag && values.tag !== delivery.releaseTag) ||
     !/^(?!\.)[\w.-]+$/.test(values.tag) ||
     !/^[\w-]+\/[\w.-]+$/.test(values.repo)
   ) {
@@ -40,10 +42,8 @@ async function main() {
     throw new Error("Use only one output directory option");
 
   const source = resolve(values.source);
-  const output = resolve(
-    values["out-dir"] ?? values.out ?? "tmp/open-pencil-release",
-  );
-  console.log(verifyBundle(source));
+  const output = resolve(values["out-dir"] ?? values.out ?? delivery.output);
+  console.log(delivery.verifyBundle(source));
   const manifest = await readJson(join(source, "version.json"));
   const asset = `${values.tag}.zip`;
   const zip = await packZip(source, manifest.files);
@@ -52,9 +52,9 @@ async function main() {
     const stagedArchive = join(staging, asset);
     await writeFile(stagedArchive, zip);
     const archive = await readFile(stagedArchive);
-    await copyManifest(source, staging);
+    await delivery.copyManifest(source, staging);
     await extractZip(archive, staging, manifest.files);
-    console.log(verifyBundle(staging));
+    console.log(delivery.verifyBundle(staging));
 
     const metadata = {
       schemaVersion: 1,
@@ -103,10 +103,21 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(
-    "OpenPencil packaging failed:",
-    error.stderr?.trim() || error.message,
-  );
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  packRelease({
+    integrationDir,
+    verifyBundle,
+    copyManifest,
+    releaseTag: "open-pencil-web-v0.19.0-zora-r1",
+    output: "tmp/open-pencil-release",
+  }).catch((error) => {
+    console.error(
+      "OpenPencil packaging failed:",
+      error.stderr?.trim() || error.message,
+    );
+    process.exitCode = 1;
+  });
+}
