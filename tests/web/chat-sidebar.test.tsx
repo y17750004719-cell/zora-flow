@@ -449,20 +449,6 @@ describe("ChatSidebar", () => {
     task: { inputImageCount: 0, hasInputVideo: false },
   };
 
-  async function expectLockedSnapshot() {
-    if (!screen.queryByRole("button", { name: /^生成图片：image 1/ })) {
-      await userEvent.click(
-        screen.getByRole("button", { name: /^生成图片(?: \d+ 次失败)?$/ }),
-      );
-    }
-    await userEvent.click(
-      screen.getByRole("button", { name: /^生成图片：image 1/ }),
-    );
-    const details = screen.getByRole("region", { name: "生成图片详情" });
-    expect(details).toHaveTextContent("手动偏好");
-    expect(details).toHaveTextContent("2:3");
-  }
-
   async function renderTimedOutJobs(
     count = 1,
     onImageGenerated?: (artifact: ImageArtifact) => Promise<void>,
@@ -600,7 +586,17 @@ describe("ChatSidebar", () => {
       screen.queryByText("后台任务已恢复，正在继续同步结果..."),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("图片生成中")).not.toBeInTheDocument();
-    await expectLockedSnapshot();
+    const failedAttempt = screen.getByRole("button", {
+      name: "(0/1) 图片生成失败",
+    });
+    expect(failedAttempt).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(failedAttempt);
+    expect(failedAttempt).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(failedAttempt.parentElement as HTMLElement).getByText(
+        /上游供应商拒绝了此请求（HTTP 451）/,
+      ),
+    ).toBeVisible();
   });
 
   it("updates the recovered tool only after image insertion succeeds", async () => {
@@ -627,14 +623,21 @@ describe("ChatSidebar", () => {
     expect(
       screen.queryByText("Job timed out after 240s"),
     ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "生成图片" }));
-    expect(
-      screen.getByRole("button", { name: "生成图片：image 1，已完成" }),
-    ).toBeVisible();
+    const completed = screen.getByRole("button", {
+      name: "(1/1) 图片生成完成",
+    });
+    expect(completed).toHaveAttribute("aria-expanded", "false");
     expect(
       screen.getByRole("img", { name: "Generated image" }),
     ).toBeInTheDocument();
-    await expectLockedSnapshot();
+    await userEvent.click(completed);
+    const preview = within(completed.parentElement as HTMLElement);
+    expect(preview.getByText("将生成以下图片（1）")).toBeVisible();
+    await userEvent.click(
+      preview.getByText("image 1", { selector: "summary" }),
+    );
+    expect(preview.getByText("手动偏好")).toBeVisible();
+    expect(preview.getByText("2:3")).toBeVisible();
   });
 
   it("aggregates concurrent failures and still notifies when no matching tool exists", async () => {

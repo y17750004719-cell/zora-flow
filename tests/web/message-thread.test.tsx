@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ToolBlock } from "@zora/shared";
 import { afterEach, expect, it, vi } from "vitest";
@@ -9,9 +9,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MessageThread } from "@/components/chat/message-thread";
 import type { Message } from "@/hooks/use-chat-sessions";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
-it("groups mixed tool calls between prose across stored assistant messages and stops at a user message", async () => {
+it("groups adjacent same-category tools across stored assistant messages and stops at a user message", async () => {
   Element.prototype.scrollIntoView = vi.fn();
   const user = userEvent.setup();
   const search: ToolBlock = {
@@ -38,6 +41,12 @@ it("groups mixed tool calls between prose across stored assistant messages and s
       contentBlocks: [
         { ...search, toolCallId: "fetch-1", toolName: "web_fetch" },
         { ...search, toolCallId: "search-2" },
+        {
+          ...search,
+          toolCallId: "project-1",
+          toolName: "project_search",
+          input: { query: "release notes" },
+        },
       ],
     },
     {
@@ -74,26 +83,42 @@ it("groups mixed tool calls between prose across stored assistant messages and s
     messagesLoading: false,
     onSend: vi.fn(),
   };
-  const { rerender } = render(<MessageThread {...props} />);
-  const first = screen.getAllByRole("button", { name: /已完成/ })[0];
-  if (!first) throw new Error("Expected the first turn toggle");
-  expect(first).toHaveAttribute("aria-expanded", "false");
-  expect(
-    screen.queryByRole("button", { name: "网页搜索：official docs，已完成" }),
-  ).toBeNull();
-  await user.click(first);
-  const timelines = screen.getAllByRole("button", {
-    name: /(?:项操作|网页搜索|网页抓取)/,
+  const { container, rerender } = render(<MessageThread {...props} />);
+  const [firstTurn, secondTurn] = container.querySelectorAll<HTMLElement>(
+    '[data-message-role="assistant"]',
+  );
+  if (!firstTurn || !secondTurn)
+    throw new Error("Expected two assistant turns");
+  const first = within(firstTurn);
+  const second = within(secondTurn);
+  const toggle = first.getByRole("button", { name: /^已完成/ });
+  const searchName = "网页搜索：official docs，已完成";
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(first.queryByRole("button", { name: searchName })).toBeNull();
+  expect(second.getByRole("button", { name: searchName })).toBeInTheDocument();
+  await user.click(toggle);
+  const webGroup = first.getByRole("button", { name: "3 项操作" });
+  const fetchGroup = first.getByRole("button", { name: "网页抓取 × 2" });
+  const project = first.getByRole("button", {
+    name: "搜索项目 · release notes",
   });
-  await user.click(timelines[0] as HTMLElement);
   expect(
-    screen.getAllByRole("button", { name: "网页搜索：official docs，已完成" }),
-  ).toHaveLength(2);
+    webGroup.compareDocumentPosition(project) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    project.compareDocumentPosition(fetchGroup) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(first.queryByRole("button", { name: searchName })).toBeNull();
+  await user.click(webGroup);
+  expect(first.getAllByRole("button", { name: searchName })).toHaveLength(2);
+  expect(fetchGroup).toHaveAttribute("aria-expanded", "false");
   const originalBlockCounts = messages.map(
     (message) => message.contentBlocks.length,
   );
   rerender(<MessageThread {...props} messages={[...messages]} />);
-  expect(first).toHaveAttribute("aria-expanded", "true");
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(messages.map((message) => message.contentBlocks.length)).toEqual(
     originalBlockCounts,
   );
@@ -102,7 +127,8 @@ it("groups mixed tool calls between prose across stored assistant messages and s
   expect(screen.getByText("核对完成")).toBeInTheDocument();
 });
 
-it("renders image generation and search previews beside the activity", () => {
+it("keeps image generation and search separate and shows one loading card when the trace toggles", async () => {
+  const user = userEvent.setup();
   Element.prototype.scrollIntoView = vi.fn();
   const messages: Message[] = [
     {
@@ -125,19 +151,26 @@ it("renders image generation and search previews beside the activity", () => {
     },
   ];
   render(<MessageThread messages={messages} streaming={false} />);
-  const activity = screen.getByRole("button", {
-    name: /2 项操作/,
-  }).parentElement;
-  expect(activity).not.toHaveClass("border", "bg-muted");
-  const image = screen.getByLabelText("图片生成中");
+  const toggle = screen.getByRole("button", { name: /仍有 2 项生成中/ });
+  expect(screen.getByText("(0/1) 图片生成中…")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "正在搜索参考图…" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "2 项操作" })).toBeNull();
+  const image = screen.getByRole("status", { name: "图片生成中" });
   const search = screen.getByLabelText("正在加载参考图");
-  expect(activity?.contains(image)).toBe(false);
-  expect(activity?.contains(search)).toBe(false);
-  expect(image.closest("[hidden]")).toBeNull();
-  expect(search.closest("[hidden]")).toBeNull();
+  expect(image.closest("[data-turn-trace]")).not.toBeNull();
+  expect(search.closest("[data-turn-trace]")).toBeNull();
+  expect(image).toHaveAttribute("aria-busy", "true");
+  await user.click(toggle);
+  expect(screen.getAllByLabelText("图片生成中")).toHaveLength(1);
+  expect(
+    screen.getByLabelText("图片生成中").closest("[data-turn-trace]"),
+  ).toBeNull();
+  expect(search).toBeInTheDocument();
 });
 
-it("keeps the clock across streaming chunks, a tool and a persisted id", () => {
+it("keeps the start time across streaming chunks and a persisted id with a minimal tool header", () => {
   vi.useFakeTimers();
   const startTime = Date.now();
   const message: Message = {
@@ -177,7 +210,10 @@ it("keeps the clock across streaming chunks, a tool and a persisted id", () => {
       streaming
     />,
   );
-  expect(screen.getByText("· 3 秒")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "任务响应中…" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/(?:已工作|·) 3 秒/)).toBeNull();
   act(() => vi.advanceTimersByTime(1000));
   view.rerender(
     <MessageThread
@@ -192,8 +228,6 @@ it("keeps the clock across streaming chunks, a tool and a persisted id", () => {
     />,
   );
   expect(screen.getByText("已工作 4 秒")).toBeInTheDocument();
-  view.unmount();
-  vi.useRealTimers();
 });
 
 it("keeps the turn disclosure when the optimistic id is replaced", async () => {

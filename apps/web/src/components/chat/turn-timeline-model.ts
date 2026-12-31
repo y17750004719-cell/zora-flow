@@ -26,6 +26,21 @@ export type MediaDeliveryEntry = {
   block: ToolBlock;
   artifact?: ToolArtifact;
 };
+export function isGenerationTool(block: ToolBlock) {
+  return (
+    block.toolName === "generate_image" || block.toolName === "generate_video"
+  );
+}
+
+export function isPendingMedia(block: ToolBlock) {
+  return (
+    !["unconfirmed", "canceled", "failed"].includes(
+      String(block.output?.jobStatus),
+    ) &&
+    (block.status === "running" || block.output?.jobPending === true)
+  );
+}
+
 const media = new Set([
   "generate_image",
   "generate_video",
@@ -289,11 +304,10 @@ export function projectTurnBlocks(
       !(
         typeof block.output?.jobId === "string" &&
         terminalJobs.has(block.output.jobId)
-      ) &&
-      !["unconfirmed", "canceled", "failed"].includes(
-        String(block.output?.jobStatus),
-      ) &&
-      (block.status === "running" || block.output?.jobPending === true),
+      ) && isPendingMedia(block),
+  );
+  const activeMediaInTrace = new Set(
+    pendingMedia.filter(isGenerationTool).map((block) => block.toolCallId),
   );
   const pendingMediaCount = new Set(
     pendingMedia.map((block) =>
@@ -360,6 +374,7 @@ export function projectTurnBlocks(
     deliveries,
     topology,
     pendingMediaCount,
+    activeMediaInTrace,
     outcome,
     hasTrace: traceSteps.length > 0,
     canAutoCollapse:

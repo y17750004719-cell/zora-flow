@@ -57,7 +57,9 @@ describe("creative enhancements", () => {
         }}
       />,
     );
-    expect(screen.getByText("已查看 1 张图片")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "已查看参考图 · 1 张" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/检查通过|验收通过/)).toBeNull();
   });
   it("shows skipped and completed checks without leaking sensitive detail", () => {

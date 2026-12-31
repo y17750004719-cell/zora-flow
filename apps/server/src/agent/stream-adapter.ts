@@ -7,6 +7,7 @@ import type { StreamEvent } from "@zora/shared";
 import { planEvent } from "./plan-events.js";
 import {
   extractChunkText,
+  extractChunkThinking,
   formatToolCompletedEvent,
   formatToolStartedEvent,
   isRecord,
@@ -108,6 +109,7 @@ export async function* adaptDeepAgentStream(
   }> = [];
   const seenCompletedToolCalls = new Set<string>();
   const seenTodoSnapshots = new Set<string>();
+  const seenStreamedThinkingMessageIds = new Set<string>();
   const seenStreamedMessageIds = new Set<string>();
   const phasedMessageIds = new Set<string>();
   let lastTextMessageId: string | undefined;
@@ -288,65 +290,22 @@ export async function* adaptDeepAgentStream(
         const chunk = evt.data?.chunk;
         if (!chunk) continue;
 
-        // Skip chunks that are tool calls (no text to emit)
-        if (
-          AIMessageChunkClass.isInstance(chunk) ||
-          AIMessageClass.isInstance(chunk)
-        ) {
-          const msg = chunk as AIMessageChunk | AIMessage;
-          if ((msg.tool_calls?.length ?? 0) > 0) continue;
-        }
-
         const messageId =
-          (chunk as { id?: string }).id ?? `message_${options.runId}`;
+          (chunk as { id?: string }).id ??
+          `message_${evt.run_id ?? options.runId}`;
 
-        const content = (chunk as { content: unknown }).content;
-
-        // Handle array content (e.g. Gemini thinking + text blocks)
-        if (Array.isArray(content)) {
-          for (const part of content) {
-            if (
-              part &&
-              typeof part === "object" &&
-              (part.type === "thinking" || part.type === "reasoning")
-            ) {
-              const delta: unknown = part[part.type];
-              if (typeof delta === "string" && delta) {
-                yield {
-                  type: "thinking.delta" as const,
-                  runId: options.runId,
-                  messageId,
-                  delta,
-                  timestamp: now(),
-                };
-              }
-            } else {
-              const text =
-                typeof part === "string"
-                  ? part
-                  : part &&
-                      typeof part === "object" &&
-                      "text" in part &&
-                      typeof (part as { text: unknown }).text === "string"
-                    ? (part as { text: string }).text
-                    : "";
-              if (text) {
-                seenStreamedMessageIds.add(messageId);
-                lastTextMessageId = messageId;
-                yield {
-                  type: "message.delta" as const,
-                  runId: options.runId,
-                  messageId,
-                  delta: text,
-                  timestamp: now(),
-                };
-              }
-            }
-          }
-          continue;
+        const thinking = extractChunkThinking(chunk);
+        if (thinking) {
+          seenStreamedThinkingMessageIds.add(messageId);
+          yield {
+            type: "thinking.delta",
+            runId: options.runId,
+            messageId,
+            delta: thinking,
+            timestamp: now(),
+          };
         }
 
-        // String content (normal text)
         const delta = extractChunkText(chunk);
         if (!delta) continue;
 
@@ -371,7 +330,21 @@ export async function* adaptDeepAgentStream(
           AIMessageChunkClass.isInstance(output)
         ) {
           const msg = output as AIMessage | AIMessageChunk;
-          const messageId = msg.id ?? `message_${options.runId}`;
+          const messageId = msg.id ?? `message_${evt.run_id ?? options.runId}`;
+
+          if (!seenStreamedThinkingMessageIds.has(messageId)) {
+            const thinking = extractChunkThinking(msg);
+            if (thinking) {
+              seenStreamedThinkingMessageIds.add(messageId);
+              yield {
+                type: "thinking.delta",
+                runId: options.runId,
+                messageId,
+                delta: thinking,
+                timestamp: now(),
+              };
+            }
+          }
 
           const hasWorkingTool = (msg.tool_calls ?? []).some(
             (call) => !silentTools.has(call.name),

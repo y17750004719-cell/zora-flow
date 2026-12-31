@@ -144,8 +144,9 @@ export function useChatStream(updateSessionMessages: MessageUpdater) {
                 last &&
                 last.type === "text" &&
                 last.phase === event.phase &&
-                (event.phase === undefined ||
-                  last.sourceMessageId === event.messageId)
+                (last.sourceMessageId === event.messageId ||
+                  (event.phase === undefined &&
+                    (!last.sourceMessageId || !event.messageId)))
               ) {
                 blocks[blocks.length - 1] = {
                   ...last,

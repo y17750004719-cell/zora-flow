@@ -7,6 +7,7 @@ import React, { useMemo } from "react";
 import {
   type ActivityMeta,
   type ContentBlock,
+  type ThinkingBlock,
   redactMediaDetailText,
 } from "@zora/shared";
 import { Check, ChevronRight, Copy, LoaderCircle } from "lucide-react";
@@ -16,6 +17,7 @@ import {
   AssistantActivity,
   canceledNotice,
 } from "./chat/assistant-activity";
+import { FollowUpSuggestions } from "./chat/follow-up-suggestions";
 import { ImagePill } from "./chat/image-lightbox";
 import { MarkdownRenderer } from "./chat/markdown-renderer";
 import { MediaDeliveryZone } from "./chat/media-delivery-zone";
@@ -31,11 +33,7 @@ import {
   type TurnDisclosureStore,
 } from "./chat/turn-disclosure-store";
 import { type TraceStep, projectTurnBlocks } from "./chat/turn-timeline-model";
-import {
-  formatToolSourceBrand,
-  getToolConfig,
-  resolveWebToolAction,
-} from "./chat/utils";
+import { getToolConfig, resolveWebToolAction } from "./chat/utils";
 
 /* ------------------------------------------------------------------ */
 /*  ChatMessage                                                        */
@@ -318,19 +316,9 @@ const AssistantMessage = React.memo(function AssistantMessage({
     () => projectTurnBlocks(contentBlocks, isStreaming, terminalMeta),
     [contentBlocks, isStreaming, terminalMeta],
   );
-  const brands = [
-    ...new Set(
-      contentBlocks.flatMap((block) =>
-        block.type === "tool"
-          ? [
-              formatToolSourceBrand(
-                block.input?.source ?? block.output?.source,
-              ),
-            ].filter((brand): brand is string => Boolean(brand))
-          : [],
-      ),
-    ),
-  ];
+  const latestBlock = contentBlocks.at(-1);
+  const activeThinking =
+    isStreaming && latestBlock?.type === "thinking" ? latestBlock : null;
   const sourceIndices = useMemo(
     () => new Map(contentBlocks.map((block, index) => [block, index])),
     [contentBlocks],
@@ -392,7 +380,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
       data-message-role="assistant"
-      className="group/message flex w-full min-w-0 flex-col gap-2.5 pr-2"
+      className="group/message flex w-full min-w-0 flex-col gap-3 pr-2"
     >
       {!(
         contentBlocks.some((block) => block.type === "system_notice") &&
@@ -425,7 +413,7 @@ const AssistantMessage = React.memo(function AssistantMessage({
                 .map((node) => `${toggleId}-${node.id}`)
                 .join(" ")}
               onClick={toggleAll}
-              className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-foreground/[0.05]"
+              className={`inline-flex items-center gap-1.5 rounded-[7px] py-0.5 pr-1.5 text-sm hover:bg-foreground/[0.05] hover:text-foreground ${projection.outcome === "running" ? "font-medium text-foreground" : ""}`}
             >
               <span aria-live="polite">
                 {projection.outcome === "pending_media"
@@ -439,16 +427,9 @@ const AssistantMessage = React.memo(function AssistantMessage({
                         : projection.outcome === "failed"
                           ? "处理失败"
                           : projection.outcome === "running"
-                            ? "任务响应中"
+                            ? "任务响应中…"
                             : "已完成"}
               </span>
-              {projection.outcome === "running" && (
-                <NativeChatTurnStatus
-                  showPrefix={false}
-                  status="running"
-                  {...(startTime === undefined ? {} : { startedAt: startTime })}
-                />
-              )}
               {projection.outcome !== "running" && durationMs !== undefined && (
                 <NativeChatTurnStatus
                   showPrefix={false}
@@ -461,14 +442,9 @@ const AssistantMessage = React.memo(function AssistantMessage({
                   durationMs={durationMs}
                 />
               )}
-              {brands.length === 1 && (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                  {brands[0]}
-                </span>
-              )}
               <ChevronRight
                 aria-hidden="true"
-                className={`size-3.5 transition-transform duration-150 motion-reduce:transition-none ${disclosure.expanded ? "rotate-90" : ""}`}
+                className={`size-[15px] shrink-0 opacity-80 transition-transform duration-150 motion-reduce:transition-none ${disclosure.expanded ? "rotate-90" : ""}`}
               />
             </button>
           ) : isStreaming && !terminalMeta?.status ? (
@@ -498,6 +474,8 @@ const AssistantMessage = React.memo(function AssistantMessage({
                         <TraceContent
                           steps={node.steps}
                           sourceIndices={sourceIndices}
+                          activeThinking={activeThinking}
+                          activeMediaInTrace={projection.activeMediaInTrace}
                           running={isStreaming && !terminalMeta?.status}
                           accessToken={accessToken}
                         />
@@ -562,6 +540,9 @@ const AssistantMessage = React.memo(function AssistantMessage({
       <MediaDeliveryZone
         deliveries={projection.deliveries}
         accessToken={accessToken}
+        suppressRunningShimmer={
+          disclosure.expanded && projection.activeMediaInTrace.size > 0
+        }
       />
       {isStreaming && !terminalMeta?.status && (
         <TurnActivityLine blocks={contentBlocks} />
@@ -595,27 +576,15 @@ const AssistantMessage = React.memo(function AssistantMessage({
       />
       {isLatest &&
         !isStreaming &&
-        projection.outcome !== "waiting_input" &&
-        projection.outcome !== "canceled" &&
-        projection.outcome !== "failed" &&
+        (projection.outcome === "completed" ||
+          projection.outcome === "partial") &&
         projection.deliveries.some(({ artifact }) => artifact) &&
         onApplySuggestion &&
         suggestionProjection.suggestions.length > 0 && (
-          <div className="space-y-1.5">
-            <p className="text-xs text-muted-foreground">下一步建议</p>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestionProjection.suggestions.map((suggestion, index) => (
-                <button
-                  type="button"
-                  key={`${suggestion.id}-${index}`}
-                  onClick={() => onApplySuggestion(suggestion.prompt)}
-                  className="max-w-full rounded-md border border-border px-2 py-1 text-left text-xs text-foreground/85 hover:bg-foreground/[0.05] break-words [overflow-wrap:anywhere]"
-                >
-                  {suggestion.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <FollowUpSuggestions
+            suggestions={suggestionProjection.suggestions}
+            onApplySuggestion={onApplySuggestion}
+          />
         )}
     </motion.div>
   );
@@ -626,11 +595,15 @@ function TraceContent({
   running,
   accessToken,
   sourceIndices,
+  activeThinking,
+  activeMediaInTrace,
 }: {
   steps: TraceStep[];
   running: boolean;
   accessToken?: string | undefined;
   sourceIndices: Map<ContentBlock, number>;
+  activeThinking: ThinkingBlock | null;
+  activeMediaInTrace: ReadonlySet<string>;
 }) {
   const chunks: Array<
     { text: string; key: string } | { steps: ActivityStep[]; key: string }
@@ -645,21 +618,29 @@ function TraceContent({
     }
   });
   return (
-    <div className="space-y-2">
+    <div className="mt-1 space-y-[18px]">
       {chunks.map((chunk) =>
         "text" in chunk ? (
-          <MarkdownRenderer key={chunk.key} text={chunk.text} />
-        ) : (
-          <AssistantActivity
+          <div
             key={chunk.key}
-            steps={chunk.steps}
-            segmentId={chunk.key}
-            thinkingKey={(block) => `thinking-${sourceIndices.get(block)}`}
-            running={running}
-            accessToken={accessToken}
-            renderInlineMedia={false}
-            hideSource
-          />
+            className="[&_.markdown-content]:text-[14.8px] [&_.markdown-content]:leading-[1.7]! [&_.markdown-content_p]:m-0!"
+          >
+            <MarkdownRenderer text={chunk.text} />
+          </div>
+        ) : (
+          <div key={chunk.key} className="space-y-[18px]">
+            <AssistantActivity
+              steps={chunk.steps}
+              segmentId={chunk.key}
+              thinkingKey={(block) => `thinking-${sourceIndices.get(block)}`}
+              running={running}
+              accessToken={accessToken}
+              renderInlineMedia={false}
+              hideSource
+              activeThinking={activeThinking}
+              activeMediaInTrace={activeMediaInTrace}
+            />
+          </div>
         ),
       )}
     </div>

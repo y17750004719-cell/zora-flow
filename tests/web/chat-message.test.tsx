@@ -106,13 +106,12 @@ describe("ChatMessage inline content", () => {
     expect(screen.getByRole("region", { name: "思考内容" })).toHaveTextContent(
       "正在构思",
     );
-    fireEvent.click(screen.getByRole("button", { name: "网页搜索" }));
     expect(
       screen.getByRole("button", { name: /网页搜索：DeepSeek/ }),
     ).toBeInTheDocument();
   });
 
-  it("shows the running avatar and timer before the first step and retains the start time", () => {
+  it("shows the running avatar and simplifies the timeline status once the first step appears", () => {
     vi.useFakeTimers();
     const startTime = Date.now();
     const { container, rerender } = render(
@@ -150,7 +149,9 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
-    expect(screen.getByText("· 2 秒")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "任务响应中…" }),
+    ).toBeInTheDocument();
     expect(container.querySelectorAll("[data-assistant-avatar]")).toHaveLength(
       1,
     );
@@ -340,7 +341,7 @@ describe("ChatMessage inline content", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /已完成/ }));
     const [firstGroup, secondGroup] = screen.getAllByRole("button", {
-      name: /\d+ 项操作/,
+      name: /(?:\d+ 项操作|网页搜索 × 2)/,
     });
     if (!firstGroup || !secondGroup)
       throw new Error("Expected two activity segments");
@@ -357,8 +358,8 @@ describe("ChatMessage inline content", () => {
       screen.getByRole("img", { name: "Forest" }).closest("[hidden]"),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "网页抓取，已完成" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "网页抓取，已完成" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("最终结论")).toBeInTheDocument();
   });
 
@@ -367,7 +368,6 @@ describe("ChatMessage inline content", () => {
     const { container, rerender } = render(
       <ChatMessage role={assistantRole} isStreaming contentBlocks={[search]} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "网页搜索" }));
     fireEvent.click(
       screen.getByRole("button", { name: "网页搜索：DeepSeek，已完成" }),
     );
@@ -381,9 +381,7 @@ describe("ChatMessage inline content", () => {
         <ChatMessage role={assistantRole} isStreaming contentBlocks={blocks} />,
       );
     renderBlocks([search, pending]);
-    const group = screen.getByRole("button", { name: "网页搜索" });
-    expect(group).toHaveAttribute("aria-expanded", "true");
-    await user.click(group);
+    const group = screen.getByRole("button", { name: "网页搜索 × 2" });
     expect(group).toHaveAttribute("aria-expanded", "false");
     await user.click(group);
     expect(
@@ -405,10 +403,9 @@ describe("ChatMessage inline content", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("button", { name: "网页搜索" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "网页搜索 × 3" }),
+    ).toHaveAttribute("aria-expanded", "true");
     expect(container.querySelector(".lucide-loader-circle")).toBeNull();
     expect(screen.getByRole("region", { name: "网页搜索详情" })).toBeVisible();
   });
@@ -601,8 +598,9 @@ describe("ChatMessage inline content", () => {
 
     const status = screen.getByRole("status", { name: "图片生成中" });
     expect(status).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByText("图片生成中...")).toHaveClass("sr-only");
-    expect(screen.getByText("Nano Banana Pro")).toBeInTheDocument();
+    expect(status).toHaveTextContent("正在生成图片…");
+    expect(status).toHaveAttribute("data-media-trace-pending");
+    expect(status.textContent).not.toContain("%");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
     rerender(

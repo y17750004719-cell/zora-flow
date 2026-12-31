@@ -1,20 +1,38 @@
 "use client";
 import { redactMediaDetailText } from "@zora/shared";
 import { ToolBlockView } from "./tool-block-view";
-import type { MediaDeliveryEntry } from "./turn-timeline-model";
+import {
+  type MediaDeliveryEntry,
+  isGenerationTool,
+  isPendingMedia,
+} from "./turn-timeline-model";
 import { isToolFailure } from "./utils";
 import { VisualCheckSection } from "./visual-check-section";
 
 export function MediaDeliveryZone({
   deliveries,
   accessToken,
-}: { deliveries: MediaDeliveryEntry[]; accessToken?: string | undefined }) {
+  suppressRunningShimmer = false,
+}: {
+  deliveries: MediaDeliveryEntry[];
+  accessToken?: string | undefined;
+  suppressRunningShimmer?: boolean;
+}) {
   return (
     <div className="space-y-2">
       {deliveries.map(({ key, block, artifact }) => {
         const canceled =
           block.output?.jobStatus === "canceled" ||
           block.outputSummary === "已停止生成。";
+        if (
+          suppressRunningShimmer &&
+          !artifact &&
+          !canceled &&
+          isGenerationTool(block) &&
+          isPendingMedia(block)
+        ) {
+          return null;
+        }
         const late = artifact && block.outputSummary?.includes("取消后到达");
         const unconfirmed =
           block.output?.jobStatus === "unconfirmed" ||
@@ -59,7 +77,7 @@ export function MediaDeliveryZone({
                     ? {
                         ...block,
                         artifacts: [artifact],
-                        ...(canceled
+                        ...(canceled || isPendingMedia(block)
                           ? { output: { ...block.output, jobPending: false } }
                           : {}),
                       }

@@ -88,7 +88,6 @@ it("restores persisted search details in a message", () => {
       contentBlocks={[search]}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "网页搜索" }));
   fireEvent.click(
     screen.getByRole("button", { name: "网页搜索：weather，已完成" }),
   );

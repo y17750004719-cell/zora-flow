@@ -349,6 +349,34 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+export function extractChunkThinking(chunk: unknown): string {
+  if (!chunk || typeof chunk !== "object") return "";
+  const { content, additional_kwargs } = chunk as {
+    content?: unknown;
+    additional_kwargs?: Record<string, unknown>;
+  };
+  if (Array.isArray(content)) {
+    const thinking = content
+      .map((value) => {
+        if (!value || typeof value !== "object") return "";
+        const part = value as Record<string, unknown>;
+        const delta =
+          part.type === "thinking"
+            ? (part.thinking ?? part.text)
+            : part.type === "reasoning"
+              ? (part.reasoning ?? part.text)
+              : part.thought === true
+                ? part.text
+                : undefined;
+        return typeof delta === "string" ? delta : "";
+      })
+      .join("");
+    if (thinking) return thinking;
+  }
+  const reasoning = additional_kwargs?.reasoning_content;
+  return typeof reasoning === "string" ? reasoning : "";
+}
+
 /**
  * Extract text from a chat model stream chunk.
  */
@@ -367,6 +395,9 @@ export function extractChunkText(chunk: unknown): string {
           if (
             part &&
             typeof part === "object" &&
+            part.type !== "thinking" &&
+            part.type !== "reasoning" &&
+            part.thought !== true &&
             "text" in part &&
             typeof part.text === "string"
           ) {

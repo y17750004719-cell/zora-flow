@@ -37,8 +37,9 @@ export function createAssistantBlockAccumulator() {
         lastBlock &&
         lastBlock.type === "text" &&
         lastBlock.phase === normalizedEvent.phase &&
-        (normalizedEvent.phase === undefined ||
-          lastBlock.sourceMessageId === normalizedEvent.messageId)
+        (lastBlock.sourceMessageId === normalizedEvent.messageId ||
+          (normalizedEvent.phase === undefined &&
+            (!lastBlock.sourceMessageId || !normalizedEvent.messageId)))
       ) {
         (lastBlock as { type: "text"; text: string }).text +=
           normalizedEvent.delta;

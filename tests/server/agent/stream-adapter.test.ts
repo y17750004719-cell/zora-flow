@@ -315,10 +315,9 @@ describe("adaptDeepAgentStream", () => {
 
     expect(events).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "thinking.delta", delta: "plan" }),
         expect.objectContaining({
           type: "thinking.delta",
-          delta: "response summary",
+          delta: "planresponse summary",
         }),
         expect.objectContaining({
           type: "message.delta",
@@ -684,5 +683,98 @@ it("marks streamed builtin narration from actual tool calls and leaves the final
   ).toEqual([
     expect.objectContaining({ messageId: "first", phase: "progress" }),
     expect.objectContaining({ messageId: "last", phase: "final" }),
+  ]);
+});
+
+it("keeps text and reasoning in mixed tool chunks and only backfills unstreamed thinking", async () => {
+  const events = await collect(
+    adaptDeepAgentStream({
+      ...options,
+      stream: (async function* () {
+        const calls = [{ name: "view_images", args: {}, id: "view" }];
+        const chunks = [
+          new AIMessageChunk({
+            id: "mixed",
+            content: "我先",
+            additional_kwargs: { reasoning_content: "分析参考图。" },
+          }),
+          new AIMessageChunk({
+            id: "mixed",
+            content: "查看参考图。",
+            tool_calls: calls,
+            additional_kwargs: { reasoning_content: "确认画面细节。" },
+          }),
+          new AIMessageChunk({ id: "mixed", content: "", tool_calls: calls }),
+        ];
+        for (const chunk of chunks) {
+          yield { event: "on_chat_model_stream", data: { chunk } };
+        }
+        yield {
+          event: "on_chat_model_end",
+          data: {
+            output: new AIMessageChunk({
+              id: "mixed",
+              content: "我先查看参考图。",
+              tool_calls: calls,
+              additional_kwargs: {
+                reasoning_content: "分析参考图。确认画面细节。",
+              },
+            }),
+          },
+        };
+        const fallback = new AIMessageChunk({
+          id: "fallback",
+          content: [
+            { type: "text", text: "原生思考", thought: true },
+            { type: "reasoning", reasoning: "补充思考", text: "内部文本" },
+            { type: "text", text: "已经完成。" },
+          ],
+          additional_kwargs: { reasoning_content: "重复的内部文本" },
+        });
+        yield { event: "on_chat_model_end", data: { output: fallback } };
+        yield { event: "on_chat_model_end", data: { output: fallback } };
+        yield {
+          event: "on_chat_model_end",
+          data: {
+            output: new AIMessageChunk({
+              id: "deepseek-end",
+              content: "最终交付。",
+              additional_kwargs: { reasoning_content: "仅结束时返回。" },
+            }),
+          },
+        };
+      })(),
+    }),
+  );
+  expect(
+    events.filter(
+      (event) =>
+        typeof event === "object" &&
+        event !== null &&
+        "type" in event &&
+        ["thinking.delta", "message.delta", "message.phase"].includes(
+          String(event.type),
+        ),
+    ),
+  ).toMatchObject([
+    { type: "thinking.delta", messageId: "mixed", delta: "分析参考图。" },
+    { type: "message.delta", messageId: "mixed", delta: "我先" },
+    { type: "thinking.delta", messageId: "mixed", delta: "确认画面细节。" },
+    { type: "message.delta", messageId: "mixed", delta: "查看参考图。" },
+    { type: "message.phase", messageId: "mixed", phase: "progress" },
+    {
+      type: "thinking.delta",
+      messageId: "fallback",
+      delta: "原生思考补充思考",
+    },
+    { type: "message.delta", messageId: "fallback", delta: "已经完成。" },
+    { type: "message.phase", messageId: "fallback", phase: "final" },
+    {
+      type: "thinking.delta",
+      messageId: "deepseek-end",
+      delta: "仅结束时返回。",
+    },
+    { type: "message.delta", messageId: "deepseek-end", delta: "最终交付。" },
+    { type: "message.phase", messageId: "deepseek-end", phase: "final" },
   ]);
 });

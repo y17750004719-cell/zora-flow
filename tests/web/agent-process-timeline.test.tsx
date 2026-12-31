@@ -321,7 +321,6 @@ it("keeps nested details open when the turn is closed and reopened", () => {
   ];
   render(<ChatMessage role={role} contentBlocks={blocks} isStreaming />);
   const header = screen.getByRole("button", { name: /任务响应中/ });
-  fireEvent.click(screen.getByRole("button", { name: /网页搜索/ }));
   const line = screen.getByRole("button", { name: /网页搜索：example/ });
   fireEvent.click(line);
   expect(line.getAttribute("aria-expanded")).toBe("true");
@@ -753,7 +752,7 @@ it.each([
   cleanup();
 });
 
-it("renders the running status once with elapsed time", () => {
+it("renders the running status without a second timer", () => {
   const role = "assistant" as const;
   render(
     <ChatMessage
@@ -765,8 +764,225 @@ it("renders the running status once with elapsed time", () => {
       ]}
     />,
   );
+  expect(screen.getByRole("button", { name: "任务响应中…" })).toBeTruthy();
+  cleanup();
+});
+
+const reference: Message["contentBlocks"][number] = {
+  type: "tool",
+  toolCallId: "reference",
+  toolName: "view_images",
+  status: "completed",
+  outputSummary: "Viewed 2/2 images",
+};
+const task = {
+  type: "tool",
+  toolCallId: "media",
+  toolName: "generate_image",
+  input: { prompt: "米白底蓝字与红色手绘点缀" },
+} as const;
+const image = {
+  type: "image",
+  url: "/result.png",
+  mimeType: "image/png",
+  width: 640,
+  height: 360,
+} as const;
+
+it("keeps the running trace open until delivery and replays the media disclosure independently", () => {
+  const role = "assistant" as const;
+  const thinking = {
+    type: "thinking",
+    thinking: "查看手写笔触",
+    startedAt: 0,
+  } as const;
+  const view = render(
+    <ChatMessage role={role} isStreaming contentBlocks={[thinking]} />,
+  );
+  const active = screen.getByRole("button", { name: "任务响应中…" });
+  expect(screen.getByLabelText("思考过程").textContent).toBe("思考中…");
+  const steps: Message["contentBlocks"] = [
+    { ...thinking, durationMs: 2300 },
+    { type: "text", phase: "progress", text: "我先看一下参考图。" },
+    reference,
+    {
+      type: "tool",
+      toolCallId: "search-1",
+      toolName: "project_search",
+      status: "completed",
+      input: { query: "草图" },
+    },
+    {
+      type: "tool",
+      toolCallId: "search-2",
+      toolName: "glob",
+      status: "completed",
+      input: { pattern: "*.png" },
+    },
+    { type: "text", phase: "progress", text: "我会沿用这套配色生成一版。" },
+  ];
+  view.rerender(
+    <ChatMessage
+      role={role}
+      isStreaming
+      contentBlocks={[...steps, { ...task, status: "running" }]}
+    />,
+  );
+  expect(active.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByLabelText("思考过程").textContent).toBe("思考完成 · 2 秒");
   expect(
-    screen.getByRole("button", { name: /任务响应中 · 5 秒/ }),
+    screen.getByRole("button", { name: "已查看参考图 · 2 张" }),
   ).toBeTruthy();
+  const searchGroup = screen.getByRole("button", { name: "搜索项目 × 2" });
+  fireEvent.click(searchGroup);
+  expect(screen.getByText(/草图/)).toBeTruthy();
+  expect(screen.getByText(/\*\.png/)).toBeTruthy();
+  const waiting = view.container.querySelectorAll("[data-media-trace-pending]");
+  expect(waiting).toHaveLength(1);
+  expect(waiting[0]?.textContent).not.toContain("%");
+  expect(screen.getAllByText(/正在生成图片/)).toHaveLength(2); // trace placeholder and stage text
+
+  const delivered: Message["contentBlocks"] = [
+    ...steps,
+    { ...task, status: "completed", artifacts: [image] },
+    { type: "text", text: "图已生成。", phase: "final" },
+  ];
+  view.rerender(
+    <ChatMessage role={role} isStreaming contentBlocks={delivered} />,
+  );
+  expect(active.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    screen
+      .getByRole("button", { name: "(1/1) 图片生成完成" })
+      .getAttribute("aria-expanded"),
+  ).toBe("false");
+  view.rerender(<ChatMessage role={role} contentBlocks={delivered} />);
+  const header = screen.getByRole("button", { name: /^已完成/ });
+  expect(header.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(header);
+  const media = screen.getByRole("button", { name: "(1/1) 图片生成完成" });
+  expect(view.container.querySelector("[data-media-trace-card]")).toBeNull();
+  fireEvent.click(media);
+  expect(screen.getByText("将生成以下图片（1）")).toBeTruthy();
+  fireEvent.click(header);
+  fireEvent.click(header);
+  expect(media.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("将生成以下图片（1）")).toBeTruthy();
+  expect(screen.queryByText(/已加载技能/)).toBeNull();
+  cleanup();
+});
+
+it("preserves the first media failure and objective tool labels during a retry without narration", () => {
+  const role = "assistant" as const;
+  const failed: Message["contentBlocks"] = [
+    reference,
+    {
+      ...task,
+      toolCallId: "first-attempt",
+      status: "completed",
+      output: { error: "上游超时" },
+    },
+  ];
+  const view = render(
+    <ChatMessage
+      role={role}
+      isStreaming
+      contentBlocks={[...failed, { ...task, status: "running" }]}
+    />,
+  );
+  expect(
+    screen.getByRole("button", { name: "已查看参考图 · 2 张" }),
+  ).toBeTruthy();
+  const first = screen.getByRole("button", { name: "(0/1) 图片生成失败" });
+  fireEvent.click(first);
+  expect(screen.getAllByText("上游超时").length).toBeGreaterThan(0);
+  expect(
+    view.container.querySelectorAll("[data-media-trace-pending]"),
+  ).toHaveLength(1);
+  view.rerender(
+    <ChatMessage
+      role={role}
+      contentBlocks={[
+        ...failed,
+        { ...task, status: "completed", artifacts: [image] },
+        { type: "text", phase: "final", text: "第二次生成成功。" },
+      ]}
+    />,
+  );
+  expect(
+    screen
+      .getByRole("button", { name: /^部分完成/ })
+      .getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(first.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    screen
+      .getByRole("button", { name: "(1/1) 图片生成完成" })
+      .getAttribute("aria-expanded"),
+  ).toBe("false");
+  cleanup();
+});
+
+it("shows one thumbnail and prompt per delivered image in a consecutive generation group", () => {
+  const view = render(
+    <ChatMessage
+      role={"assistant" as const}
+      contentBlocks={[
+        { ...task, status: "completed", artifacts: [image] },
+        {
+          ...task,
+          toolCallId: "second-image",
+          status: "completed",
+          input: { prompt: "改为上下错落构图" },
+          artifacts: [{ ...image, url: "/second.png" }],
+        },
+        { type: "text", phase: "final", text: "两张图已生成。" },
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^已完成/ }));
+  fireEvent.click(screen.getByRole("button", { name: "(2/2) 图片生成完成" }));
+  const card = view.container.querySelector("[data-media-trace-card]");
+  expect(card?.querySelectorAll("img")).toHaveLength(2);
+  expect(card?.querySelectorAll("summary")).toHaveLength(2);
+  expect(card?.textContent).toContain("米白底蓝字与红色手绘点缀");
+  expect(card?.textContent).toContain("改为上下错落构图");
+  cleanup();
+});
+
+it("preserves adjacent unphased live text from different model responses", () => {
+  let messages: Message[] = [{ id: "m", role: "assistant", contentBlocks: [] }];
+  const hook = renderHook(() =>
+    useChatStream((_session, update) => {
+      messages = update(messages);
+    }),
+  );
+  const base = { runId: "run", timestamp: "2026-01-01T00:00:00.000Z" };
+  act(() => {
+    hook.result.current.applyStreamEvent(
+      { ...base, type: "message.delta", messageId: "a", delta: "先" },
+      "m",
+      "s",
+    );
+    hook.result.current.applyStreamEvent(
+      { ...base, type: "message.delta", messageId: "a", delta: "看图。" },
+      "m",
+      "s",
+    );
+    hook.result.current.applyStreamEvent(
+      { ...base, type: "message.delta", messageId: "b", delta: "再生图。" },
+      "m",
+      "s",
+    );
+    hook.result.current.applyStreamEvent(
+      { ...base, type: "message.phase", messageId: "a", phase: "progress" },
+      "m",
+      "s",
+    );
+  });
+  expect(messages[0]?.contentBlocks).toEqual([
+    { type: "text", sourceMessageId: "a", text: "先看图。", phase: "progress" },
+    { type: "text", sourceMessageId: "b", text: "再生图。" },
+  ]);
   cleanup();
 });

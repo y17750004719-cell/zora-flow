@@ -8,6 +8,44 @@ import {
   resolveWebToolAction,
 } from "./utils";
 
+export function getToolCategory(block: ToolBlock) {
+  switch (block.toolName) {
+    case "view_images":
+    case "list_images":
+      return "view_image";
+    case "image_search":
+    case "link_preview":
+      return "search_ref";
+    case "project_search":
+    case "grep":
+    case "Grep":
+    case "grep_search":
+    case "glob":
+    case "Glob":
+    case "ls":
+      return "search_project";
+    case "read_file":
+    case "Read":
+    case "edit_file":
+    case "Edit":
+    case "write_file":
+    case "Write":
+      return "file_io";
+    case "bash":
+    case "Bash":
+    case "execute":
+    case "run_command":
+      return "command";
+    case "generate_image":
+    case "generate_video":
+      return block.toolName;
+    default:
+      return resolveWebToolAction(block.toolName, block.input, block.output)
+        ? "web"
+        : `tool:${block.toolName}`;
+  }
+}
+
 export function summarizeToolRun(steps: ToolBlock[]) {
   const failures = steps.filter(
     (step) =>
@@ -42,13 +80,6 @@ export function summarizeToolRun(steps: ToolBlock[]) {
     steps.length === 1 && first
       ? resolveWebToolAction(first.toolName, first.input, first.output)
       : null;
-  const nativeImage =
-    steps.length === 1 &&
-    steps[0]?.toolName === "generate_image" &&
-    (steps[0].input?.model === "codex/native-image" ||
-      steps[0].input?.model === "antigravity/native-image" ||
-      steps[0].input?.title === "Codex 原生生图" ||
-      steps[0].input?.title === "Antigravity 原生生图");
   const running = steps.some(
     (step) => step.status === "running" || step.output?.jobPending === true,
   );
@@ -59,19 +90,29 @@ export function summarizeToolRun(steps: ToolBlock[]) {
       : failures
         ? "失败"
         : "已完成";
+  const category =
+    first &&
+    steps.every((step) => getToolCategory(step) === getToolCategory(first))
+      ? getToolCategory(first)
+      : undefined;
+  const categoryLabel =
+    category === "view_image"
+      ? "查看参考图"
+      : category === "search_ref"
+        ? "搜索参考图"
+        : category === "search_project"
+          ? "搜索项目"
+          : category === "file_io" && names.length > 1
+            ? "读写文件"
+            : undefined;
   return {
-    label: nativeImage
-      ? running
-        ? "正在生成图片"
-        : "生成图片"
-      : names.length === 0
-        ? "思考过程"
-        : names.length === 1
-          ? names[0]
+    label:
+      category === "command"
+        ? `${running ? "正在执行" : failures ? "执行" : "已执行"} ${steps.length} 条命令`
+        : categoryLabel || names.length === 1
+          ? `${categoryLabel ?? names[0]} × ${steps.length}`
           : `${steps.length} 项操作`,
-    detail: nativeImage
-      ? `${steps[0]?.input?.model === "antigravity/native-image" ? "Antigravity 原生生图" : steps[0]?.input?.model === "codex/native-image" ? "Codex 原生生图" : steps[0]?.input?.title} · ${status}`
-      : `${oneWeb?.target ?? (steps.length > 1 && steps.some((step) => resolveWebToolAction(step.toolName, step.input, step.output)) ? counts.join("、") : names.join("、"))} · ${status}`,
+    detail: `${oneWeb?.target ?? (steps.length > 1 && steps.some((step) => resolveWebToolAction(step.toolName, step.input, step.output)) ? counts.join("、") : names.join("、"))} · ${status}`,
     failures,
     source: sources.length === 1 ? sources[0] : undefined,
   };

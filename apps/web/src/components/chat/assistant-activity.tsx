@@ -1,17 +1,17 @@
 "use client";
 
-import {
-  type ThinkingBlock,
-  type ToolBlock,
-  redactMediaDetailText,
-} from "@zora/shared";
-import { ChevronRight, ListTree, LoaderCircle } from "lucide-react";
+import type { ThinkingBlock, ToolBlock } from "@zora/shared";
+import { ChevronRight, Terminal } from "lucide-react";
 import { useId } from "react";
+import {
+  MediaGenerationTraceRow,
+  canGroupMedia,
+} from "./media-generation-trace-row";
 import { NativeChatMemoryPill } from "./native-chat-memory-pill";
 import { NativeChatQuestionReceipt } from "./native-chat-question-receipt";
 import { NativeChatReasoningRow } from "./native-chat-reasoning-row";
 import { NativeChatToolLine } from "./native-chat-tool-line";
-import { summarizeToolRun } from "./native-chat-tool-summary";
+import { getToolCategory, summarizeToolRun } from "./native-chat-tool-summary";
 import { resolveSkillLoadInfo } from "./skill-tool-helper";
 import { StepProgress } from "./step-progress";
 import { ToolBlockView } from "./tool-block-view";
@@ -20,15 +20,46 @@ import {
   useNestedDisclosure,
   useTraceVisible,
 } from "./turn-disclosure-store";
+import { isGenerationTool, isPendingMedia } from "./turn-timeline-model";
 
 export type ActivityStep = ThinkingBlock | ToolBlock;
 export const canceledNotice = "已停止生成。";
-const mediaTools = [
-  "generate_image",
-  "generate_video",
-  "image_search",
-  "link_preview",
-];
+const standaloneTools = new Set([
+  "ask_user",
+  "remember_fact",
+  "forget_fact",
+  "update_soul",
+  "step_progress",
+  "collab_agent",
+]);
+
+function groupActivitySteps(steps: ActivityStep[]) {
+  const groups: (ActivityStep | ToolBlock[])[] = [];
+  for (const step of steps) {
+    if (
+      step.type === "thinking" ||
+      standaloneTools.has(step.toolName) ||
+      resolveSkillLoadInfo(step)
+    ) {
+      groups.push(step);
+    } else {
+      const last = groups.at(-1);
+      const previous = Array.isArray(last) ? last.at(-1) : undefined;
+      if (
+        Array.isArray(last) &&
+        previous &&
+        getToolCategory(previous) === getToolCategory(step) &&
+        (!isGenerationTool(step) ||
+          (canGroupMedia(previous) && canGroupMedia(step)))
+      ) {
+        last.push(step);
+      } else {
+        groups.push([step]);
+      }
+    }
+  }
+  return groups;
+}
 
 export function AssistantActivity({
   steps = [],
@@ -38,6 +69,8 @@ export function AssistantActivity({
   segmentId = "default",
   hideSource = false,
   thinkingKey,
+  activeThinking,
+  activeMediaInTrace,
 }: {
   steps?: ActivityStep[];
   running: boolean;
@@ -46,87 +79,135 @@ export function AssistantActivity({
   segmentId?: string;
   hideSource?: boolean;
   thinkingKey?: ((block: ThinkingBlock) => string) | undefined;
+  activeThinking?: ThinkingBlock | null;
+  activeMediaInTrace?: ReadonlySet<string> | undefined;
 }) {
-  const groups: (ThinkingBlock | ToolBlock | ToolBlock[])[] = [];
-  for (const step of steps) {
-    if (step.type === "thinking") groups.push(step);
-    else if (
-      resolveSkillLoadInfo(step) ||
-      [
-        "ask_user",
-        "remember_fact",
-        "forget_fact",
-        "update_soul",
-        "step_progress",
-        "collab_agent",
-      ].includes(step.toolName)
-    )
-      groups.push(step);
-    else {
-      const last = groups.at(-1);
-      if (Array.isArray(last)) last.push(step);
-      else groups.push([step]);
-    }
+  const groups = groupActivitySteps(steps);
+  function renderToolLine(block: ToolBlock, grouped = false) {
+    return (
+      <NativeChatToolLine
+        key={block.toolCallId}
+        block={block}
+        grouped={grouped}
+        hideSource={hideSource}
+        showPreview={getToolCategory(block) !== "search_ref"}
+        {...(accessToken ? { accessToken } : {})}
+      />
+    );
   }
   return (
     <>
       {groups.map((group, index) => {
-        if (!Array.isArray(group)) {
-          if (group.type === "tool" && group.toolName === "step_progress")
+        if (Array.isArray(group)) {
+          const first = group[0];
+          if (!first) return null;
+          if (isGenerationTool(first)) {
+            const pending = [...group]
+              .reverse()
+              .find(
+                (block) =>
+                  activeMediaInTrace?.has(block.toolCallId) ??
+                  isPendingMedia(block),
+              );
             return (
-              <StepProgress
-                key={group.toolCallId}
-                block={group}
-                running={running}
-              />
+              <div key={first.toolCallId}>
+                <MediaGenerationTraceRow
+                  first={first}
+                  blocks={group}
+                  pending={pending}
+                  accessToken={accessToken}
+                />
+                {renderInlineMedia &&
+                  group
+                    .filter((block) => !isPendingMedia(block))
+                    .map((block) => (
+                      <ToolBlockView
+                        key={block.toolCallId}
+                        block={block}
+                        showSummary={false}
+                        {...(accessToken ? { accessToken } : {})}
+                      />
+                    ))}
+              </div>
             );
-          if (
-            group.type === "tool" &&
-            (group.toolName === "collab_agent" || resolveSkillLoadInfo(group))
-          )
-            return (
-              <NativeChatToolLine
-                key={group.toolCallId}
-                block={group}
-                hideSource={hideSource}
-              />
-            );
-          if (group.type === "tool" && group.toolName !== "ask_user")
-            return (
-              <NativeChatMemoryPill
-                key={group.toolCallId}
-                block={group}
-                accessToken={accessToken}
-              />
-            );
-          if (group.type === "tool")
-            return (
-              <NativeChatQuestionReceipt key={group.toolCallId} block={group} />
-            );
+          }
           return (
-            <NativeChatReasoningRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: stream order is stable.
-              key={`thinking-${index}`}
-              disclosureKey={
-                thinkingKey?.(group) ??
-                (group.startedAt === undefined
-                  ? `${segmentId}-thinking-${index}`
-                  : `thinking-${group.startedAt}`)
-              }
-              text={group.thinking}
-              {...(group.durationMs === undefined
-                ? {}
-                : { durationMs: group.durationMs })}
-            />
+            <div key={first.toolCallId}>
+              {group.length === 1 ? (
+                renderToolLine(first)
+              ) : (
+                <ToolGroup
+                  group={group}
+                  firstCallId={first.toolCallId}
+                  renderToolLine={renderToolLine}
+                />
+              )}
+              {renderInlineMedia &&
+                group
+                  .filter((step) => getToolCategory(step) === "search_ref")
+                  .map((step) => (
+                    <ToolBlockView
+                      key={step.toolCallId}
+                      block={step}
+                      showSummary={false}
+                      {...(accessToken ? { accessToken } : {})}
+                    />
+                  ))}
+            </div>
           );
         }
+        if (group.type === "tool" && group.toolName === "step_progress")
+          return (
+            <StepProgress
+              key={group.toolCallId}
+              block={group}
+              running={running}
+            />
+          );
+        if (
+          group.type === "tool" &&
+          (group.toolName === "collab_agent" || resolveSkillLoadInfo(group))
+        )
+          return (
+            <NativeChatToolLine
+              key={group.toolCallId}
+              block={group}
+              hideSource={hideSource}
+            />
+          );
+        if (group.type === "tool" && group.toolName !== "ask_user")
+          return (
+            <NativeChatMemoryPill
+              key={group.toolCallId}
+              block={group}
+              accessToken={accessToken}
+            />
+          );
+        if (group.type === "tool")
+          return (
+            <NativeChatQuestionReceipt key={group.toolCallId} block={group} />
+          );
         return (
-          <ToolGroup
-            key={group[0]?.toolCallId}
-            group={group}
-            accessToken={accessToken}
-            renderInlineMedia={renderInlineMedia}
-            hideSource={hideSource}
+          <NativeChatReasoningRow
+            // biome-ignore lint/suspicious/noArrayIndexKey: stream order is stable.
+            key={`thinking-${index}`}
+            disclosureKey={
+              thinkingKey?.(group) ??
+              (group.startedAt === undefined
+                ? `${segmentId}-thinking-${index}`
+                : `thinking-${group.startedAt}`)
+            }
+            text={group.thinking}
+            isActive={
+              running &&
+              (activeThinking === undefined
+                ? steps.at(-1) === group
+                : activeThinking === group) &&
+              group.durationMs === undefined
+            }
+            {...(group.durationMs === undefined
+              ? {}
+              : { durationMs: group.durationMs })}
           />
         );
       })}
@@ -136,23 +217,15 @@ export function AssistantActivity({
 
 function ToolGroup({
   group,
-  accessToken,
-  renderInlineMedia,
-  hideSource,
+  firstCallId,
+  renderToolLine,
 }: {
   group: ToolBlock[];
-  accessToken?: string | undefined;
-  renderInlineMedia: boolean;
-  hideSource: boolean;
+  firstCallId: string;
+  renderToolLine: (block: ToolBlock, grouped: boolean) => React.ReactNode;
 }) {
-  const [expanded, setExpanded] = useNestedDisclosure(
-    `group-${group[0]?.toolCallId}`,
-  );
+  const [expanded, setExpanded] = useNestedDisclosure(`group-${firstCallId}`);
   const summary = summarizeToolRun(group);
-  const safeDetail = redactMediaDetailText(summary.detail).replace(
-    /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
-    "[已隐藏]",
-  );
   const id = useId();
   const traceVisible = useTraceVisible();
   return (
@@ -163,72 +236,35 @@ function ToolGroup({
         aria-expanded={expanded}
         aria-controls={id}
         onClick={() => setExpanded(!expanded)}
-        className="group/tool-run flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-foreground/[0.05]"
+        className="flex max-w-full items-center gap-2.5 rounded-[7px] py-0.5 pr-1.5 text-left text-[14.2px] leading-normal text-zinc-700 transition-colors hover:bg-foreground/[0.05] hover:text-foreground dark:text-neutral-300"
       >
-        {group.some(
-          (step) =>
-            step.status === "running" || step.output?.jobPending === true,
-        ) ? (
-          <LoaderCircle className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
-        ) : (
-          <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
-        <span className="shrink-0 font-medium text-foreground/90">
-          {summary.label}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {safeDetail}
-        </span>
-        {summary.source && !hideSource && (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {summary.source}
-          </span>
-        )}
+        <Terminal
+          aria-hidden="true"
+          className="size-4 shrink-0"
+          strokeWidth={1.8}
+        />
+        <span>{summary.label}</span>
         {summary.failures > 0 && (
-          <span className="shrink-0 font-medium text-destructive">
+          <span className="shrink-0 text-[12.5px] text-destructive">
             {summary.failures} 次失败
           </span>
         )}
         <ChevronRight
-          className={`size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+          aria-hidden="true"
+          className={`size-[15px] shrink-0 opacity-60 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
         />
       </button>
       <div
-        className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        id={id}
+        aria-hidden={!expanded}
+        inert={!expanded}
+        hidden={!expanded}
+        className="ml-[7.5px] mt-2.5 space-y-1.5 border-l border-foreground/[0.11] py-0.5 pl-[18px]"
       >
-        <div className="overflow-hidden">
-          <div
-            id={id}
-            aria-hidden={!expanded}
-            inert={!expanded}
-            className="ml-2 mt-1 space-y-0.5 border-l border-border/45 pl-3"
-          >
-            <TraceVisibleProvider value={traceVisible && expanded}>
-              {group.map((step) => (
-                <NativeChatToolLine
-                  key={step.toolCallId}
-                  block={step}
-                  hideSource={hideSource}
-                  showPreview={!mediaTools.includes(step.toolName)}
-                  {...(accessToken ? { accessToken } : {})}
-                />
-              ))}
-            </TraceVisibleProvider>
-          </div>
-        </div>
+        <TraceVisibleProvider value={traceVisible && expanded}>
+          {group.map((block) => renderToolLine(block, true))}
+        </TraceVisibleProvider>
       </div>
-      {renderInlineMedia &&
-        group
-          .filter((step) => mediaTools.includes(step.toolName))
-          .map((step) => (
-            <div key={`preview-${step.toolCallId}`} className="mt-2">
-              <ToolBlockView
-                block={step}
-                showSummary={false}
-                {...(accessToken ? { accessToken } : {})}
-              />
-            </div>
-          ))}
     </div>
   );
 }

@@ -50,7 +50,8 @@ describe("native chat phase 2", () => {
     render(
       <NativeChatReasoningRow text="internal reasoning" durationMs={6000} />,
     );
-    const disclosure = screen.getByText(/思考了 6 秒/);
+    const disclosure = screen.getByRole("button", { name: "思考过程" });
+    expect(disclosure.textContent).toBe("思考完成 · 6 秒");
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(disclosure);
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
@@ -84,18 +85,18 @@ describe("native chat phase 2", () => {
       output: {},
       input: {},
     }));
-    const { container } = render(
-      <AssistantActivity steps={tools as never} running={false} />,
-    );
-    const activity = screen.getByRole("button", {
-      name: /4 项操作/,
-    }).parentElement;
-    expect(activity?.className).not.toMatch(/border|bg-/);
-    expect(activity?.parentElement).toBe(container);
+    render(<AssistantActivity steps={tools as never} running={false} />);
+    expect(screen.queryByRole("button", { name: /4 项操作/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "(0/1) 图片生成结果待确认" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "(0/1) 视频生成结果待确认" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "搜索参考图 × 2" })).toBeTruthy();
     for (const name of tools.map((tool) => tool.toolName)) {
       const previews = screen.getAllByTestId(`media-${name}`);
       expect(previews).toHaveLength(1);
-      expect(previews[0]?.parentElement?.parentElement).toBe(activity);
       expect(previews[0]?.closest("details")).toBeNull();
       expect(previews[0]?.closest("[hidden]")).toBeNull();
     }
@@ -108,6 +109,7 @@ describe("native chat phase 2", () => {
       status: "completed",
       input: {},
       output: {},
+      outputSummary: "已完成",
     });
     render(
       <AssistantActivity
@@ -121,9 +123,9 @@ describe("native chat phase 2", () => {
         }
       />,
     );
-    const first = screen.getByRole("button", { name: "网页搜索" });
+    const first = screen.getByRole("button", { name: "网页搜索，已完成" });
     const thought = screen.getByLabelText("思考过程");
-    const second = screen.getByRole("button", { name: "网页抓取" });
+    const second = screen.getByRole("button", { name: "网页抓取，已完成" });
     expect(
       first.compareDocumentPosition(thought) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -157,7 +159,9 @@ describe("native chat phase 2", () => {
         durationMs={1000}
       />,
     );
-    fireEvent.click(screen.getAllByText(/思考了/)[0] as HTMLElement);
+    fireEvent.click(
+      screen.getByRole("button", { name: "思考过程" }) as HTMLElement,
+    );
     expect(screen.getByText("reduced motion reasoning")).toBeTruthy();
     window.matchMedia = original;
   });

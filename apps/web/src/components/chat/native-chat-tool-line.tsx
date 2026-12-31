@@ -6,21 +6,11 @@ import {
   mediaGenerationDetailsSchema,
   redactMediaDetailText,
 } from "@zora/shared";
-import {
-  AlertCircle,
-  ChevronRight,
-  Eye,
-  Globe,
-  Image,
-  LoaderCircle,
-  Palette,
-  Search,
-  Video,
-  Wrench,
-} from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ChevronRight, Image, Sparkles, Terminal } from "lucide-react";
+import { useId } from "react";
 import { ChatImage } from "./image-lightbox";
 import { MediaGenerationDetailsView } from "./media-generation-details";
+import { getToolCategory } from "./native-chat-tool-summary";
 import { resolveSkillLoadInfo } from "./skill-tool-helper";
 import { VideoArtifactCard } from "./tool-media-preview";
 import { ToolOutputRenderer } from "./tool-output-renderer";
@@ -38,25 +28,18 @@ export function NativeChatToolLine({
   accessToken,
   hideSource = false,
   showPreview = true,
+  grouped = false,
 }: {
   block: ToolBlock;
   accessToken?: string;
   showPreview?: boolean;
+  grouped?: boolean;
   hideSource?: boolean;
 }) {
   const traceVisible = useTraceVisible();
   const [expanded, setExpanded] = useNestedDisclosure(
     `tool-${block.toolCallId}`,
   );
-  const [renderDetails, setRenderDetails] = useState(false);
-  useEffect(() => {
-    if (expanded) {
-      setRenderDetails(true);
-      return;
-    }
-    const timeout = window.setTimeout(() => setRenderDetails(false), 150);
-    return () => window.clearTimeout(timeout);
-  }, [expanded]);
   const id = useId();
   const config = getToolConfig(block.toolName);
   const skill = resolveSkillLoadInfo(block);
@@ -67,16 +50,6 @@ export function NativeChatToolLine({
       ? (getToolSummary(block.toolName, block.input).split("：")[0] ??
         config.label)
       : (web?.label ?? config.label);
-  const icons = {
-    eye: Eye,
-    globe: Globe,
-    image: Image,
-    video: Video,
-    palette: Palette,
-    search: Search,
-  };
-  const Icon =
-    icons[(web?.icon ?? config.icon) as keyof typeof icons] ?? Wrench;
   const running =
     block.status !== "completed" || block.output?.jobPending === true;
   const failed = !running && isToolFailure(block);
@@ -138,13 +111,7 @@ export function NativeChatToolLine({
   const summary = redactMediaDetailText(
     web
       ? `${web.label}${web.target ? `：${web.target}` : ""}`
-      : block.toolName === "view_images" &&
-          block.status === "completed" &&
-          !isToolFailure(block)
-        ? Number.isFinite(viewedCount)
-          ? `查看图片：已查看 ${viewedCount} 张图片`
-          : "查看图片：已查看图片"
-        : getToolSummary(block.toolName, block.input),
+      : getToolSummary(block.toolName, block.input),
   );
   const safeSummary = (skill?.label ?? summary).replace(
     /\/(?:Users|home|Volumes|private|tmp)\/[^\s]*/g,
@@ -153,6 +120,28 @@ export function NativeChatToolLine({
   const detail = safeSummary.startsWith(label)
     ? safeSummary.slice(label.length).replace(/^：/, "")
     : safeSummary;
+  const category = getToolCategory(block);
+  const Icon = skill ? Sparkles : media ? Image : Terminal;
+  const action = block.toolName === "view_images" ? "查看参考图" : label;
+  const heading = skill
+    ? action
+    : running
+      ? `正在${action}…`
+      : stopped
+        ? `${action}已中断`
+        : failed
+          ? `${action}失败`
+          : category === "command"
+            ? "已执行 1 条命令"
+            : category === "view_image" || category === "file_io"
+              ? `已${action}`
+              : action;
+  const description =
+    !running && !failed && block.toolName === "view_images"
+      ? Number.isFinite(viewedCount)
+        ? `${viewedCount} 张`
+        : ""
+      : detail;
   return (
     <div>
       <button
@@ -160,36 +149,36 @@ export function NativeChatToolLine({
         disabled={!hasDetails}
         aria-expanded={hasDetails ? expanded : undefined}
         aria-controls={hasDetails ? id : undefined}
-        aria-label={`${safeSummary}，${media ? mediaStatus : running ? "运行中" : stopped ? "已中断" : failed ? "失败" : "已完成"}`}
+        aria-label={
+          web || block.toolName === "collab_agent"
+            ? `${safeSummary}，${running ? "运行中" : stopped ? "已中断" : failed ? "失败" : "已完成"}`
+            : `${heading}${description ? ` · ${description}` : ""}`
+        }
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors enabled:hover:bg-foreground/[0.05]"
+        className={`flex max-w-full min-w-0 items-center gap-2.5 rounded-[7px] py-0.5 pr-1.5 text-left leading-normal transition-colors enabled:hover:bg-foreground/[0.05] enabled:hover:text-foreground ${grouped ? "text-[13.8px] text-zinc-600 dark:text-neutral-400" : "text-[14.2px] text-zinc-700 dark:text-neutral-300"}`}
       >
-        {running ? (
-          <LoaderCircle className="size-3.5 shrink-0 motion-safe:animate-spin" />
-        ) : failed ? (
-          <AlertCircle
-            className={`size-3.5 shrink-0 ${block.toolName === "collab_agent" ? "text-muted-foreground" : "text-destructive"}`}
+        {!grouped && (
+          <Icon
+            aria-hidden="true"
+            className="size-4 shrink-0"
+            strokeWidth={1.8}
           />
-        ) : (
-          <Icon className="size-3.5 shrink-0" />
         )}
-        <span className="shrink-0 font-medium text-foreground/85">{label}</span>
+        <span className="shrink-0">{heading}</span>
         {web?.source && !hideSource && (
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
             {web.source}
           </span>
         )}
-        <span className="min-w-0 flex-1 truncate text-muted-foreground/80">
-          {media ? mediaStatus : detail}
-        </span>
-        {block.durationMs != null && (
-          <span className="text-[11px] tabular-nums text-muted-foreground/70">
-            {(block.durationMs / 1000).toFixed(1)}s
+        {(media || description) && (
+          <span className="min-w-0 truncate text-muted-foreground">
+            · {media ? mediaStatus : description}
           </span>
         )}
         {hasDetails && (
           <ChevronRight
-            className={`size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+            aria-hidden="true"
+            className={`size-[15px] shrink-0 opacity-60 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
           />
         )}
       </button>
@@ -202,7 +191,7 @@ export function NativeChatToolLine({
             aria-label={`${label}详情`}
             aria-hidden={!expanded}
             inert={!expanded}
-            className="ml-2 mt-1 max-h-80 overflow-auto border-l border-border/45 pl-3 text-xs text-muted-foreground"
+            className="ml-[7.5px] mt-2.5 max-h-80 overflow-auto border-l border-foreground/[0.11] py-0.5 pl-[18px] text-[13.8px] leading-[1.7] text-muted-foreground dark:text-[#9e9e9e]"
           >
             {expanded &&
               traceVisible &&
@@ -260,7 +249,7 @@ export function NativeChatToolLine({
                 </>
               ))}
             {showPreview &&
-              renderDetails &&
+              expanded &&
               traceVisible &&
               block.toolName !== "generate_image" &&
               block.artifacts?.map((artifact) =>
