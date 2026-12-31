@@ -19,6 +19,20 @@ const darkThemeFile = new URL(
 );
 const darkThemeLink = `<link rel="stylesheet" href="${darkThemeRoute}">`;
 
+// Replace the upstream PWA worker so cached HTML cannot bypass theme injection.
+const cleanupWorker = `self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .then(() => self.registration.unregister()),
+  );
+});
+`;
+
 export function unavailableOpenPencil(
   reason: OpenPencilStatusResponse["reason"] = "server_unavailable",
 ): OpenPencilStatusResponse {
@@ -79,6 +93,17 @@ export async function startOpenPencilStaticServer(options: {
     const raw = request.url?.split("?")[0];
     if (!raw?.startsWith("/")) {
       response.writeHead(400).end();
+      return;
+    }
+    if (raw === "/sw.js") {
+      response
+        .writeHead(200, {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Content-Length": Buffer.byteLength(cleanupWorker),
+          "Cache-Control": "no-store",
+          "Service-Worker-Allowed": "/",
+        })
+        .end(request.method === "HEAD" ? undefined : cleanupWorker);
       return;
     }
     if (raw === darkThemeRoute) {

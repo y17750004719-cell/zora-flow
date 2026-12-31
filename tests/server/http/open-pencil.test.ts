@@ -53,6 +53,7 @@ const themeLink = `<link rel="stylesheet" href="${themeRoute}">`;
 async function writeBundle(indexHtml = originalHtml) {
   const inputs = {
     "index.html": indexHtml,
+    "sw.js": "workbox.precaching.precacheAndRoute([]);",
     LICENSE: "test",
     "NotoSansSC-VF.ttf": "font",
     "NotoSansSC-OFL.txt": "test",
@@ -177,6 +178,31 @@ it.each([false, true])(
     }
   },
 );
+
+it("replaces the upstream service worker and preserves HEAD and method semantics", async () => {
+  await writeBundle();
+  const service = await start();
+  const url = `${service.status.origin}/sw.js`;
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe(
+    "application/javascript; charset=utf-8",
+  );
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("service-worker-allowed")).toBe("/");
+  const script = await response.text();
+  expect(script).toContain("self.skipWaiting()");
+  expect(script).toContain("caches.delete");
+  expect(script).toContain("registration.unregister()");
+  expect(script).not.toContain("workbox");
+  const head = await fetch(url, { method: "HEAD" });
+  expect(head.status).toBe(200);
+  expect(head.headers.get("content-length")).toBe(
+    String(Buffer.byteLength(script)),
+  );
+  expect(await head.text()).toBe("");
+  expect((await fetch(url, { method: "POST" })).status).toBe(405);
+});
 
 it("serves the built-in dark stylesheet outside the bundle manifest", async () => {
   await writeBundle();
