@@ -372,11 +372,13 @@ function useOpenPencilController() {
         controller.signal.throwIfAborted();
         if (!status.available || !status.url || !status.origin) {
           throw new Error(
-            status.reason === "missing_bundle"
-              ? "OpenPencil 资源缺失。请安装编辑器资源包后重试。"
-              : status.reason === "invalid_manifest"
-                ? "OpenPencil 资源损坏。请校验或重新安装编辑器资源包。"
-                : "OpenPencil 服务不可用。请检查本地服务后重试。",
+            status.reason === "disabled"
+              ? "OpenPencil 已停用，请前往设置 → 设计应用重新启用。"
+              : status.reason === "missing_bundle"
+                ? "OpenPencil 资源缺失，请前往设置 → 设计应用安装运行包。"
+                : status.reason === "invalid_manifest"
+                  ? "OpenPencil 资源损坏。请校验或重新安装编辑器资源包。"
+                  : "OpenPencil 服务不可用。请检查本地服务后重试。",
           );
         }
         const seq = ++sequence.current;
@@ -462,13 +464,19 @@ function useOpenPencilController() {
 
   const hideOpenPencil = useCallback(() => leave(true), [leave]);
   const closeOpenPencil = useCallback(async () => {
-    if (transitioning.current) return;
+    if (transitioning.current) return false;
+    const { status } = current.current;
+    if (status === "idle" || status === "error") {
+      leave(false);
+      return true;
+    }
     transitioning.current = true;
     try {
-      if (projectSession()) {
-        if (await allowLeave("保存设计稿后关闭，或放弃修改并关闭编辑器。"))
-          leave(false);
-      } else if (await confirmStandaloneClose()) leave(false);
+      const accepted = projectSession()
+        ? await allowLeave("保存设计稿后关闭，或放弃修改并关闭编辑器。")
+        : await confirmStandaloneClose();
+      if (accepted) leave(false);
+      return accepted;
     } finally {
       transitioning.current = false;
     }
@@ -648,6 +656,11 @@ function useOpenPencilController() {
     openDocument,
     hideOpenPencil,
     closeOpenPencil,
+    hasLiveInstance:
+      stage.status === "open" ||
+      stage.status === "hidden-alive" ||
+      stage.status === "loading",
+    releaseInstance: closeOpenPencil,
     guardBeforeLeave,
     frameReady,
     frameFailed,

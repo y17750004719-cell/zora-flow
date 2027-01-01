@@ -24,7 +24,7 @@ const projectParams = z.object({ projectId: z.string().uuid() });
 
 export function registerOpenPencilRoutes(
   app: FastifyInstance,
-  status: OpenPencilStatusResponse,
+  status: OpenPencilStatusResponse | (() => OpenPencilStatusResponse),
   options?: {
     auth: RequestAuthenticator;
     documents: OpenPencilDocumentService;
@@ -33,7 +33,11 @@ export function registerOpenPencilRoutes(
   app.get("/api/editors/open-pencil/status", async (_request, reply) => {
     return reply
       .header("Cache-Control", "no-store")
-      .send(openPencilStatusResponseSchema.parse(status));
+      .send(
+        openPencilStatusResponseSchema.parse(
+          typeof status === "function" ? status() : status,
+        ),
+      );
   });
   if (!options) return;
   const { auth, documents } = options;

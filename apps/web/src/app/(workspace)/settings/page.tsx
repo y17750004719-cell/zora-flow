@@ -7,6 +7,7 @@ import { ProfileSection } from "@/components/profile-section";
 import { ProviderSection } from "@/components/provider-section";
 import { ProxySection } from "@/components/proxy-section";
 import { AgentCenterSection } from "@/components/settings/agent-center/agent-center-section";
+import { DesignAppsSection } from "@/components/settings/design-apps-section";
 import { ProviderAccountsSection } from "@/components/settings/provider-accounts/provider-accounts-section";
 import {
   SettingsNav,
@@ -86,6 +87,7 @@ function SettingsPageContent() {
     prevTabParamRef.current = tab;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
+    if (tab !== "design-apps") url.searchParams.delete("app");
     if (tab !== "tools") url.searchParams.delete("action");
     url.searchParams.delete("provider");
     window.history.replaceState(null, "", url);
@@ -150,6 +152,7 @@ function SettingsPageContent() {
     providers: "管理内置供应商与自定义连接。",
     models: "浏览图像与视频模型及其能力。",
     tools: "为当前工作区的所有画布配置图片工具来源。",
+    "design-apps": "管理设计应用的启停、本地运行包和编辑器会话。",
     plugins: "管理已安装的供应商与画布插件。",
     search: "管理 Agent 的图片搜索服务、网页检索与链接抓图能力。",
     proxy: "配置 Zora 服务端连接外部供应商时的出站代理。",
@@ -229,6 +232,11 @@ function SettingsPageContent() {
                 <ImageToolsSection
                   token={token}
                   action={searchParams.get("action")}
+                />
+              ) : activeTab === "design-apps" && token ? (
+                <DesignAppsSection
+                  token={token}
+                  focusApp={searchParams.get("app")}
                 />
               ) : activeTab === "plugins" ? (
                 <PluginsSection />

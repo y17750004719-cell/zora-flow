@@ -17,6 +17,24 @@ import {
   show,
 } from "./workflow-canvas.fixtures";
 const api = getApi();
+const designApps = vi.hoisted(() => ({
+  enabled: true,
+  mounted: false,
+  open: vi.fn(),
+  openDocument: vi.fn(),
+}));
+vi.mock("@/lib/design-apps/design-apps-context", () => ({
+  useDesignApps: () => ({ isEnabled: () => designApps.enabled }),
+}));
+vi.mock("@/lib/open-pencil/open-pencil-context", () => ({
+  useOpenPencil: () =>
+    designApps.mounted
+      ? { status: "idle", openDocument: designApps.openDocument }
+      : null,
+}));
+vi.mock("@/lib/photocraft/photocraft-context", () => ({
+  usePhotoCraft: () => (designApps.mounted ? { open: designApps.open } : null),
+}));
 
 describe("canvas double-click node menu", () => {
   function pane() {
@@ -26,6 +44,25 @@ describe("canvas double-click node menu", () => {
   }
 
   const menu = () => screen.queryByRole("menu", { name: "添加节点" });
+
+  it("hides the applications submenu and PhotoCraft context action when editors are disabled", () => {
+    designApps.mounted = true;
+    designApps.enabled = false;
+    try {
+      show();
+      fireEvent.doubleClick(pane(), { clientX: 280, clientY: 210 });
+      const opened = menu();
+      assert(opened);
+      expect(
+        within(opened).queryByRole("menuitem", { name: "应用" }),
+      ).toBeNull();
+      expect(screen.queryByLabelText("导入 PhotoCraft 文件")).toBeNull();
+      expect(screen.queryByLabelText("导入 .fig 文件")).toBeNull();
+    } finally {
+      designApps.mounted = false;
+      designApps.enabled = true;
+    }
+  });
 
   it("creates and selects a node centered at the converted flow position", () => {
     show();

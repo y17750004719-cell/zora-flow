@@ -4,13 +4,19 @@ export const OPEN_PENCIL_NODE_TYPE = "open-pencil";
 export const OPEN_PENCIL_APP_ID = "open-pencil";
 export const openPencilEditorModeSchema = z.enum(["launcher", "document"]);
 export const openPencilStatusResponseSchema = z.object({
+  enabled: z.boolean().optional(),
   available: z.boolean(),
   version: z.string().nullable(),
   upstreamCommit: z.string().nullable(),
   url: z.string().nullable(),
   origin: z.string().nullable(),
   reason: z
-    .enum(["missing_bundle", "invalid_manifest", "server_unavailable"])
+    .enum([
+      "missing_bundle",
+      "invalid_manifest",
+      "server_unavailable",
+      "disabled",
+    ])
     .optional(),
 });
 export type OpenPencilStatusResponse = z.infer<

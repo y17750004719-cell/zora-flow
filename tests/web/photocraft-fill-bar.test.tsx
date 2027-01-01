@@ -109,3 +109,48 @@ it("preserves the prompt during a drag and exposes the model settings action", a
   fireEvent.click(screen.getByRole("button", { name: "打开模型设置" }));
   expect(options.onSettings).toHaveBeenCalledOnce();
 });
+
+it("groups same-name models by supplier and submits the selected connection", async () => {
+  fetchModels.mockResolvedValue({
+    models: [
+      model,
+      {
+        ...model,
+        id: "second/edit:editable",
+        provider: "second/edit",
+        providerId: "second",
+        connectionId: "edit",
+      },
+    ],
+  });
+  const options = props();
+  render(<PhotoCraftFillBar {...options} />);
+  fireEvent.click(screen.getByRole("button", { name: "生成式填充" }));
+  const trigger = screen.getByRole("button", { name: "生图模型" });
+  await waitFor(() =>
+    expect(trigger).toHaveTextContent("Synthetic fill · fixture"),
+  );
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  const item = await screen.findByRole("group", { name: "second" });
+  const choice = item.querySelector("[role=menuitemradio]");
+  if (!choice) throw new Error("Second supplier option missing");
+  expect(choice).toHaveTextContent("Synthetic fill");
+  fireEvent.click(choice);
+  expect(trigger).toHaveTextContent("Synthetic fill · second");
+  fireEvent.click(screen.getByRole("button", { name: /^生成$/ }));
+  expect(options.onSubmit).toHaveBeenCalledWith(
+    {
+      binding: { connectionId: "second/edit", modelId: "editable" },
+      prompt: "",
+    },
+    [],
+  );
+});
+
+it("keeps the trigger label concise for a unique model name", async () => {
+  fetchModels.mockResolvedValue({ models: [model] });
+  render(<PhotoCraftFillBar {...props()} />);
+  fireEvent.click(screen.getByRole("button", { name: "生成式填充" }));
+  const trigger = screen.getByRole("button", { name: "生图模型" });
+  await waitFor(() => expect(trigger).toHaveTextContent(/^Synthetic fill$/));
+});

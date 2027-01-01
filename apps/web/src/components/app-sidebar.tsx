@@ -1,5 +1,6 @@
 "use client";
 import { PhotoCraftIcon } from "@/components/icons/photocraft-icon";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
 
 import { motion } from "framer-motion";
@@ -191,7 +192,8 @@ function MobileBottomBar() {
 
 function PhotoCraftNavButton() {
   const editor = usePhotoCraft();
-  if (!editor) return null;
+  const apps = useDesignApps();
+  if (!editor || apps?.isEnabled("photocraft") === false) return null;
   const active = !!editor.session && !editor.session.entry.nodeId;
   return (
     <button
@@ -212,7 +214,8 @@ function PhotoCraftNavButton() {
 
 function OpenPencilNavButton() {
   const editor = useOpenPencil();
-  if (!editor) return null;
+  const apps = useDesignApps();
+  if (!editor || apps?.isEnabled("open-pencil") === false) return null;
   const standalone = editor.session?.kind !== "project-document";
   const visible =
     standalone && editor.status !== "idle" && editor.status !== "hidden-alive";

@@ -33,12 +33,14 @@ const params = z.object({ documentId: z.string().uuid() });
 
 export function registerPhotoCraftRoutes(
   app: FastifyInstance,
-  status: PhotoCraftStatusResponse,
+  status: PhotoCraftStatusResponse | (() => PhotoCraftStatusResponse),
   auth: RequestAuthenticator,
   documents: PhotoCraftDocumentService,
 ) {
   app.get(`${prefix}/status`, async (_request, reply) =>
-    reply.header("Cache-Control", "no-store").send(status),
+    reply
+      .header("Cache-Control", "no-store")
+      .send(typeof status === "function" ? status() : status),
   );
 
   function authorized(

@@ -103,6 +103,7 @@ it.each([
   ["providers", "供应商连接"],
   ["models", "模型目录"],
   ["tools", "图片工具"],
+  ["design-apps", "设计应用"],
   ["plugins", "扩展插件"],
   ["search", "联网搜索"],
   ["proxy", "网络代理"],
@@ -111,7 +112,7 @@ it.each([
   params.current = new URLSearchParams({ tab });
   render(<SettingsPage />);
   const nav = await screen.findByRole("navigation", { name: "设置分区" });
-  expect(within(nav).getAllByRole("button")).toHaveLength(10);
+  expect(within(nav).getAllByRole("button")).toHaveLength(11);
   for (const group of ["通用", "模型与能力", "网络"])
     expect(within(nav).getByText(group)).toBeInTheDocument();
   expect(within(nav).getByRole("button", { name: label })).toHaveAttribute(

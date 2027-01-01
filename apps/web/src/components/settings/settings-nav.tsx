@@ -4,6 +4,7 @@ import {
   Cpu,
   Globe,
   KeyRound,
+  LayoutGrid,
   Plug,
   Puzzle,
   Search,
@@ -20,6 +21,7 @@ export type SettingsTab =
   | "providers"
   | "models"
   | "tools"
+  | "design-apps"
   | "plugins"
   | "search"
   | "proxy";
@@ -36,6 +38,12 @@ export const settingsTabs = [
   { id: "providers", label: "供应商连接", group: "模型与能力", icon: Plug },
   { id: "models", label: "模型目录", group: "模型与能力", icon: Cpu },
   { id: "tools", label: "图片工具", group: "模型与能力", icon: Wand2 },
+  {
+    id: "design-apps",
+    label: "设计应用",
+    group: "模型与能力",
+    icon: LayoutGrid,
+  },
   { id: "plugins", label: "扩展插件", group: "模型与能力", icon: Puzzle },
   { id: "search", label: "联网搜索", group: "模型与能力", icon: Search },
   { id: "proxy", label: "网络代理", group: "网络", icon: Globe },
@@ -91,7 +99,7 @@ export function SettingsNav({
                     aria-pressed={activeTab === tab.id}
                     onClick={() => onChange(tab.id)}
                     className={cn(
-                      "flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:text-foreground md:w-full",
+                      "flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground/50 md:w-full",
                       activeTab === tab.id &&
                         "bg-foreground/[0.06] font-medium text-foreground dark:bg-white/[0.08]",
                     )}

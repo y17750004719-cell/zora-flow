@@ -95,7 +95,8 @@ function PhotoCraftFrame({
   const { resolvedTheme } = useTheme();
   const report = useToast(true)?.error;
   const dark = resolvedTheme === "dark";
-  const frame = useRef<HTMLIFrameElement>(null);
+  const localFrame = useRef<HTMLIFrameElement>(null);
+  const frame = editor?.frame ?? localFrame;
   const file = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [menus, setMenus] = useState<MenuItem[]>([]);
@@ -143,14 +144,14 @@ function PhotoCraftFrame({
       bridge.current = null;
       connection.close();
     };
-  }, [attach, origin, refresh, seq, url]);
+  }, [attach, frame, origin, refresh, seq, url]);
 
   useEffect(() => {
     const connection = bridge.current;
     if (session?.ready && connection) {
       frame.current?.focus({ preventScroll: true });
     }
-  }, [session?.ready]);
+  }, [frame, session?.ready]);
 
   useEffect(() => {
     const connection = bridge.current;

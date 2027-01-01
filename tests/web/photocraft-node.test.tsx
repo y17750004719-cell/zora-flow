@@ -5,14 +5,29 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+const designApps = vi.hoisted(() => ({
+  enabled: true,
+  explainDisabled: vi.fn(),
+}));
+vi.mock("@/lib/design-apps/design-apps-context", () => ({
+  useDesignApps: () => ({
+    isEnabled: () => designApps.enabled,
+    explainDisabled: designApps.explainDisabled,
+  }),
+}));
 const editor = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@/lib/photocraft/photocraft-context", () => ({
   usePhotoCraft: () => editor,
 }));
 vi.mock("@/components/workflow/workflow-context", () => ({
   useWorkflowCanvas: () => ({ updateNodeData: vi.fn() }),
+  WorkflowCanvasContext: {},
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  designApps.enabled = true;
+});
 
 it("shows a clean 400 × 400 card and opens the bound node", () => {
   const { container } = render(
@@ -56,4 +71,34 @@ it.each([
   });
   expect(node.width).toBeCloseTo(width);
   expect(node.height).toBeCloseTo(height);
+});
+
+it("preserves the existing cover and routes disabled editor actions to settings", () => {
+  designApps.enabled = false;
+  const { container } = render(
+    <ReactFlowProvider>
+      <PhotoCraftNode
+        id="node"
+        type="photocraft"
+        data={{ label: "现有作品", previewAssetId: "fixture-preview" }}
+        selected
+        positionAbsoluteX={0}
+        positionAbsoluteY={0}
+        dragging={false}
+        zIndex={0}
+        isConnectable={false}
+        deletable
+        draggable
+        selectable
+      />
+    </ReactFlowProvider>,
+  );
+  const card = container.querySelector('[data-node-kind="photocraft"]');
+  if (!card) throw new Error("Design card missing");
+  expect(card.querySelector("img")).toHaveAttribute("alt", "现有作品封面");
+  fireEvent.doubleClick(card);
+  fireEvent.keyDown(card, { key: "Enter" });
+  expect(designApps.explainDisabled).toHaveBeenNthCalledWith(1, "photocraft");
+  expect(designApps.explainDisabled).toHaveBeenNthCalledWith(2, "photocraft");
+  expect(editor.open).not.toHaveBeenCalled();
 });

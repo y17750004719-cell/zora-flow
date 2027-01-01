@@ -65,11 +65,7 @@ export async function loadEditorBundle(
     throw new Error("Editor dist is outside the integration root");
   }
 
-  const manifest = manifestSchema.parse(
-    JSON.parse(
-      await readFile(resolve(integrationRoot, "version.json"), "utf8"),
-    ),
-  );
+  const manifest = await readBundleManifest(integrationRoot);
   for (const key of requiredFiles) {
     if (!Object.hasOwn(manifest.files, key))
       throw new Error(`Missing bundle entry ${key}`);
@@ -96,4 +92,39 @@ export function loadOpenPencilBundle(integrationRoot: string) {
     "NotoSansSC-OFL.txt",
     "LICENSE",
   ]);
+}
+
+async function readBundleManifest(root: string) {
+  return manifestSchema.parse(
+    JSON.parse(await readFile(resolve(root, "version.json"), "utf8")),
+  );
+}
+
+export async function readBundleMetadata(
+  root: string,
+  warn: (message: string, error?: unknown) => void,
+) {
+  const releaseSchema = z.object({
+    releaseTag: z.string(),
+    upstreamTag: z.string(),
+    upstreamCommit: z.string(),
+  });
+  const [manifest, release] = await Promise.all([
+    readBundleManifest(root).catch((error: unknown) => {
+      warn("Could not read editor version manifest", error);
+      return null;
+    }),
+    readFile(resolve(root, "release.json"), "utf8")
+      .then((json) => releaseSchema.parse(JSON.parse(json)))
+      .catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+          warn("Could not read editor release metadata", error);
+        return null;
+      }),
+  ]);
+  return {
+    version: manifest?.tag ?? release?.upstreamTag ?? null,
+    upstreamCommit: manifest?.commit ?? release?.upstreamCommit ?? null,
+    releaseTag: release?.releaseTag ?? null,
+  };
 }

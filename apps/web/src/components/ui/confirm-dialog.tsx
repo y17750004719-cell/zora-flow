@@ -41,7 +41,9 @@ export function ConfirmDialog({
       {options && (
         <DialogContent
           showCloseButton
-          className={options.neutral ? "z-[9999]" : undefined}
+          className={
+            options.neutral ? "z-[9999] [--ring:var(--foreground)]" : undefined
+          }
         >
           <DialogHeader>
             <DialogTitle className="break-words">{options.title}</DialogTitle>

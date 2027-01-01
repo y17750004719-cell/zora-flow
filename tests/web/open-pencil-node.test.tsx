@@ -6,6 +6,16 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+const designApps = vi.hoisted(() => ({
+  enabled: true,
+  explainDisabled: vi.fn(),
+}));
+vi.mock("@/lib/design-apps/design-apps-context", () => ({
+  useDesignApps: () => ({
+    isEnabled: () => designApps.enabled,
+    explainDisabled: designApps.explainDisabled,
+  }),
+}));
 const editor = vi.hoisted(() => ({
   openDocument: vi.fn(),
   updateNodeData: vi.fn(),
@@ -40,6 +50,7 @@ const props = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  designApps.enabled = true;
   editor.bundleError = undefined;
   editor.session = undefined;
 });
@@ -232,4 +243,34 @@ it("shows only the bound node's saving and dirty states", () => {
   );
   expect(screen.getByRole("img", { name: "未保存" })).toBeInTheDocument();
   expect(screen.getByText("保存中…")).toBeInTheDocument();
+});
+
+it("preserves the existing cover and routes disabled editor actions to settings", () => {
+  designApps.enabled = false;
+  const { container } = render(
+    <ReactFlowProvider>
+      <OpenPencilNode
+        id="node"
+        type="open-pencil"
+        data={{ label: "现有作品", previewAssetId: "fixture-preview" }}
+        selected
+        positionAbsoluteX={0}
+        positionAbsoluteY={0}
+        dragging={false}
+        zIndex={0}
+        isConnectable={false}
+        deletable
+        draggable
+        selectable
+      />
+    </ReactFlowProvider>,
+  );
+  const card = container.querySelector('[data-node-kind="open-pencil"]');
+  if (!card) throw new Error("Design card missing");
+  expect(card.querySelector("img")).toHaveAttribute("alt", "现有作品封面");
+  fireEvent.doubleClick(card);
+  fireEvent.keyDown(card, { key: "Enter" });
+  expect(designApps.explainDisabled).toHaveBeenNthCalledWith(1, "open-pencil");
+  expect(designApps.explainDisabled).toHaveBeenNthCalledWith(2, "open-pencil");
+  expect(editor.openDocument).not.toHaveBeenCalled();
 });

@@ -152,13 +152,18 @@ export async function registerUploadRoutes(
   }
 
   const getPreview = createImagePreviews();
-  for (const kind of ["file", "preview"] as const) {
+  const mediaRoutes = [
+    { url: "/api/uploads/:assetId/file", kind: "file" },
+    { url: "/api/uploads/:assetId/preview", kind: "preview" },
+    { url: "/api/assets/:assetId", kind: "file" },
+  ] as const;
+  for (const { url, kind } of mediaRoutes) {
     app.route<{
       Params: { assetId: string };
       Querystring: { size?: string; download?: string };
     }>({
       method: ["GET", "HEAD"],
-      url: `/api/uploads/:assetId/${kind}`,
+      url,
       async handler(request, reply) {
         let file: OpenAssetFile | undefined;
         try {

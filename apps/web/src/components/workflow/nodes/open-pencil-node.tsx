@@ -1,4 +1,5 @@
 import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { getImageDisplayDimensions } from "@/lib/media-display-dimensions";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import type { NodeProps } from "@xyflow/react";
@@ -20,6 +21,7 @@ export function OpenPencilNode({
   height,
 }: NodeProps<WorkflowNode>) {
   const editor = useOpenPencil();
+  const designApps = useDesignApps();
   const { updateNodeData } = useWorkflowCanvas();
   const [missingAsset, setMissingAsset] = useState<string>();
   const session = editor?.session;
@@ -39,7 +41,13 @@ export function OpenPencilNode({
     width ?? openPencilNodeSize.width,
     height ?? openPencilNodeSize.height,
   );
-  const open = () => void editor?.openDocument(id, data.designDocumentId);
+  const open = () => {
+    if (designApps?.isEnabled("open-pencil") === false) {
+      void designApps.explainDisabled("open-pencil");
+      return;
+    }
+    void editor?.openDocument(id, data.designDocumentId);
+  };
   return (
     <WorkflowNodeFrame
       data-node-kind="open-pencil"

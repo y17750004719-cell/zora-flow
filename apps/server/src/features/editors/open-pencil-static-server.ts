@@ -37,6 +37,7 @@ export function unavailableOpenPencil(
   reason: OpenPencilStatusResponse["reason"] = "server_unavailable",
 ): OpenPencilStatusResponse {
   return {
+    enabled: reason !== "disabled",
     available: false,
     version: null,
     upstreamCommit: null,
@@ -214,6 +215,7 @@ export async function startOpenPencilStaticServer(options: {
   const origin = `http://127.0.0.1:${address.port}`;
   return {
     status: {
+      enabled: true,
       available: true,
       version: manifest.tag,
       upstreamCommit: manifest.commit,
@@ -223,6 +225,7 @@ export async function startOpenPencilStaticServer(options: {
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections?.();
       }),
   };
 }

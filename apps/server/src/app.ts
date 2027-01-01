@@ -33,6 +33,7 @@ import { resolveCodexBinary } from "./agent/runners/codex/probe.js";
 import { buildSanitizedCodexEnv } from "./agent/runners/codex/sandbox.js";
 import { clearVisionSupportCache } from "./agent/visual-critic.js";
 import { BotStorageService } from "./features/bot/bot-storage-service.js";
+import type { DesignAppManager } from "./features/editors/design-app-manager.js";
 import { createPhotoCraftDocumentService } from "./features/editors/photocraft-document-service.js";
 import { createPhotoCraftFillService } from "./features/editors/photocraft-fill-service.js";
 import { unavailablePhotoCraft } from "./features/editors/photocraft-static-server.js";
@@ -42,6 +43,7 @@ import { registerAgentCenterRoutes } from "./http/agent-center.js";
 import { registerAgentRunnerRoutes } from "./http/agent-runners.js";
 import { registerBotTidyUpRoutes } from "./http/bot-tidy-up-routes.js";
 import { registerBotRoutes } from "./http/bot.js";
+import { registerDesignAppsRoutes } from "./http/design-apps.js";
 import { registerMidjourneyRoutes } from "./http/midjourney.js";
 import {
   registerPhotoCraftFillRoutes,
@@ -149,6 +151,7 @@ import { CanvasEventBuffer } from "./ws/event-buffer.js";
 import { registerWsRoute } from "./ws/handler.js";
 
 export type BuildAppOptions = {
+  designAppManager?: DesignAppManager;
   photoCraftStatus?: ReturnType<typeof unavailablePhotoCraft>;
   openPencilStatus?: ReturnType<typeof unavailableOpenPencil>;
   processRegistry?: ActiveProcessRegistry;
@@ -524,9 +527,21 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     }
   });
   void registerHealthRoutes(app, env);
+  const manager = options.designAppManager;
+  if (manager) {
+    registerDesignAppsRoutes(app, {
+      manager,
+      auth,
+      viewerService,
+      settingsService,
+    });
+    app.addHook("onClose", () => manager.close());
+  }
   registerPhotoCraftRoutes(
     app,
-    options.photoCraftStatus ?? unavailablePhotoCraft(),
+    manager
+      ? () => manager.status("photocraft")
+      : (options.photoCraftStatus ?? unavailablePhotoCraft()),
     auth,
     createPhotoCraftDocumentService(
       createMediaDatabase(env),
@@ -552,7 +567,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.addHook("onClose", async () => clearInterval(photoCraftCleanupTimer));
   registerOpenPencilRoutes(
     app,
-    options.openPencilStatus ?? unavailableOpenPencil(),
+    manager
+      ? () => manager.status("open-pencil")
+      : (options.openPencilStatus ?? unavailableOpenPencil()),
     {
       auth,
       documents: createOpenPencilDocumentService(

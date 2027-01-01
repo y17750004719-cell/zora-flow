@@ -15,6 +15,7 @@ import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { SIDEBAR_MAX } from "@/hooks/use-sidebar-resize";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { localMediaUrl } from "@/lib/local-media-url";
 import { createOpenPencilDocument } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
@@ -153,7 +154,13 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const rightInset = breakpoint === "desktop" && chatOpen ? sidebarWidth : 0;
   const editor = useOpenPencil();
   const photoCraft = usePhotoCraft();
-  const openPhotoCraft = photoCraft?.open;
+  const designApps = useDesignApps();
+  const canCreateOpenPencil =
+    !!editor && designApps?.isEnabled("open-pencil") !== false;
+  const openPhotoCraft =
+    designApps?.isEnabled("photocraft") === false
+      ? undefined
+      : photoCraft?.open;
   const openPencilOpen =
     !!photoCraft?.session ||
     (!!editor && editor.status !== "idle" && editor.status !== "hidden-alive");
@@ -850,7 +857,11 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
               return;
             event.preventDefault();
             event.stopPropagation();
-            if (node.type === "photocraft")
+            const appId =
+              node.type === "photocraft" ? "photocraft" : "open-pencil";
+            if (designApps?.isEnabled(appId) === false)
+              void designApps.explainDisabled(appId);
+            else if (appId === "photocraft")
               void openPhotoCraft?.({ nodeId: node.id });
             else void editor?.openDocument(node.id, node.data.designDocumentId);
           }}
@@ -983,7 +994,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                 />
               )}
           </ReactFlow>
-          {photoCraftMenu && !openPencilOpen && (
+          {photoCraftMenu && openPhotoCraft && !openPencilOpen && (
             <CanvasNodeMenu
               title="图片操作"
               position={photoCraftMenu.position}
@@ -1032,38 +1043,44 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
                   icon: <FileText className="size-4" />,
                   onSelect: () => createNodeFromMenu("text"),
                 },
-                ...(editor
+                ...(canCreateOpenPencil || openPhotoCraft
                   ? ([
                       {
                         id: "applications",
                         label: "应用",
                         icon: <Boxes className="size-4" />,
                         children: [
-                          {
-                            id: "open-pencil",
-                            label: "OpenPencil",
-                            icon: <OpenPencilIcon className="size-4" />,
-                            children: [
-                              {
-                                id: "open-pencil-blank",
-                                label: "新建空白设计稿",
-                                onSelect: () => {
-                                  closeNodeMenu();
-                                  void createDesignNode(nodeMenu.flowPosition);
+                          ...(canCreateOpenPencil
+                            ? [
+                                {
+                                  id: "open-pencil",
+                                  label: "OpenPencil",
+                                  icon: <OpenPencilIcon className="size-4" />,
+                                  children: [
+                                    {
+                                      id: "open-pencil-blank",
+                                      label: "新建空白设计稿",
+                                      onSelect: () => {
+                                        closeNodeMenu();
+                                        void createDesignNode(
+                                          nodeMenu.flowPosition,
+                                        );
+                                      },
+                                    },
+                                    {
+                                      id: "open-pencil-import",
+                                      label: "导入本地 .fig 文件",
+                                      onSelect: () => {
+                                        importPosition.current =
+                                          nodeMenu.flowPosition;
+                                        closeNodeMenu();
+                                        figInputRef.current?.click();
+                                      },
+                                    },
+                                  ],
                                 },
-                              },
-                              {
-                                id: "open-pencil-import",
-                                label: "导入本地 .fig 文件",
-                                onSelect: () => {
-                                  importPosition.current =
-                                    nodeMenu.flowPosition;
-                                  closeNodeMenu();
-                                  figInputRef.current?.click();
-                                },
-                              },
-                            ],
-                          },
+                              ]
+                            : []),
                           ...(openPhotoCraft
                             ? [
                                 {
@@ -1248,7 +1265,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             }}
           />
         )}
-        {editor && (
+        {canCreateOpenPencil && (
           <input
             ref={figInputRef}
             type="file"

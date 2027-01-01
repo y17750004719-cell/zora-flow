@@ -215,6 +215,7 @@ export type Database = {
           default_model: string;
           image_actions?: Json | null;
           agent_avatar?: Json | null;
+          design_apps?: Json | null;
           updated_at: string;
           workspace_id: string;
         };

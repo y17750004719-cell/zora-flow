@@ -6,9 +6,12 @@ import { crc32 } from "node:zlib";
 import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
+import { buildApp } from "../../apps/server/src/app.js";
 import { closeSqlite } from "../../apps/server/src/database/sqlite-connection.js";
+import { createTrashService } from "../../apps/server/src/features/cleanup/trash-service.js";
 import { validatePhotoCraftPackage } from "../../apps/server/src/features/editors/pcraft-package.js";
 import { createPhotoCraftDocumentService } from "../../apps/server/src/features/editors/photocraft-document-service.js";
+import { unavailablePhotoCraft } from "../../apps/server/src/features/editors/photocraft-static-server.js";
 import { createLocalClient } from "../../apps/server/src/local-client.js";
 
 function fixtureZip(
@@ -153,6 +156,33 @@ it("stores both asset references in the same revision and enforces ownership, re
     ).rejects.toMatchObject({ statusCode: 409, currentRevision: 1 });
     expect(() => service.getDocument(randomUUID(), id)).toThrow("找不到");
     expect(service.getDocument(LOCAL_USER_ID, id)).toEqual(saved);
+    const app = buildApp({
+      env: {
+        dataRoot: root,
+        localStorageRoot: client.localStorageRoot,
+        providerConnections: [],
+      },
+      photoCraftStatus: unavailablePhotoCraft("disabled"),
+    });
+    try {
+      await createTrashService(client).cleanup(Date.now() + 3 * 86_400_000);
+      expect(
+        (await app.inject("/api/editors/photocraft/status")).json(),
+      ).toMatchObject({ reason: "disabled", enabled: false });
+      expect(
+        (await app.inject(`/api/editors/photocraft/documents/${id}`))
+          .statusCode,
+      ).toBe(200);
+      expect(
+        (await app.inject(`/api/editors/photocraft/documents/${id}/source`))
+          .rawPayload,
+      ).toEqual(source);
+      const preview = await app.inject(`/api/assets/${saved.previewAssetId}`);
+      expect(preview.statusCode).toBe(200);
+      expect(preview.rawPayload).toEqual(cover);
+    } finally {
+      await app.close();
+    }
   } finally {
     closeSqlite(root);
     await rm(root, { force: true, recursive: true });

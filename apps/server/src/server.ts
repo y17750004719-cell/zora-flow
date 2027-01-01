@@ -1,5 +1,4 @@
 import { closeSqlite } from "./database/sqlite-connection.js";
-import { startPhotoCraftStaticServer } from "./features/editors/photocraft-static-server.js";
 import { MediaPersistenceService } from "./features/uploads/media-persistence-service.js";
 
 import { buildApp } from "./app.js";
@@ -9,7 +8,7 @@ import { createLocalRequestAuthenticator } from "./database/user.js";
 import { createAgentRunMetadataService } from "./features/agent-runs/agent-run-service.js";
 import { createViewerService } from "./features/bootstrap/ensure-user-foundation.js";
 import { startCleanupJobs } from "./features/cleanup/scheduled-cleanup.js";
-import { startOpenPencilStaticServer } from "./features/editors/open-pencil-static-server.js";
+import { createDesignAppManager } from "./features/editors/design-app-manager.js";
 import { createLocalClient } from "./local-client.js";
 import {
   installOutboundProxyDispatcher,
@@ -34,31 +33,22 @@ const adminClient = createLocalClient(env);
 const agentRunMetadataService = createAgentRunMetadataService({
   getAdminClient: () => adminClient,
 });
-const openPencil = await startOpenPencilStaticServer({
-  root: env.openPencilRoot,
-  port: env.openPencilPort,
-  coi: process.env.ZORA_OPEN_PENCIL_COI === "1",
-  warn: (message, error) => structuredLogger.warn(message, { error }),
-});
-const photoCraft = await startPhotoCraftStaticServer({
-  root: env.photoCraftRoot,
-  port: env.photoCraftPort,
-  coi: process.env.ZORA_PHOTOCRAFT_COI === "1",
+const designAppManager = createDesignAppManager({
+  client: adminClient,
+  getGlobalProxy: () => providerSettingsStore.getGlobalOutboundProxy(),
   warn: (message, error) => structuredLogger.warn(message, { error }),
 });
 const app = buildApp({
   agentRunMetadataService,
   env,
   providerSettingsStore,
-  photoCraftStatus: photoCraft.status,
-  openPencilStatus: openPencil.status,
+  designAppManager,
 });
-app.addHook("onClose", openPencil.close);
-app.addHook("onClose", photoCraft.close);
 
 const host = process.env.HOST ?? "127.0.0.1";
 
 try {
+  await designAppManager.initialize();
   const user = await createLocalRequestAuthenticator().authenticate({
     headers: {},
   });

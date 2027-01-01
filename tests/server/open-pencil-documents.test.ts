@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
 import sharp from "sharp";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Entry, ZipFile } from "yauzl";
+import { buildApp } from "../../apps/server/src/app.js";
 import { closeSqlite } from "../../apps/server/src/database/sqlite-connection.js";
 import { createTrashService } from "../../apps/server/src/features/cleanup/trash-service.js";
 import {
@@ -16,6 +17,7 @@ import {
   validateFigBuffer,
 } from "../../apps/server/src/features/editors/fig-package.js";
 import { createOpenPencilDocumentService } from "../../apps/server/src/features/editors/open-pencil-document-service.js";
+import { unavailableOpenPencil } from "../../apps/server/src/features/editors/open-pencil-static-server.js";
 import { createLocalClient } from "../../apps/server/src/local-client.js";
 import { localAssetPath } from "../../apps/server/src/storage/local-assets.js";
 
@@ -61,7 +63,7 @@ async function fixture() {
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
     return Buffer.concat(chunks);
   };
-  return { client, service, projectId: project.id, source, warn };
+  return { root, client, service, projectId: project.id, source, warn };
 }
 
 function zip(entries: Record<string, Buffer>) {
@@ -277,4 +279,42 @@ it("keeps only the same-revision preview and protects both current assets throug
     ]),
   ).toEqual([]);
   await expect(readFile(preview)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("keeps disabled OpenPencil source and preview endpoints readable through cleanup", async () => {
+  const { root, client, service, projectId } = await fixture();
+  const cover = await image("blue");
+  const bytes = fig("disabled", cover);
+  const doc = await service.importFigDocument(
+    LOCAL_USER_ID,
+    projectId,
+    "已保存的设计稿",
+    bytes,
+  );
+  const app = buildApp({
+    env: {
+      dataRoot: root,
+      localStorageRoot: client.localStorageRoot,
+      openPencilRoot: integration,
+      providerConnections: [],
+    },
+    openPencilStatus: unavailableOpenPencil("disabled"),
+  });
+  try {
+    await createTrashService(client).cleanup(Date.now() + 3 * 86_400_000);
+    expect(
+      (await app.inject("/api/editors/open-pencil/status")).json(),
+    ).toMatchObject({ reason: "disabled", enabled: false });
+    expect(
+      (await app.inject(`/api/design-documents/${doc.id}`)).statusCode,
+    ).toBe(200);
+    expect(
+      (await app.inject(`/api/design-documents/${doc.id}/source`)).rawPayload,
+    ).toEqual(bytes);
+    const preview = await app.inject(`/api/assets/${doc.previewAssetId}`);
+    expect(preview.statusCode).toBe(200);
+    expect(preview.rawPayload).toEqual(cover);
+  } finally {
+    await app.close();
+  }
 });

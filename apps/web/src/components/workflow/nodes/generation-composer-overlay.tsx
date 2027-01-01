@@ -1,5 +1,6 @@
 "use client";
 import { ComposerBoundaryContext } from "@/components/canvas/composer-boundary";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { assetDownloadUrl } from "@/lib/local-media-url";
 import type { InternalNode } from "@xyflow/react";
 import { useEffect, useState } from "react";
@@ -110,6 +111,8 @@ export function GenerationComposerOverlay({
     goToImageTools,
     handleSelectionAction,
   } = useNodeImageActions(node, hideToolbar, dragging);
+  const designApps = useDesignApps();
+  const photoCraftEnabled = designApps?.isEnabled("photocraft") !== false;
   const [mjEditing, setMjEditing] = useState(false);
   // Reset the local editor when selection or its submitted job changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: These identity changes invalidate the editor session.
@@ -127,6 +130,7 @@ export function GenerationComposerOverlay({
           assetId={toolbarAssetId ?? ""}
           mimeType={image?.mimeType}
           onPhotoCraft={
+            photoCraftEnabled &&
             editInPhotoCraft &&
             !video &&
             toolbarAssetId &&

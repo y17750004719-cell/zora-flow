@@ -125,6 +125,7 @@ function usePhotoCraftController() {
   const { confirm, confirmWithAlternate, dialog } = useConfirmDialog();
   const [session, setSession] = useState<Session | null>(null);
   const active = useRef<Session | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
   const sequence = useRef(0);
   const changing = useRef(false);
   const prepareCanvas = useRef<PrepareCanvas | null>(null);
@@ -143,6 +144,7 @@ function usePhotoCraftController() {
     target.controller.abort();
     target.fillRun?.controller.abort();
     target.bridge?.close();
+    if (frame.current) frame.current.src = "about:blank";
     setSession(null);
     if (restoreFocus) {
       target.entry.onReturn?.();
@@ -756,6 +758,9 @@ function usePhotoCraftController() {
     dialog,
     open,
     close,
+    frame,
+    hasLiveInstance: !!session?.url,
+    releaseInstance: close,
     save,
     attach,
     fillSelection,

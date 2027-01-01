@@ -25,9 +25,11 @@ export async function fetchPhotoCraftStatus(signal: AbortSignal) {
   const status = photocraftStatusResponseSchema.parse(await response.json());
   if (!status.available || !status.url || !status.origin)
     throw new Error(
-      status.reason === "missing_bundle"
-        ? "PhotoCraft 资源包缺失，请运行 pnpm photocraft:install 后重启 Zora。"
-        : "PhotoCraft 暂不可用，请校验资源包并检查本地服务。",
+      status.reason === "disabled"
+        ? "PhotoCraft 已停用，请前往设置 → 设计应用重新启用。"
+        : status.reason === "missing_bundle"
+          ? "PhotoCraft 资源包缺失，请前往设置 → 设计应用安装运行包。"
+          : "PhotoCraft 暂不可用，请校验资源包并检查本地服务。",
     );
   const url = new URL(status.url);
   if (

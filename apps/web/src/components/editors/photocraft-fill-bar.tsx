@@ -1,13 +1,18 @@
 // Adapted from zhengxinlan1995-code/Atelier-Canvas (PhotoCraftFillBar.tsx, MIT).
 "use client";
 
+import { mediaModelGroups } from "@/components/media/media-model-groups";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ProviderLogo } from "@/components/ui/motif/provider-logo";
 import { subscribeModelDirectoryChanges } from "@/lib/model-directory-sync";
 import { fillBarPosition } from "@/lib/photocraft/fill-geometry";
 import { fetchImageModels } from "@/lib/server-api/workspace";
@@ -30,32 +35,74 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 type Choice = { value: string; label: string; note?: string };
+type ChoiceGroup = {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  choices: Choice[];
+};
 
 function FillPicker({
   label,
   value,
-  choices,
+  choices = [],
+  groups = [],
   onChange,
 }: {
   label: string;
   value: string;
-  choices: Choice[];
+  choices?: Choice[];
+  groups?: ChoiceGroup[];
   onChange: (value: string) => void;
 }) {
+  const selectedGroup = groups.find((group) =>
+    group.choices.some((item) => item.value === value),
+  );
+  const selected = (selectedGroup?.choices ?? choices).find(
+    (item) => item.value === value,
+  );
+  const duplicate =
+    !!selected &&
+    groups.some(
+      (group) =>
+        group !== selectedGroup &&
+        group.choices.some((item) => item.label === selected.label),
+    );
+  const selectedLabel =
+    duplicate && selectedGroup
+      ? `${selected.label} · ${selectedGroup.label}`
+      : (selected?.label ?? label);
+  const renderChoice = (item: Choice) => (
+    <DropdownMenuRadioItem
+      key={item.value}
+      value={item.value}
+      className="pc-fill-menu-item"
+    >
+      <span className="truncate">{item.label}</span>
+      {item.note && (
+        <span className="ml-auto shrink-0 text-xs opacity-65">{item.note}</span>
+      )}
+    </DropdownMenuRadioItem>
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         type="button"
         aria-label={label}
         className="pc-fill-button"
-        disabled={!choices.length}
+        disabled={!choices.length && !groups.length}
       >
-        <span className="truncate">
-          {choices.find((item) => item.value === value)?.label ?? label}
-        </span>
+        <span className="truncate">{selectedLabel}</span>
         <ChevronDown size={12} />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -64,24 +111,52 @@ function FillPicker({
         className="w-max max-w-[min(360px,90vw)]"
       >
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {choices.map((item) => (
-            <DropdownMenuRadioItem
-              key={item.value}
-              value={item.value}
-              className="pc-fill-menu-item"
-            >
-              <span className="truncate">{item.label}</span>
-              {item.note && (
-                <span className="ml-auto shrink-0 text-xs opacity-65">
-                  {item.note}
-                </span>
+          {choices.map(renderChoice)}
+          {groups.map((group, index) => (
+            <Fragment key={group.id}>
+              {index > 0 && (
+                <DropdownMenuSeparator className="mx-1 bg-[var(--pc-fill-line)]" />
               )}
-            </DropdownMenuRadioItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] font-medium text-[var(--pc-fill-muted)]">
+                  {group.icon}
+                  <span className="break-all">{group.label}</span>
+                </DropdownMenuLabel>
+                {group.choices.map(renderChoice)}
+              </DropdownMenuGroup>
+            </Fragment>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function fillModelGroups(models: ImageModelInfo[]): ChoiceGroup[] {
+  const groups = mediaModelGroups(models);
+  const directory = new Map(models.map((model) => [model.id, model]));
+  return groups.map((group) => ({
+    id: group.id,
+    label:
+      directory.get(group.models[0]?.id ?? "")?.connectionId &&
+      groups.some(
+        (other) => other.id !== group.id && other.label === group.label,
+      )
+        ? `${group.label} · ${directory.get(group.models[0]?.id ?? "")?.connectionId}`
+        : group.label,
+    icon: group.provider ? (
+      <ProviderLogo {...group.provider} inferFromProtocol fallback="initial" />
+    ) : null,
+    choices: group.models.map((item) => ({
+      value: item.id,
+      label: item.name,
+      note:
+        resolveRegionEditStrategy(directory.get(item.id)?.imageCapabilities) ===
+        "mask"
+          ? "透明洞蒙版"
+          : "选区参考图",
+    })),
+  }));
 }
 
 function ReferenceChip({
@@ -171,7 +246,11 @@ export function PhotoCraftFillBar({
               imageToolModelBindingFor(model, "repaint"),
           );
           setModels(eligible);
-          setModelId((id) => id || eligible[0]?.id || "");
+          setModelId((id) =>
+            eligible.some((item) => item.id === id)
+              ? id
+              : (eligible[0]?.id ?? ""),
+          );
           setDirectoryError(undefined);
         })
         .catch((error: unknown) => {
@@ -467,14 +546,7 @@ export function PhotoCraftFillBar({
                 setQuality("");
                 setReferenceError(undefined);
               }}
-              choices={(models ?? []).map((item) => ({
-                value: item.id,
-                label: item.displayName,
-                note:
-                  resolveRegionEditStrategy(item.imageCapabilities) === "mask"
-                    ? "透明洞蒙版"
-                    : "选区参考图",
-              }))}
+              groups={fillModelGroups(models ?? [])}
             />
             {resolutions.length > 1 && (
               <FillPicker

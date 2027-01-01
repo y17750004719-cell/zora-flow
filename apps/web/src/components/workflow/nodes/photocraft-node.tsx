@@ -1,4 +1,5 @@
 import { PhotoCraftIcon } from "@/components/icons/photocraft-icon";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
 import type { NodeProps } from "@xyflow/react";
 import { useState } from "react";
@@ -19,6 +20,7 @@ export function PhotoCraftNode({
   height,
 }: NodeProps<WorkflowNode>) {
   const editor = usePhotoCraft();
+  const designApps = useDesignApps();
   const { updateNodeData } = useWorkflowCanvas();
   const [missingAsset, setMissingAsset] = useState<string>();
   const session = editor?.session;
@@ -31,7 +33,13 @@ export function PhotoCraftNode({
     width ?? photoCraftNodeSize.width,
     height ?? photoCraftNodeSize.height,
   );
-  const open = () => void editor?.open({ nodeId: id });
+  const open = () => {
+    if (designApps?.isEnabled("photocraft") === false) {
+      void designApps.explainDisabled("photocraft");
+      return;
+    }
+    void editor?.open({ nodeId: id });
+  };
   return (
     <WorkflowNodeFrame
       data-node-kind="photocraft"

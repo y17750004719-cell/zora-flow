@@ -17,7 +17,7 @@ const bridgeFile = new URL(
   "../../../../../integrations/photocraft/bridge/photocraft-bridge.js",
   import.meta.url,
 );
-const requiredFiles = [
+export const photoCraftRequiredFiles = [
   "index.html",
   "host.js",
   "engine/photocraft_web.js",
@@ -35,6 +35,7 @@ export function unavailablePhotoCraft(
   reason: PhotoCraftStatusResponse["reason"] = "server_unavailable",
 ): PhotoCraftStatusResponse {
   return {
+    enabled: reason !== "disabled",
     available: false,
     version: null,
     upstreamCommit: null,
@@ -73,7 +74,7 @@ export async function startPhotoCraftStaticServer(options: {
 
   let bundle: Awaited<ReturnType<typeof loadEditorBundle>>;
   try {
-    bundle = await loadEditorBundle(options.root, requiredFiles);
+    bundle = await loadEditorBundle(options.root, photoCraftRequiredFiles);
   } catch (error) {
     options.warn("PhotoCraft bundle is invalid", error);
     return unavailable("invalid_manifest");
@@ -178,6 +179,7 @@ export async function startPhotoCraftStaticServer(options: {
   const origin = `http://127.0.0.1:${address.port}`;
   return {
     status: {
+      enabled: true,
       available: true,
       version: manifest.tag,
       upstreamCommit: manifest.commit,
@@ -185,8 +187,9 @@ export async function startPhotoCraftStaticServer(options: {
       origin,
     } satisfies PhotoCraftStatusResponse,
     close: () =>
-      new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      ),
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections?.();
+      }),
   };
 }
