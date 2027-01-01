@@ -2,10 +2,16 @@
 
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useAuth } from "@/lib/auth-context";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
+import { fetchJob } from "@/lib/server-api/canvas-jobs";
 import {
   type PhotoCraftDocument,
+  type PhotoCraftFillOptions,
+  type PhotoCraftSelection,
   type PhotoCraftStatus,
+  photoCraftFillSnapshotMetaSchema,
+  photoCraftFillTokenSchema,
   photoCraftStatus,
 } from "@zora/shared";
 import {
@@ -18,11 +24,30 @@ import {
   useState,
 } from "react";
 import {
+  cancelPhotoCraftFill,
+  fetchPhotoCraftFillResult,
   fetchPhotoCraftSource,
   fetchPhotoCraftStatus,
   savePhotoCraftSnapshot,
+  submitPhotoCraftFill,
 } from "./api";
 import type { PhotoCraftBridge } from "./bridge";
+import {
+  type PhotoCraftFillPreview,
+  createFillBlurPreview,
+} from "./fill-geometry";
+
+type FillStage =
+  | "snapshotting"
+  | "submitting"
+  | "running"
+  | "applying"
+  | "canceling";
+export type FillProgress = {
+  stage: FillStage;
+  preview?: PhotoCraftFillPreview | null;
+};
+type FillRun = { controller: AbortController; done: Promise<boolean> };
 
 type Binding = {
   nodeId: string;
@@ -62,6 +87,12 @@ type Session = {
   saving: boolean;
   error?: string | undefined;
   circuitOpen?: boolean;
+  selection?: PhotoCraftSelection | null;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  filling?: FillProgress | undefined;
+  fillRun?: FillRun | undefined;
+  fillMessage?: string | undefined;
   commit?: { revision: number; id: string };
 };
 
@@ -85,6 +116,8 @@ export function downloadPhotoCraft(
 }
 
 function usePhotoCraftController() {
+  const { session: authSession } = useAuth();
+  const accessToken = authSession.access_token;
   const openPencil = useOpenPencil();
   const releaseOpenPencil = openPencil?.releaseForEditorSwitch;
   const beforeEditorEnter = openPencil?.beforeEditorEnter;
@@ -108,6 +141,7 @@ function usePhotoCraftController() {
     if (!target) return;
     active.current = null;
     target.controller.abort();
+    target.fillRun?.controller.abort();
     target.bridge?.close();
     setSession(null);
     if (restoreFocus) {
@@ -140,7 +174,17 @@ function usePhotoCraftController() {
       const dirty =
         !!target.circuitOpen ||
         (next.hasDocument && (next.dirty || target.requiresSave));
-      if (target.dirty !== dirty) update(target, { dirty });
+      const selection = next.hasDocument ? next.selection : null;
+      const canUndo = next.hasDocument && next.canUndo;
+      const canRedo = next.hasDocument && next.canRedo;
+      if (
+        target.dirty !== dirty ||
+        canUndo !== target.canUndo ||
+        canRedo !== target.canRedo ||
+        JSON.stringify(selection) !== JSON.stringify(target.selection)
+      )
+        update(target, { dirty, selection, canUndo, canRedo });
+
       return next;
     },
     [update],
@@ -154,7 +198,8 @@ function usePhotoCraftController() {
         !bridge ||
         !target.ready ||
         active.current !== target ||
-        target.saving
+        target.saving ||
+        target.filling
       )
         return false;
       if (target.circuitOpen) return false;
@@ -228,8 +273,247 @@ function usePhotoCraftController() {
     [observe, toast, update],
   );
 
+  const fillSelection = useCallback(
+    (
+      iframe: HTMLIFrameElement,
+      options: PhotoCraftFillOptions,
+      references: File[],
+    ) => {
+      const target = active.current;
+      const bridge = target?.bridge;
+      if (
+        !target?.ready ||
+        !bridge ||
+        !target.engineId ||
+        !target.selection ||
+        target.selection.editing ||
+        target.saving ||
+        target.circuitOpen ||
+        target.fillRun ||
+        changing.current
+      )
+        return Promise.resolve(false);
+
+      const sessionSeq = target.seq;
+      const documentId = target.engineId;
+      const controller = new AbortController();
+      const signal = AbortSignal.any([
+        controller.signal,
+        target.controller.signal,
+      ]);
+      const requestId = crypto.randomUUID();
+      const token = target.binding?.accessToken ?? accessToken;
+
+      async function run() {
+        let fillToken: number | undefined;
+        let jobId: string | undefined;
+        let applied = false;
+        let feedback: string | undefined;
+
+        function checkSession() {
+          signal.throwIfAborted();
+          if (
+            active.current !== target ||
+            target?.seq !== sessionSeq ||
+            target.bridge !== bridge ||
+            target.engineId !== documentId ||
+            target.circuitOpen
+          )
+            throw new Error("PhotoCraft 文档会话已变更，已停止填充。");
+        }
+
+        if (!target || !bridge) return false;
+        try {
+          const pending = bridge.request("fillSnapshot", {
+            snapshotRequestId: requestId,
+          });
+          iframe.inert = true;
+          iframe.blur();
+          const reply = await pending;
+          const parsedToken = photoCraftFillTokenSchema.safeParse(
+            (reply.meta as { fillToken?: unknown } | null)?.fillToken,
+          );
+          if (parsedToken.success) fillToken = parsedToken.data;
+          checkSession();
+          const snapshot = photoCraftFillSnapshotMetaSchema.parse(reply.meta);
+          if (snapshot.documentId !== documentId || !reply.image || !reply.mask)
+            throw new Error("PhotoCraft 没有返回当前文档的裁切图和选区蒙版。");
+
+          update(target, { filling: { stage: "submitting" } });
+          // Preview decoding is independent of the upload and never delays cancellation.
+          void createFillBlurPreview(reply.image, reply.mask, snapshot.crop)
+            .then((preview) => {
+              if (
+                target.fillRun?.controller === controller &&
+                target.filling &&
+                !signal.aborted
+              )
+                update(target, { filling: { ...target.filling, preview } });
+            })
+            .catch((error: unknown) => {
+              console.warn("PhotoCraft 无法绘制填充预览", error);
+            });
+          const submitted = await submitPhotoCraftFill(
+            token,
+            {
+              ...options,
+              snapshot,
+              requestId,
+              ...(target.binding
+                ? { projectId: target.binding.projectId }
+                : {}),
+            },
+            { image: reply.image, mask: reply.mask, references },
+            // Keep the receipt available when cancellation races with submission.
+            AbortSignal.timeout(60_000),
+          );
+          jobId = submitted.jobId;
+          checkSession();
+          update(target, { filling: { ...target.filling, stage: "running" } });
+
+          // Queue time is independent of the provider's generation deadline.
+          // The job's terminal status authoritatively ends the wait.
+          for (;;) {
+            const pollTimeout = AbortSignal.timeout(60_000);
+            const status = await fetchJob(
+              token,
+              jobId,
+              AbortSignal.any([signal, pollTimeout]),
+            ).catch((error: unknown) => {
+              signal.throwIfAborted();
+              if (!pollTimeout.aborted || error !== pollTimeout.reason)
+                throw error;
+              return undefined;
+            });
+            const job = status?.job;
+            checkSession();
+            if (job?.status === "succeeded") break;
+            if (job && job.status !== "queued" && job.status !== "running")
+              throw new Error(
+                job.error_message ||
+                  "PhotoCraft 生成式填充失败。请核对模型连接后重试。",
+              );
+            await new Promise<void>((resolve) =>
+              window.setTimeout(resolve, 350),
+            );
+            checkSession();
+          }
+
+          const result = await fetchPhotoCraftFillResult(
+            token,
+            jobId,
+            AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+          );
+          checkSession();
+          const current = photoCraftStatus.parse(
+            (await bridge.request("status")).meta,
+          );
+          checkSession();
+          if (
+            !current.hasDocument ||
+            current.documentId !== snapshot.documentId ||
+            current.revision !== snapshot.revision ||
+            fillToken !== snapshot.fillToken
+          )
+            throw new Error("PhotoCraft 文档版本已变更，已停止写入填充结果。");
+          update(target, { filling: { ...target.filling, stage: "applying" } });
+          const resultMeta = await bridge.request(
+            "applyFill",
+            {
+              fillToken,
+              name: "生成式填充",
+            },
+            result,
+          );
+          applied = true;
+          observe(target, resultMeta.meta);
+        } catch (error) {
+          feedback = controller.signal.aborted
+            ? "已取消生成式填充。"
+            : error instanceof DOMException && error.name === "TimeoutError"
+              ? "PhotoCraft 请求超时，请先核对任务状态。"
+              : message(error);
+        } finally {
+          const cancellation =
+            jobId && !applied && signal.aborted
+              ? cancelPhotoCraftFill(token, jobId).catch((error: unknown) => {
+                  feedback = `PhotoCraft 取消任务失败：${message(error)}`;
+                  if (active.current !== target) console.warn(feedback);
+                })
+              : undefined;
+          try {
+            if (active.current === target && target.bridge === bridge)
+              await bridge.request(
+                "fillFinish",
+                fillToken !== undefined
+                  ? { fillToken }
+                  : { snapshotRequestId: requestId },
+              );
+          } catch (error) {
+            feedback = `PhotoCraft 无法确认选区已解锁：${message(error)}`;
+            update(target, { circuitOpen: true, error: feedback });
+          } finally {
+            iframe.inert = false;
+          }
+          await cancellation;
+          update(target, {
+            filling: undefined,
+            fillRun: undefined,
+            fillMessage: feedback,
+          });
+          if (applied && active.current === target) {
+            try {
+              iframe.focus({ preventScroll: true });
+              await bridge.request("focus");
+            } catch (error) {
+              toast?.(message(error));
+            }
+          }
+        }
+        return applied;
+      }
+
+      update(target, {
+        filling: { stage: "snapshotting" },
+        fillMessage: undefined,
+      });
+      const done = run();
+      target.fillRun = { controller, done };
+      return done;
+    },
+    [accessToken, observe, toast, update],
+  );
+
+  const cancelFill = useCallback(
+    async (target = active.current) => {
+      const run = target?.fillRun;
+      if (!target || !run || target.filling?.stage === "applying") return false;
+      update(target, { filling: { ...target.filling, stage: "canceling" } });
+      run.controller.abort();
+      await run.done;
+      return true;
+    },
+    [update],
+  );
+
   const allowLeave = useCallback(
     async (target: Session, switching = false) => {
+      const wasFilling = !!target.filling;
+      if (target.filling?.stage === "applying") {
+        toast?.("PhotoCraft 正在写入填充，请稍候。");
+        return false;
+      }
+      if (wasFilling) {
+        const leave = await confirm({
+          title: "正在生成填充，确认离开编辑器？",
+          description: "离开会取消当前填充。",
+          confirmLabel: "取消生成并离开",
+          cancelLabel: "继续生成",
+          neutral: true,
+        });
+        if (!leave) return false;
+        if (target.fillRun && !(await cancelFill(target))) return false;
+      }
       if (target.saving) {
         toast?.("PhotoCraft 正在保存，请稍候。");
         return false;
@@ -258,7 +542,7 @@ function usePhotoCraftController() {
         if (decision === "alternate") return save(target);
         return decision === true && !target.saving;
       }
-      if (!switching || !target.url) return true;
+      if (wasFilling || !switching || !target.url) return true;
       return confirm({
         title: "关闭当前 PhotoCraft 会话？",
         description: "切换时会释放当前编辑器的内存。",
@@ -266,7 +550,7 @@ function usePhotoCraftController() {
         neutral: true,
       });
     },
-    [confirm, confirmWithAlternate, observe, save, toast, update],
+    [cancelFill, confirm, confirmWithAlternate, observe, save, toast, update],
   );
 
   const close = useCallback(
@@ -415,6 +699,7 @@ function usePhotoCraftController() {
         target.seq !== seq ||
         target.bridge !== bridge ||
         target.saving ||
+        target.filling ||
         changing.current
       )
         return;
@@ -424,6 +709,7 @@ function usePhotoCraftController() {
         if (
           active.current === target &&
           !target.saving &&
+          !target.filling &&
           target.commit === commit
         )
           observe(target, reply.meta);
@@ -441,15 +727,28 @@ function usePhotoCraftController() {
 
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => {
-      if (active.current?.dirty || active.current?.saving)
+      if (
+        active.current?.dirty ||
+        active.current?.saving ||
+        active.current?.filling
+      )
         event.preventDefault();
     };
+    const cancelOnLeave = () => active.current?.fillRun?.controller.abort();
     window.addEventListener("beforeunload", unload);
-    return () => window.removeEventListener("beforeunload", unload);
+    window.addEventListener("pagehide", cancelOnLeave);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      window.removeEventListener("pagehide", cancelOnLeave);
+      cancelOnLeave();
+    };
   }, []);
 
   const guardBeforeLeave = useCallback(async () => {
-    if (active.current?.entry.nodeId && !(await close()))
+    if (
+      (active.current?.entry.nodeId || active.current?.filling) &&
+      !(await close())
+    )
       throw new Error("已取消离开项目。");
   }, [close]);
   return {
@@ -459,6 +758,8 @@ function usePhotoCraftController() {
     close,
     save,
     attach,
+    fillSelection,
+    cancelFill,
     refresh,
     prepareCanvas,
     guardBeforeLeave,

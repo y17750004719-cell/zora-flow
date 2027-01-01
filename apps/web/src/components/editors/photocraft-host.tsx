@@ -22,6 +22,8 @@ import {
 import { ArrowLeft, Menu, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
+import { PhotoCraftFillBar } from "./photocraft-fill-bar";
+import { PhotoCraftFillProgress } from "./photocraft-fill-progress";
 
 const button =
   "inline-flex size-7 items-center justify-center rounded-md text-foreground hover:bg-foreground/[0.08] focus-visible:outline focus-visible:outline-foreground/50 disabled:opacity-50";
@@ -95,11 +97,13 @@ function PhotoCraftFrame({
   const dark = resolvedTheme === "dark";
   const frame = useRef<HTMLIFrameElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const bridge = useRef<ReturnType<typeof connectPhotoCraft> | null>(null);
   const attach = editor?.attach;
   const refresh = editor?.refresh;
   const session = editor?.session;
+  const filling = !!session?.filling;
   const inProject = !!session?.binding;
   const reportError = (error: unknown) =>
     report?.(error instanceof Error ? error.message : "PhotoCraft 操作失败。");
@@ -121,6 +125,7 @@ function PhotoCraftFrame({
     const connection = connectPhotoCraft(iframe, origin, seq, {
       shortcut: (action) => onShortcut.current(action),
       download: downloadPhotoCraft,
+      dragging: setDragging,
     });
     bridge.current = connection;
     iframe.src = url;
@@ -132,7 +137,7 @@ function PhotoCraftFrame({
       void refresh(seq, connection).finally(() => {
         polling = false;
       });
-    }, 350);
+    }, 150);
     return () => {
       window.clearInterval(timer);
       bridge.current = null;
@@ -149,16 +154,17 @@ function PhotoCraftFrame({
 
   useEffect(() => {
     const connection = bridge.current;
-    if (!session?.ready || !connection) return;
+    if (!session?.ready || filling || !connection) return;
     void connection.request("theme", palette(dark)).catch((error: unknown) => {
       if (bridge.current === connection)
         report?.(
           error instanceof Error ? error.message : "PhotoCraft 主题更新失败。",
         );
     });
-  }, [dark, report, session?.ready]);
+  }, [dark, report, session?.ready, filling]);
 
   async function exportPsd() {
+    if (session?.filling) return;
     const reply = await bridge.current?.request("psd");
     if (!reply?.image) throw new Error("PhotoCraft 未能导出 PSD。");
     downloadPhotoCraft(
@@ -169,6 +175,15 @@ function PhotoCraftFrame({
   }
 
   async function command(id: string) {
+    if (session?.filling) return;
+    if (id === "undo" || id === "redo") {
+      const connection = bridge.current;
+      if (connection) {
+        await connection.request(id);
+        await refresh?.(seq, connection);
+      }
+      return;
+    }
     const action = commandShortcuts[id];
     if (action) shortcut(action);
     else {
@@ -250,7 +265,7 @@ function PhotoCraftFrame({
           <DropdownMenuTrigger
             aria-label="PhotoCraft 菜单"
             title="PhotoCraft 菜单"
-            disabled={!session?.ready}
+            disabled={!session?.ready || !!session.filling}
             className={button}
           >
             <Menu size={15} />
@@ -277,14 +292,48 @@ function PhotoCraftFrame({
           </DropdownMenuContent>
         </DropdownMenu>
       </PhotoCraftBar>
-      <iframe
-        ref={frame}
-        title="PhotoCraft"
-        sandbox="allow-scripts allow-same-origin allow-downloads"
-        allow={`clipboard-read ${origin}; clipboard-write ${origin}`}
-        referrerPolicy="no-referrer"
-        className="min-h-0 w-full flex-1 border-0"
-      />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <iframe
+          ref={frame}
+          title="PhotoCraft"
+          sandbox="allow-scripts allow-same-origin allow-downloads"
+          allow={`clipboard-read ${origin}; clipboard-write ${origin}; focus-without-user-activation ${origin}`}
+          referrerPolicy="no-referrer"
+          className="block size-full border-0"
+        />
+        {session?.ready && (
+          <PhotoCraftFillBar
+            selection={session.selection ?? null}
+            hidden={
+              dragging ||
+              !!session.filling ||
+              session.saving ||
+              !!session.circuitOpen
+            }
+            feedback={session.fillMessage}
+            canUndo={session.canUndo}
+            canRedo={session.canRedo}
+            onCommand={(id) => void command(id).catch(reportError)}
+            onSubmit={(options, references) =>
+              frame.current && editor
+                ? editor.fillSelection(frame.current, options, references)
+                : Promise.resolve(false)
+            }
+            onSettings={() => {
+              void editor?.close().then((closed) => {
+                if (closed) window.location.assign("/settings?tab=providers");
+              });
+            }}
+          />
+        )}
+        {session?.filling && session.selection && (
+          <PhotoCraftFillProgress
+            selection={session.selection}
+            progress={session.filling}
+            onCancel={() => void editor?.cancelFill()}
+          />
+        )}
+      </div>
       {!session?.ready && (
         <output className="absolute inset-x-0 bottom-0 top-8 grid place-items-center bg-background text-sm">
           正在加载 PhotoCraft…
@@ -380,6 +429,7 @@ export function PhotoCraftHost() {
     <section
       aria-label="PhotoCraft 编辑器"
       data-editor-overlay="open"
+      data-photocraft-host=""
       className="absolute inset-0 z-[36] flex flex-col bg-background"
     >
       {session.url && session.origin ? (

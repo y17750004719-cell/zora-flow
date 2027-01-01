@@ -347,6 +347,9 @@ export class OpenAIImageProvider implements ImageProvider {
 
     try {
       const payload = { model, prompt: params.prompt, ...fields };
+      const requestOptions = params.signal
+        ? { signal: params.signal }
+        : undefined;
       if (
         wire.inputTransport === "edits-multipart" &&
         params.inputImages?.length
@@ -354,21 +357,24 @@ export class OpenAIImageProvider implements ImageProvider {
         structuredLogger.info("openai_image_edit_mode", {
           provider: this.name,
         });
-        const response = await this.client.images.edit({
-          ...payload,
-          image: await this.prepareEditImages(
-            params.inputImages,
-            params.signal,
-            wire.rejectSvgInput,
-          ),
-          ...(params.editMask
-            ? {
-                mask: await toFile(params.editMask, "mask.png", {
-                  type: "image/png",
-                }),
-              }
-            : {}),
-        } as unknown as Parameters<typeof this.client.images.edit>[0]);
+        const response = await this.client.images.edit(
+          {
+            ...payload,
+            image: await this.prepareEditImages(
+              params.inputImages,
+              params.signal,
+              wire.rejectSvgInput,
+            ),
+            ...(params.editMask
+              ? {
+                  mask: await toFile(params.editMask, "mask.png", {
+                    type: "image/png",
+                  }),
+                }
+              : {}),
+          } as unknown as Parameters<typeof this.client.images.edit>[0],
+          requestOptions,
+        );
         return this.extractOpenAIImageOutput(
           response,
           { mimeType, width, height },
@@ -387,20 +393,24 @@ export class OpenAIImageProvider implements ImageProvider {
         if (params.inputImages?.length)
           image = await Promise.all(
             params.inputImages.map((url) =>
-              normalizeSeedreamInputImage(url, this.name),
+              normalizeSeedreamInputImage(url, this.name, params.signal),
             ),
           );
       }
-      const response = await this.client.images.generate({
-        ...payload,
-        ...(image ? { image } : {}),
-      } as unknown as Parameters<typeof this.client.images.generate>[0]);
+      const response = await this.client.images.generate(
+        {
+          ...payload,
+          ...(image ? { image } : {}),
+        } as unknown as Parameters<typeof this.client.images.generate>[0],
+        requestOptions,
+      );
       return this.extractOpenAIImageOutput(response, {
         mimeType,
         width,
         height,
       });
     } catch (error) {
+      params.signal?.throwIfAborted();
       if (error instanceof GenerationError) throw error;
       const statusCode = extractProviderErrorStatus(error);
       throw new GenerationError(

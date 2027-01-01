@@ -6,7 +6,9 @@ import {
 } from "@/lib/server-api/client";
 import {
   PHOTOCRAFT_MIME,
+  type PhotoCraftFillRequest,
   type PhotoCraftSaveDocumentRequest,
+  photoCraftFillResponseSchema,
   photocraftConflictErrorSchema,
   photocraftDocumentSchema,
   photocraftStatusResponseSchema,
@@ -110,4 +112,49 @@ export async function savePhotoCraftSnapshot(
   }
   if (!response.ok) return handleErrorResponse(response);
   return photocraftDocumentSchema.parse(await response.json());
+}
+
+export async function submitPhotoCraftFill(
+  accessToken: string,
+  payload: PhotoCraftFillRequest,
+  files: { image: ArrayBuffer; mask: ArrayBuffer; references: File[] },
+  signal: AbortSignal,
+) {
+  const form = new FormData();
+  form.set("meta", JSON.stringify(payload));
+  for (const key of ["image", "mask"] as const)
+    form.set(key, new Blob([files[key]], { type: "image/png" }), `${key}.png`);
+  for (const reference of files.references) form.append("reference", reference);
+  const response = await apiResponse(`${prefix}/fill`, {
+    method: "POST",
+    headers: authHeaders(accessToken),
+    body: form,
+    signal,
+  });
+  return photoCraftFillResponseSchema.parse(await response.json());
+}
+
+export async function fetchPhotoCraftFillResult(
+  accessToken: string,
+  jobId: string,
+  signal: AbortSignal,
+) {
+  const response = await apiResponse(
+    `${prefix}/fill/${encodeURIComponent(jobId)}/result`,
+    {
+      headers: authHeaders(accessToken),
+      cache: "no-store",
+      signal,
+    },
+  );
+  return response.arrayBuffer();
+}
+
+export async function cancelPhotoCraftFill(accessToken: string, jobId: string) {
+  await apiResponse(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: "POST",
+    headers: authHeaders(accessToken),
+    signal: AbortSignal.timeout(8_000),
+    keepalive: true,
+  });
 }

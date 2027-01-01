@@ -1,4 +1,7 @@
-import { storedImageToolRequestSchema } from "@zora/shared";
+import {
+  storedImageToolRequestSchema,
+  storedPhotoCraftFillSchema,
+} from "@zora/shared";
 import {
   PROVIDER_WAIT_MS,
   executorHeartbeat,
@@ -26,6 +29,12 @@ import {
 } from "../../../generation/utils.js";
 import { runWithOutboundProxy } from "../../../net/outbound-proxy.js";
 import { structuredLogger } from "../../../utils/structured-logger.js";
+import { restorePhotoCraftFillOutput } from "../../editors/photocraft-fill-image.js";
+import {
+  removePhotoCraftFillInputs,
+  resolvePhotoCraftFillModel,
+  writePhotoCraftFillResult,
+} from "../../editors/photocraft-fill-service.js";
 import { eraseProvider } from "../image-erase.js";
 import { type ExecutorContext, registerExecutor } from "../job-executor.js";
 
@@ -56,7 +65,10 @@ import {
   downloadAndValidateGeneratedImage,
   storeAndPlaceGeneratedImage,
 } from "./image-result-persistence.js";
-import { prepareImageToolParams } from "./image-tool-preparation.js";
+import {
+  prepareImageToolParams,
+  preparePhotoCraftFillParams,
+} from "./image-tool-preparation.js";
 
 registerExecutor(
   "image_generation",
@@ -132,12 +144,32 @@ registerExecutor(
       expand: "扩图",
       upscale: "高清",
     }[edit?.operation ?? "erase"];
-    if (!payload.prompt && !edit)
+    const fill =
+      payload.photocraft_fill === undefined
+        ? undefined
+        : storedPhotoCraftFillSchema.parse(payload.photocraft_fill);
+    if (
+      fill &&
+      (edit ||
+        jobRow.canvas_id !== null ||
+        !jobRow.created_by ||
+        jobRow.project_id !== (fill.projectId ?? null))
+    )
+      throw new ImageJobError("invalid_input", "PhotoCraft 填充任务归属无效。");
+    if (!payload.prompt && !edit && !fill)
       throw new ImageJobError("invalid_input", `Job ${jobId} has no prompt`);
 
     const createdBy: string | null = jobRow.created_by ?? null;
     const workspaceId: string = jobRow.workspace_id ?? jobId;
-    const model = payload.model ?? getDefaultImageModelId();
+    const fillModel = fill
+      ? resolvePhotoCraftFillModel(ctx.env, fill, fill.referenceCount)
+      : undefined;
+    const model = fillModel?.model ?? payload.model ?? getDefaultImageModelId();
+    if (fillModel && payload.model !== model)
+      throw new ImageJobError(
+        "invalid_input",
+        "PhotoCraft 填充的模型连接不匹配。",
+      );
     if (!model)
       throw new ImageJobError(
         "model_not_found",
@@ -162,9 +194,15 @@ registerExecutor(
         `${editLabel}任务的模型连接不匹配。`,
       );
     }
-    const prepared = editProvider
+    if (fillModel && fillModel.provider.name !== providerName)
+      throw new ImageJobError(
+        "invalid_input",
+        "PhotoCraft 填充的模型连接不匹配。",
+      );
+    const toolProvider = fillModel ?? editProvider;
+    const prepared = toolProvider
       ? {
-          provider: editProvider.provider,
+          provider: toolProvider.provider,
           params: { model, prompt: "" } satisfies ImageGenerateParams,
         }
       : fromImageJobPayload({ ...payload, model }, { providerName });
@@ -219,7 +257,15 @@ registerExecutor(
           model,
           params,
         );
-        params = preparedTool.params;
+        params =
+          fill && fillModel
+            ? await preparePhotoCraftFillParams(
+                ctx.env,
+                fill,
+                fillModel.caps,
+                model,
+              )
+            : preparedTool.params;
         const region = preparedTool.region;
 
         ctx.signal?.throwIfAborted();
@@ -243,18 +289,19 @@ registerExecutor(
             .from("background_jobs")
             .update(submissionFields(providerName))
             .eq("id", jobId);
-          const { error, data: claimed } = edit
-            ? await start
-                .is("generation_started_at", null)
-                .select("id")
-                .maybeSingle()
-            : await start;
-          if (error || (edit && !claimed)) {
+          const { error, data: claimed } =
+            edit || fill
+              ? await start
+                  .is("generation_started_at", null)
+                  .select("id")
+                  .maybeSingle()
+              : await start;
+          if (error || ((edit || fill) && !claimed)) {
             throw new ImageJobError(
               "job_state_persist_failed",
               error
                 ? `Failed to record image generation start: ${error.message}`
-                : `${editLabel}任务已在执行。`,
+                : `${fill ? "填充" : editLabel}任务已在执行。`,
             );
           }
         }
@@ -311,7 +358,7 @@ registerExecutor(
             );
           }
           generated = result;
-          await persistProviderOutput(admin, jobId, result);
+          if (!fill) await persistProviderOutput(admin, jobId, result);
         }
       }
 
@@ -371,7 +418,7 @@ registerExecutor(
             mimeType: getMimeType(params.outputFormat, "image/png"),
             ...dimensions,
           };
-          await persistProviderOutput(admin, jobId, generated);
+          if (!fill) await persistProviderOutput(admin, jobId, generated);
         } else if (prediction) {
           throw providerImageFailure(
             "生图",
@@ -409,6 +456,12 @@ registerExecutor(
         providerConnection,
         lap,
       );
+      if (fill) {
+        const { crop } = fill.snapshot;
+        const png = await restorePhotoCraftFillOutput(downloaded.buffer, crop);
+        await writePhotoCraftFillResult(ctx.env, jobId, png, ctx.signal);
+        return { width: crop.width, height: crop.height };
+      }
       return await storeAndPlaceGeneratedImage(
         admin,
         ctx,
@@ -426,6 +479,15 @@ registerExecutor(
       );
     } finally {
       clearInterval(heartbeatTimer);
+      if (fill)
+        await removePhotoCraftFillInputs(ctx.env, fill.inputKey).catch(
+          (error: unknown) => {
+            structuredLogger.error("photocraft_fill_cleanup_failed", {
+              jobId,
+              message: String(error),
+            });
+          },
+        );
     }
   },
 );

@@ -13,10 +13,21 @@ type Action =
   | "command"
   | "snapshot"
   | "saved"
-  | "psd";
+  | "psd"
+  | "fillSnapshot"
+  | "applyFill"
+  | "fillFinish"
+  | "undo"
+  | "redo"
+  | "focus";
 export type PhotoCraftShortcut = "save" | "new" | "open" | "close";
 
-type Reply = { meta: unknown; image?: ArrayBuffer; project?: ArrayBuffer };
+type Reply = {
+  meta: unknown;
+  image?: ArrayBuffer;
+  project?: ArrayBuffer;
+  mask?: ArrayBuffer;
+};
 type Pending = {
   resolve: (value: Reply) => void;
   reject: (error: Error) => void;
@@ -27,6 +38,7 @@ export function connectPhotoCraft(
   origin: string,
   sessionSeq: number,
   options: {
+    dragging?: (dragging: boolean) => void;
     shortcut: (action: PhotoCraftShortcut) => void;
     download: (bytes: ArrayBuffer, name: string, mime: string) => void;
   },
@@ -62,12 +74,15 @@ export function connectPhotoCraft(
       typeof data.mime === "string"
     )
       options.download(data.bytes, data.filename, data.mime);
+    if (data.type === "pointer" && typeof data.dragging === "boolean")
+      options.dragging?.(data.dragging);
     if (data.type !== "reply") return;
     const waiter = pending.get(data.reqId);
     if (!waiter) return;
     if (data.ok === true)
       waiter.resolve({
         meta: data.meta,
+        ...(data.mask instanceof ArrayBuffer ? { mask: data.mask } : {}),
         ...(data.image instanceof ArrayBuffer ? { image: data.image } : {}),
         ...(data.project instanceof ArrayBuffer
           ? { project: data.project }
@@ -97,7 +112,7 @@ export function connectPhotoCraft(
         pending.set(reqId, { resolve, reject });
         timeout = window.setTimeout(
           () => reject(new Error("PhotoCraft 操作超时。")),
-          30_000,
+          action.startsWith("fill") || action === "applyFill" ? 60_000 : 30_000,
         );
         frame?.postMessage(
           { channel, sessionSeq, reqId, action, payload, bytes },

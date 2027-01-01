@@ -19,6 +19,12 @@ const actions = new Set([
   "snapshot",
   "saved",
   "psd",
+  "fillSnapshot",
+  "applyFill",
+  "fillFinish",
+  "undo",
+  "redo",
+  "focus",
 ]);
 
 function isOrigin(value) {
@@ -78,6 +84,30 @@ if (
     );
   }
 
+  let pointerId;
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!(event.target instanceof HTMLCanvasElement) || !event.isPrimary)
+        return;
+      pointerId = event.pointerId;
+      send({ type: "pointer", dragging: true });
+    },
+    true,
+  );
+  function endDrag(event) {
+    if (
+      pointerId === undefined ||
+      (event.type !== "blur" && event.pointerId !== pointerId)
+    )
+      return;
+    pointerId = undefined;
+    send({ type: "pointer", dragging: false });
+  }
+  for (const type of ["pointerup", "pointercancel", "blur"])
+    window.addEventListener(type, endDrag, true);
+
+  let fillSnapshot;
   window.addEventListener("message", async (event) => {
     if (event.origin !== origin || event.source !== parent) return;
     const request = event.data;
@@ -99,7 +129,7 @@ if (
             capabilities: {
               protocolVersion: 1,
               documentBridge: true,
-              generativeFill: false,
+              generativeFill: true,
             },
           },
         });
@@ -119,16 +149,45 @@ if (
         document.documentElement.style.background = color;
         document.body.style.background = color;
       }
-      const { image, project, ...meta } = await editor.request(
-        action,
-        payload,
-        input,
-      );
+      if (action === "focus") {
+        document.querySelector("canvas")?.focus({ preventScroll: true });
+        send({ type: "reply", reqId, ok: true, meta: {} });
+        return;
+      }
+      let operation;
+      if (action === "fillSnapshot") {
+        operation = editor.request(action, payload, input);
+        fillSnapshot = {
+          id: payload.snapshotRequestId,
+          token: operation.then(
+            (reply) => reply.fillToken,
+            () => undefined,
+          ),
+        };
+      } else if (
+        action === "fillFinish" &&
+        payload.snapshotRequestId &&
+        payload.snapshotRequestId === fillSnapshot?.id
+      ) {
+        const fillToken = await fillSnapshot.token;
+        operation =
+          fillToken === undefined ? {} : editor.request(action, { fillToken });
+      } else {
+        operation = editor.request(action, payload, input);
+      }
+      const { image, project, mask, ...meta } = await operation;
+      if (
+        action === "fillFinish" &&
+        (!payload.snapshotRequestId ||
+          payload.snapshotRequestId === fillSnapshot?.id)
+      )
+        fillSnapshot = undefined;
       const reply = { type: "reply", reqId, ok: true, meta };
       const transfer = [];
       for (const [key, data] of [
         ["image", image],
         ["project", project],
+        ["mask", mask],
       ]) {
         if (!data?.byteLength) continue;
         reply[key] = data.buffer;

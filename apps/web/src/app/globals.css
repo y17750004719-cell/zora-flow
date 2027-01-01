@@ -522,3 +522,191 @@
     outline: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent);
     outline-offset: -1px;
 }
+
+/* PhotoCraft selection fill. Adapted from zhengxinlan1995-code/Atelier-Canvas (MIT). */
+:is([data-photocraft-fill-bar], [data-photocraft-fill-portal], [data-photocraft-fill-progress]) {
+  --pc-fill-chrome: #ffffff;
+  --pc-fill-panel: #f5f5f5;
+  --pc-fill-field: #eeeeee;
+  --pc-fill-hover: #e5e5e5;
+  --pc-fill-line: #d4d4d4;
+  --pc-fill-text: #171717;
+  --pc-fill-muted: #525252;
+  --pc-fill-solid: #262626;
+  --pc-fill-solid-hover: #404040;
+  --pc-fill-solid-text: #ffffff;
+  --accent: var(--pc-fill-hover);
+  --accent-foreground: var(--pc-fill-text);
+  --primary: var(--pc-fill-solid);
+  --primary-foreground: var(--pc-fill-solid-text);
+  --ring: var(--pc-fill-muted);
+  color: var(--pc-fill-text);
+  color-scheme: light;
+}
+
+.dark :is([data-photocraft-fill-bar], [data-photocraft-fill-portal], [data-photocraft-fill-progress]) {
+  --pc-fill-chrome: #1a1a1a;
+  --pc-fill-panel: #161616;
+  --pc-fill-field: #111111;
+  --pc-fill-hover: #303030;
+  --pc-fill-line: #383838;
+  --pc-fill-text: #ededed;
+  --pc-fill-muted: #a3a3a3;
+  --pc-fill-solid: #dedede;
+  --pc-fill-solid-hover: #ffffff;
+  --pc-fill-solid-text: #171717;
+  color-scheme: dark;
+}
+
+.pc-fill-bar,
+.pc-fill-capsule,
+[data-photocraft-fill-portal] {
+  background: var(--pc-fill-chrome);
+  border: 1px solid var(--pc-fill-line);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0003;
+  font-size: 12px;
+}
+
+.pc-fill-bar {
+  position: absolute;
+  z-index: 2;
+  padding: 6px;
+  overflow: auto;
+}
+
+.pc-fill-form,
+.pc-fill-capsule {
+  display: grid;
+  gap: 6px;
+}
+
+.pc-fill-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pc-fill-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.pc-fill-button:not(:disabled):hover,
+[data-photocraft-fill-portal] .pc-fill-menu-item[data-highlighted],
+[data-photocraft-fill-portal] .pc-fill-menu-item:focus {
+  background: var(--pc-fill-hover);
+  color: var(--pc-fill-text);
+}
+
+.pc-fill-button:focus-visible,
+.pc-fill-field:focus-within {
+  outline: 1px solid var(--pc-fill-muted);
+  outline-offset: 1px;
+}
+
+.pc-fill-button:disabled {
+  opacity: .45;
+}
+
+.pc-fill-emphasis,
+.pc-fill-button.pc-fill-emphasis:not(:disabled):hover {
+  color: var(--pc-fill-solid-text);
+  background: var(--pc-fill-solid);
+}
+
+.pc-fill-button.pc-fill-emphasis:not(:disabled):hover {
+  background: var(--pc-fill-solid-hover);
+}
+
+.pc-fill-field,
+.pc-fill-notice,
+.pc-fill-reference {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 1px solid var(--pc-fill-line);
+  border-radius: 8px;
+  background: var(--pc-fill-panel);
+}
+
+.pc-fill-field {
+  min-width: 0;
+  flex: 1;
+  background: var(--pc-fill-field);
+}
+
+.pc-fill-field textarea {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px;
+  background: transparent;
+  resize: none;
+  outline: none;
+}
+
+.pc-fill-field textarea::placeholder,
+.pc-fill-hint {
+  color: var(--pc-fill-muted);
+}
+
+.pc-fill-hint {
+  padding-inline: 4px;
+}
+
+.pc-fill-notice {
+  justify-content: space-between;
+  padding: 4px 8px;
+}
+
+.pc-fill-thumbnail {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background-size: cover;
+  background-position: center;
+}
+
+.pc-fill-progress {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pc-fill-capsule {
+  position: absolute;
+  width: min(188px, 100%);
+  padding: 8px;
+  justify-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.pc-fill-capsule progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--pc-fill-muted);
+}
+
+.pc-fill-capsule .pc-fill-button {
+  border-color: var(--pc-fill-line);
+}
+
+body:has([data-photocraft-host]) [data-slot="dialog-content"] {
+  --ring: #525252;
+}
+
+.dark body:has([data-photocraft-host]) [data-slot="dialog-content"] {
+  --ring: #a3a3a3;
+}

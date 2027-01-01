@@ -2,12 +2,23 @@ import {
   fitRegionSizeToBounds,
   pickNearestAspectRatio,
 } from "@zora/addon-sdk/image-size";
-import type { storedImageToolRequestSchema } from "@zora/shared";
+import {
+  type ImageModelCapabilities,
+  PHOTOCRAFT_FILL_MAX_PIXELS,
+  type StoredPhotoCraftFill,
+  resolveRegionEditStrategy,
+  type storedImageToolRequestSchema,
+} from "@zora/shared";
 import sharp from "sharp";
 import { regionEditInstruction } from "../../../agent/erase-instruction.js";
 
 import type { ImageGenerateParams } from "../../../generation/types.js";
 import { structuredLogger } from "../../../utils/structured-logger.js";
+import {
+  buildPhotoCraftFillPrompt,
+  preparePhotoCraftFillInputs,
+} from "../../editors/photocraft-fill-image.js";
+import { readPhotoCraftFillInputs } from "../../editors/photocraft-fill-service.js";
 import {
   type eraseProvider,
   prepareEraseAssets,
@@ -155,4 +166,47 @@ export async function prepareImageToolParams(
   }
 
   return { params, region };
+}
+
+export async function preparePhotoCraftFillParams(
+  env: ExecutorContext["env"],
+  fill: StoredPhotoCraftFill,
+  caps: ImageModelCapabilities,
+  model: string,
+): Promise<ImageGenerateParams> {
+  const strategy = resolveRegionEditStrategy(caps);
+  if (!strategy)
+    throw new ImageJobError(
+      "unsupported_option",
+      "所选模型不支持 PhotoCraft 选区填充。",
+    );
+  const files = await readPhotoCraftFillInputs(env, fill);
+  const { source, editMask, guide } = await preparePhotoCraftFillInputs(
+    files.image,
+    files.mask,
+    fill.snapshot.crop,
+    strategy,
+  );
+  const references = await Promise.all(
+    files.references.map((bytes) =>
+      sharp(bytes, { limitInputPixels: PHOTOCRAFT_FILL_MAX_PIXELS })
+        .rotate()
+        .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
+        .toColourspace("srgb")
+        .png()
+        .toBuffer(),
+    ),
+  );
+  const png = (bytes: Buffer) =>
+    `data:image/png;base64,${bytes.toString("base64")}`;
+  return {
+    model,
+    prompt: buildPhotoCraftFillPrompt(fill.prompt, strategy, references.length),
+    inputImages: [source, ...(guide ? [guide] : []), ...references].map(png),
+    ...(editMask ? { editMask } : {}),
+    ...(caps.outputFormats.includes("png") ? { outputFormat: "png" } : {}),
+    ...(fill.quality ? { quality: fill.quality } : {}),
+    ...(fill.resolution ? { resolution: fill.resolution } : {}),
+    aspectRatio: "1:1",
+  };
 }

@@ -34,6 +34,7 @@ import { buildSanitizedCodexEnv } from "./agent/runners/codex/sandbox.js";
 import { clearVisionSupportCache } from "./agent/visual-critic.js";
 import { BotStorageService } from "./features/bot/bot-storage-service.js";
 import { createPhotoCraftDocumentService } from "./features/editors/photocraft-document-service.js";
+import { createPhotoCraftFillService } from "./features/editors/photocraft-fill-service.js";
 import { unavailablePhotoCraft } from "./features/editors/photocraft-static-server.js";
 import { readImageToolAsset } from "./features/jobs/image-erase.js";
 import { createSkillService } from "./features/skills/skill-service.js";
@@ -42,7 +43,10 @@ import { registerAgentRunnerRoutes } from "./http/agent-runners.js";
 import { registerBotTidyUpRoutes } from "./http/bot-tidy-up-routes.js";
 import { registerBotRoutes } from "./http/bot.js";
 import { registerMidjourneyRoutes } from "./http/midjourney.js";
-import { registerPhotoCraftRoutes } from "./http/photocraft.js";
+import {
+  registerPhotoCraftFillRoutes,
+  registerPhotoCraftRoutes,
+} from "./http/photocraft.js";
 import { registerProviderAccountRoutes } from "./http/provider-accounts.js";
 import { registerCanvasMcpServer } from "./mcp/canvas-mcp-server.js";
 import { McpRunBridgeRegistry } from "./mcp/mcp-run-bridge.js";
@@ -529,6 +533,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       (error, message) => app.log.warn({ err: error }, message),
     ),
   );
+  const photoCraftFill = createPhotoCraftFillService({
+    env,
+    jobs: jobService,
+    viewer: viewerService,
+  });
+  registerPhotoCraftFillRoutes(app, auth, photoCraftFill);
+  const cleanupPhotoCraftFill = () =>
+    photoCraftFill.cleanup().catch((error: unknown) => {
+      app.log.warn({ err: error }, "PhotoCraft 填充临时文件清理失败");
+    });
+  app.addHook("onReady", cleanupPhotoCraftFill);
+  const photoCraftCleanupTimer = setInterval(
+    () => void cleanupPhotoCraftFill(),
+    15 * 60_000,
+  );
+  photoCraftCleanupTimer.unref();
+  app.addHook("onClose", async () => clearInterval(photoCraftCleanupTimer));
   registerOpenPencilRoutes(
     app,
     options.openPencilStatus ?? unavailableOpenPencil(),

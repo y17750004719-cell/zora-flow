@@ -1,8 +1,13 @@
 import {
+  PHOTOCRAFT_FILL_MAX_PNG_BYTES,
+  PHOTOCRAFT_FILL_MAX_REFERENCES,
+  PHOTOCRAFT_FILL_MAX_REFERENCE_BYTES,
   PHOTOCRAFT_MAX_PREVIEW_BYTES,
   PHOTOCRAFT_MAX_PROJECT_BYTES,
   PHOTOCRAFT_MIME,
   type PhotoCraftStatusResponse,
+  photoCraftFillRequestSchema,
+  photoCraftFillResponseSchema,
   photocraftSaveDocumentRequestSchema,
 } from "@zora/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -16,6 +21,11 @@ import {
   PhotoCraftDocumentError,
   type PhotoCraftDocumentService,
 } from "../features/editors/photocraft-document-service.js";
+import {
+  PhotoCraftFillError,
+  type PhotoCraftFillService,
+} from "../features/editors/photocraft-fill-service.js";
+import { JobServiceError } from "../features/jobs/job-service.js";
 import { isZodError, requireAuth } from "./route-helpers.js";
 
 const prefix = "/api/editors/photocraft";
@@ -170,6 +180,142 @@ export function registerPhotoCraftRoutes(
           preview,
         ),
       );
+    }),
+  );
+}
+
+export function registerPhotoCraftFillRoutes(
+  app: FastifyInstance,
+  auth: RequestAuthenticator,
+  service: PhotoCraftFillService,
+) {
+  function authorized(
+    run: (
+      request: FastifyRequest,
+      reply: FastifyReply,
+      user: AuthenticatedUser,
+    ) => Promise<unknown>,
+  ) {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
+      reply.header("Cache-Control", "no-store");
+      const user = await requireAuth(auth, request, reply);
+      if (!user) return reply;
+      try {
+        return await run(request, reply, user);
+      } catch (error) {
+        if (
+          error instanceof PhotoCraftFillError ||
+          error instanceof JobServiceError
+        )
+          return reply
+            .code(error.statusCode)
+            .send({ error: { code: error.code, message: error.message } });
+        if (isZodError(error) || error instanceof SyntaxError)
+          return reply.code(400).send({
+            error: {
+              code: "invalid_photocraft_fill",
+              message: "PhotoCraft 填充参数无效。",
+            },
+          });
+        throw error;
+      }
+    };
+  }
+
+  app.post(
+    `${prefix}/fill`,
+    {
+      bodyLimit:
+        PHOTOCRAFT_FILL_MAX_PNG_BYTES * 2 +
+        PHOTOCRAFT_FILL_MAX_REFERENCE_BYTES * PHOTOCRAFT_FILL_MAX_REFERENCES +
+        64 * 1024,
+    },
+    authorized(async (request, reply, user) => {
+      const invalid = (message: string) =>
+        new PhotoCraftFillError(400, "invalid_photocraft_fill", message);
+      if (!request.isMultipart())
+        throw invalid("请提交 PhotoCraft 裁切图与蒙版。");
+      const fields = new Map<string, Buffer>();
+      const references: Buffer[] = [];
+      let meta: string | undefined;
+      for await (const part of request.parts({
+        limits: {
+          files: 2 + PHOTOCRAFT_FILL_MAX_REFERENCES,
+          fields: 1,
+          parts: 4 + PHOTOCRAFT_FILL_MAX_REFERENCES,
+          fieldSize: 16 * 1024,
+          fileSize: PHOTOCRAFT_FILL_MAX_PNG_BYTES,
+        },
+      })) {
+        if (part.type === "field") {
+          if (
+            part.fieldname !== "meta" ||
+            meta !== undefined ||
+            part.valueTruncated ||
+            typeof part.value !== "string"
+          )
+            throw invalid("PhotoCraft 填充元数据无效。");
+          meta = part.value;
+          continue;
+        }
+        const reference = part.fieldname === "reference";
+        if (
+          !reference &&
+          (!["image", "mask"].includes(part.fieldname) ||
+            fields.has(part.fieldname))
+        )
+          throw invalid("PhotoCraft 填充图片字段无效或重复。");
+        if (reference && references.length >= PHOTOCRAFT_FILL_MAX_REFERENCES)
+          throw invalid("PhotoCraft 参考图数量超限。");
+        const max = reference
+          ? PHOTOCRAFT_FILL_MAX_REFERENCE_BYTES
+          : PHOTOCRAFT_FILL_MAX_PNG_BYTES;
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of part.file) {
+          size += chunk.length;
+          if (size <= max) chunks.push(chunk);
+        }
+        if (part.file.truncated || size > max)
+          throw new PhotoCraftFillError(
+            413,
+            "fill_input_too_large",
+            "PhotoCraft 填充图片超出大小限制。",
+          );
+        const bytes = Buffer.concat(chunks, size);
+        if (reference) references.push(bytes);
+        else fields.set(part.fieldname, bytes);
+      }
+      const image = fields.get("image");
+      const mask = fields.get("mask");
+      if (!meta || !image || !mask)
+        throw invalid("PhotoCraft 填充缺少元数据、裁切图或蒙版。");
+      const input = photoCraftFillRequestSchema.parse(JSON.parse(meta));
+      const result = await service.submitFill(user, input, {
+        image,
+        mask,
+        references,
+      });
+      return reply.code(201).send(photoCraftFillResponseSchema.parse(result));
+    }),
+  );
+
+  app.get(
+    `${prefix}/fill/:jobId/result`,
+    authorized(async (request, reply, user) => {
+      const { jobId } = z
+        .object({ jobId: z.string().uuid() })
+        .parse(request.params);
+      const { png, crop } = await service.readFillResult(user, jobId);
+      return reply
+        .type("image/png")
+        .header("X-Zora-Fill-Width", crop.width)
+        .header("X-Zora-Fill-Height", crop.height)
+        .header(
+          "Access-Control-Expose-Headers",
+          "X-Zora-Fill-Width, X-Zora-Fill-Height",
+        )
+        .send(png);
     }),
   );
 }

@@ -801,6 +801,43 @@ describe("OpenAIImageProvider", () => {
     },
   );
 
+  it("aborts the edit HTTP request when the caller cancels", async () => {
+    const image = await sharp({
+      create: { width: 2, height: 2, channels: 4, background: "#bbbbbb" },
+    })
+      .png()
+      .toBuffer();
+    const model = "gpt-image-2.6-flare";
+    const provider = openAIImageProviderFixture(fetchMock, {
+      models: [{ id: model, displayName: model, description: "" }],
+    });
+    const controller = new AbortController();
+    let transportSignal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation((_url, options) => {
+      transportSignal = options?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        transportSignal?.addEventListener(
+          "abort",
+          () => reject(transportSignal?.reason),
+          { once: true },
+        );
+      });
+    });
+    const pending = provider.generate({
+      model,
+      prompt: "Edit",
+      inputImages: [`data:image/png;base64,${image.toString("base64")}`],
+      editMask: image,
+      signal: controller.signal,
+    });
+    const canceled = expect(pending).rejects.toThrow("local test cancellation");
+    await vi.waitFor(() => expect(transportSignal).toBeInstanceOf(AbortSignal));
+    controller.abort(new Error("local test cancellation"));
+    await canceled;
+    expect(transportSignal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("uploads every reference with its real MIME type and preserves edit-only fields", async () => {
     const png = await sharp({
       create: { width: 2, height: 2, channels: 3, background: "red" },
