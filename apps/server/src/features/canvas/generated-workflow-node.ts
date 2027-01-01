@@ -176,7 +176,7 @@ function findNearestFreeSpot(
   };
 }
 
-function generatedMediaPosition(
+export function generatedMediaPosition(
   { nodes, viewport }: WorkflowCanvasContent,
   size: Size,
   placement: MediaPlacementContext | undefined,

@@ -281,6 +281,7 @@ export function createCodexRunner(dataRoot: string) {
             context.attachments,
             context.request.mentions,
             "mcp",
+            context.request.activeDesignDocument,
           ).text,
         ]
           .filter(Boolean)

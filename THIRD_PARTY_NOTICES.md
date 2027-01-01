@@ -112,6 +112,12 @@ The Codex and ACP event mappers and native chat tool summary and tool line also 
 
 ## OpenPencil and Noto Sans SC
 
+The server uses [@open-pencil/core 0.19.0](https://github.com/open-pencil/open-pencil)
+under the MIT license. Its bundled `@open-pencil/canvaskit` runtime is distributed
+under the BSD-3-Clause license. The unmodified `elkjs@0.12.2` dynamic dependency
+is offered under EPL-2.0 OR GPL-3.0-or-later and used under EPL-2.0.
+`jszip@3.10.2` is offered under MIT OR GPL-3.0-or-later and used under MIT.
+
 - OpenPencil v0.19.0, commit `67542b8ea4c1311acab0dc5c2ff3a8d8a0c34294`, is licensed under MIT. The original license is distributed as `integrations/open-pencil/dist/LICENSE`. [OpenPencil source](https://github.com/open-pencil/open-pencil/tree/v0.19.0)
 - Noto Sans SC 2.004 is licensed under SIL Open Font License 1.1. Copyright 2014–2021 Adobe, with Reserved Font Name “Source”. The original license is distributed as `integrations/open-pencil/dist/NotoSansSC-OFL.txt`. [Noto CJK Sans2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004)
 

@@ -28,13 +28,22 @@ export function workflowImages(
               height: source?.height ?? node.data.canvasHeight ?? node.height,
             },
           ]
-        : node.type === "image-generator"
-          ? [...(node.data.outputs ?? [])].sort(
-              (a, b) =>
-                Number(b.id === node.data.currentOutputId) -
-                Number(a.id === node.data.currentOutputId),
-            )
-          : [];
+        : node.type === "open-pencil" && node.data.previewAssetId
+          ? [
+              {
+                assetId: node.data.previewAssetId,
+                createdAt: updatedAt,
+                width: node.width,
+                height: node.height,
+              },
+            ]
+          : node.type === "image-generator"
+            ? [...(node.data.outputs ?? [])].sort(
+                (a, b) =>
+                  Number(b.id === node.data.currentOutputId) -
+                  Number(a.id === node.data.currentOutputId),
+              )
+            : [];
     for (const output of candidates)
       images.push({
         imageRef: `asset:${output.assetId}`,

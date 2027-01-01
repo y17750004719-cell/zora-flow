@@ -24,6 +24,7 @@ import {
 } from "langchain";
 import { resolveModelContext } from "../config/model-profiles.js";
 import type { BotStorageService } from "../features/bot/bot-storage-service.js";
+import type { OpenPencilSessionManager } from "../features/editors/open-pencil-session-manager.js";
 import type { AgentMediaPreferences } from "./agent-config.js";
 import { contextBudget, geminiOutputBudget } from "./context-budget.js";
 import type { PendingQuestionRegistry } from "./pending-question-registry.js";
@@ -58,7 +59,10 @@ import {
   resolveAgentThinking,
 } from "./model-thinking.js";
 import { ZORA_SYSTEM_PROMPT } from "./prompts/zora-main.js";
-import { readonlyToolsMiddleware } from "./readonly-tools.js";
+import {
+  createReadonlyToolsMiddleware,
+  readonlyToolsMiddleware,
+} from "./readonly-tools.js";
 import { createResponsesFetch } from "./responses-fetch.js";
 import { createVideoSubAgent } from "./sub-agents.js";
 import type {
@@ -66,6 +70,7 @@ import type {
   SubmitImageJobFn,
 } from "./tools/image-generate.js";
 import { createMainAgentTools } from "./tools/index.js";
+import { openPencilToolNames } from "./tools/open-pencil-tools.js";
 import type { SubmitVideoJobFn } from "./tools/video-generate.js";
 import type { WorkspaceSkillEntry } from "./workspace-skills.js";
 
@@ -77,6 +82,7 @@ export type ZoraAgent = Pick<
 export type ZoraAgentFactory = (options: {
   botService?: BotStorageService | undefined;
   botContextBlock?: string | undefined;
+  openPencilSessions?: OpenPencilSessionManager | undefined;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;
 
@@ -100,6 +106,7 @@ export type ZoraAgentFactory = (options: {
 export function createZoraDeepAgent(options: {
   botService?: BotStorageService | undefined;
   botContextBlock?: string | undefined;
+  openPencilSessions?: OpenPencilSessionManager | undefined;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;
 
@@ -194,6 +201,7 @@ export function createZoraDeepAgent(options: {
     pendingQuestions: options.pendingQuestions,
     webImageProxyRegistry,
     imageVision,
+    openPencilSessions: options.openPencilSessions,
     createUserClient,
     ...(options.env.authMode === "local"
       ? {
@@ -245,7 +253,9 @@ export function createZoraDeepAgent(options: {
     ] as const,
     postSubAgent: [
       createPatchToolCallsMiddleware(),
-      readonlyToolsMiddleware,
+      emitContext && options.openPencilSessions
+        ? createReadonlyToolsMiddleware(openPencilToolNames)
+        : readonlyToolsMiddleware,
       imageVision.middleware,
       ...(emitContext ? [imageHarness.middleware] : []),
       createContextMiddleware({
@@ -265,7 +275,8 @@ export function createZoraDeepAgent(options: {
     "update_soul",
   ]);
   const delegatedTools = tools.filter(
-    ({ name }) => !excludedSubagentTools.has(name),
+    ({ name }) =>
+      !excludedSubagentTools.has(name) && !name.startsWith("design_"),
   );
   // Assemble the public DeepAgents middleware explicitly so there is one budget/summary owner.
   const middleware = makeMiddleware(true);

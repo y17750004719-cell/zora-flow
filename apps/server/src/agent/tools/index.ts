@@ -64,6 +64,9 @@ export { createVideoGenerateTool } from "./video-generate.js";
 
 const imageSearchRouter = new ImageSearchRouter();
 
+import type { OpenPencilSessionManager } from "../../features/editors/open-pencil-session-manager.js";
+import { createOpenPencilTools } from "./open-pencil-tools.js";
+
 export function createMainAgentTools(
   backend: BackendProtocol | BackendFactory,
   deps: {
@@ -71,6 +74,7 @@ export function createMainAgentTools(
     pendingQuestions?: PendingQuestionRegistry | undefined;
     createUserClient: (accessToken: string) => LocalClient;
     imageVision: ImageVision;
+    openPencilSessions?: OpenPencilSessionManager | undefined;
     mediaPreferences?: AgentMediaPreferences | undefined;
     localStorageRoot?: string;
     persistImage?: PersistImageFn;
@@ -86,6 +90,9 @@ export function createMainAgentTools(
     createSuggestNextStepsTool(),
     createInspectCanvasTool({ createUserClient: deps.createUserClient }),
     ...deps.imageVision.tools,
+    ...(deps.openPencilSessions
+      ? createOpenPencilTools(deps.openPencilSessions, deps.imageVision)
+      : []),
     createLinkPreviewTool({ registry, imageVision: deps.imageVision }),
     createImageGenerateTool({
       imageVision: deps.imageVision,

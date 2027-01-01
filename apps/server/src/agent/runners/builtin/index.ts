@@ -9,6 +9,10 @@ import type {
   StreamEvent,
 } from "@zora/shared";
 import type { LocalClient } from "../../../database/user.js";
+import {
+  createOpenPencilSessions,
+  designFlushFailed,
+} from "../../../features/editors/open-pencil-session-manager.js";
 import { detectImageMimeType } from "../../../lib/file-validation.js";
 import { structuredLogger } from "../../../utils/structured-logger.js";
 import { createPipelineLogger } from "../../../ws/logger.js";
@@ -41,6 +45,7 @@ export function buildUserMessage<
   attachments: readonly T[],
   mentions: MessageMention[] = [],
   skillAccess: "workspace" | "mcp" = "workspace",
+  design?: RuntimeRunRecord["activeDesignDocument"],
 ): { text: string } {
   const xmlBlocks: string[] = [];
 
@@ -49,6 +54,17 @@ export function buildUserMessage<
 
   const mentionXmlBlocks = buildMentionXmlBlocks(mentions, skillAccess);
   xmlBlocks.push(...mentionXmlBlocks);
+
+  if (design?.mode === "project-document") {
+    const title = design.title
+      ? ` title="${escapeXmlAttribute(design.title)}"`
+      : "";
+    xmlBlocks.push(
+      `<active_design_document mode="project-document" documentId="${escapeXmlAttribute(design.documentId)}" revision="${design.revision}"${title} />`,
+    );
+  } else if (design) {
+    xmlBlocks.push('<active_design_document mode="standalone" />');
+  }
 
   if (!xmlBlocks.length) return { text: prompt };
   return { text: `${prompt}\n\n${xmlBlocks.join("\n\n")}` };
@@ -184,6 +200,13 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
       handoffSummary: string,
     ): AsyncGenerator<StreamEvent> {
       const { runId } = run;
+      const designEvents: StreamEvent[] = [];
+      const openPencilSessions = createOpenPencilSessions(
+        options,
+        run,
+        now,
+        (event) => designEvents.push(event),
+      );
       const signal = run.controller.signal;
       const rlog = createPipelineLogger("runtime", { runId });
       const prompt = handoffSummary
@@ -307,6 +330,7 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
 
         const botContextBlock = await buildRunBotContext(options, run);
         agent = resolvedAgentFactory({
+          openPencilSessions,
           ...(options.botService ? { botService: options.botService } : {}),
           ...(botContextBlock ? { botContextBlock } : {}),
           pendingQuestions: options.pendingQuestions,
@@ -418,6 +442,8 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
               mimeType: downloaded[index]?.mimeType ?? attachment.mimeType,
             })),
             run.mentions,
+            "workspace",
+            run.activeDesignDocument,
           );
 
           orderedUserAttachments = attachments.map(
@@ -441,6 +467,8 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
             prompt,
             [],
             run.mentions,
+            "workspace",
+            run.activeDesignDocument,
           );
           userMessage = new HumanMessage(enrichedPrompt);
         }
@@ -504,15 +532,29 @@ export function createBuiltinRunner(options: RuntimeBaseOptions) {
         );
         rlog.lap("stream_call_returned");
 
-        yield* adaptDeepAgentStream({
+        for await (const event of adaptDeepAgentStream({
           conversationId: run.conversationId,
           now,
           runId,
           sessionId: run.sessionId,
           signal,
           stream,
-        });
+        })) {
+          if (event.type === "run.completed" && openPencilSessions) {
+            try {
+              await openPencilSessions.flushAll();
+            } catch (error) {
+              signal.throwIfAborted();
+              yield* designEvents.splice(0);
+              yield designFlushFailed(runId, now(), error);
+              return;
+            }
+          }
+          yield* designEvents.splice(0);
+          yield event;
+        }
       } finally {
+        await openPencilSessions?.dispose();
         disposeMediaTasks?.();
         agent?.dispose?.();
         if (backendResult.sandboxDir) {

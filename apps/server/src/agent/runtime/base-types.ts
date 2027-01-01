@@ -1,5 +1,9 @@
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
-import type { AgentEngineId, RunCreateRequest } from "@zora/shared";
+import type {
+  AgentEngineId,
+  RunCreateRequest,
+  StreamEvent,
+} from "@zora/shared";
 import type { ServerEnv } from "../../config/env.js";
 import type { RuntimeAgentRunnerConfigStore } from "../../config/runtime-agent-runner-config.js";
 import type { LocalClient } from "../../database/user.js";
@@ -8,6 +12,7 @@ import type { ViewerService } from "../../features/bootstrap/ensure-user-foundat
 import type { BotStorageService } from "../../features/bot/bot-storage-service.js";
 import type { ChatService } from "../../features/chat/chat-service.js";
 import type { ThreadService } from "../../features/chat/thread-service.js";
+import type { OpenPencilDocumentService } from "../../features/editors/open-pencil-document-service.js";
 import type { WebImageProxyRegistry } from "../../features/web-images/proxy-token-registry.js";
 import type { WebImagePersistService } from "../../features/web-images/web-image-persist-service.js";
 import type { AccountActivity } from "../accounts/account-activity.js";
@@ -41,6 +46,12 @@ export type RuntimeRunRecord = RunCreateRequest & {
 
 export type RuntimeBaseOptions = {
   botService?: BotStorageService;
+  openPencilDocuments?: OpenPencilDocumentService;
+  onDesignDocumentUpdated?: (
+    canvasId: string,
+    event: Extract<StreamEvent, { type: "design_document.updated" }>,
+    sync: Extract<StreamEvent, { type: "canvas.sync" }>,
+  ) => void;
   pendingQuestions?: PendingQuestionRegistry;
   webImageProxyRegistry?: WebImageProxyRegistry | undefined;
   webImagePersistService?: WebImagePersistService | undefined;

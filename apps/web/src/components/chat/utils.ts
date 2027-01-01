@@ -27,6 +27,32 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  design_list_documents: { label: "查看设计稿", icon: "tool" },
+  design_create_document: { label: "新建设计稿", icon: "tool" },
+  design_duplicate_document: { label: "复制设计稿", icon: "tool" },
+  design_get_page_tree: { label: "查看图层树", icon: "tool" },
+  design_get_node: { label: "查看图层", icon: "tool" },
+  design_find_nodes: { label: "查找图层", icon: "tool" },
+  design_get_jsx: { label: "查看布局结构", icon: "tool" },
+  design_render: { label: "生成设计布局", icon: "tool" },
+  design_create_shape: { label: "添加图形", icon: "tool" },
+  design_import_svg: { label: "导入矢量图", icon: "tool" },
+  design_set_text: { label: "修改文案", icon: "tool" },
+  design_set_font: { label: "调整字体", icon: "tool" },
+  design_set_fill: { label: "调整填充", icon: "tool" },
+  design_set_image_fill: { label: "嵌入图片", icon: "tool" },
+  design_set_stroke: { label: "调整描边", icon: "tool" },
+  design_set_radius: { label: "调整圆角", icon: "tool" },
+  design_set_effects: { label: "调整效果", icon: "tool" },
+  design_set_layout: { label: "调整自动布局", icon: "tool" },
+  design_update_node: { label: "调整图层", icon: "tool" },
+  design_batch_update: { label: "批量调整图层", icon: "tool" },
+  design_clone_nodes: { label: "复制图层", icon: "tool" },
+  design_reparent_node: { label: "移动图层", icon: "tool" },
+  design_delete_nodes: { label: "删除图层", icon: "tool" },
+  design_boolean: { label: "合并图形", icon: "tool" },
+  design_analyze_overlaps: { label: "检查版面重叠", icon: "tool" },
+  design_export_image: { label: "预览设计封面", icon: "tool" },
   bash: { label: "执行命令", icon: "tool" },
   execute: { label: "执行命令", icon: "tool" },
   read_file: { label: "读取文件", icon: "tool" },
@@ -118,6 +144,18 @@ export function getToolSummary(
   const web = resolveWebToolAction(toolName, input);
   if (web) return web.target ? `${web.label}：${web.target}` : web.label;
   switch (normalized) {
+    case "design_create_document":
+    case "design_duplicate_document":
+    case "design_set_text":
+    case "design_set_font":
+    case "design_find_nodes": {
+      const label = getToolConfig(toolName).label;
+      const detail =
+        input?.title ?? input?.text ?? input?.family ?? input?.name;
+      return typeof detail === "string" && detail.trim()
+        ? `${label}：${detail.trim().replace(/\s+/g, " ").slice(0, 48)}`
+        : label;
+    }
     case "collab_agent": {
       const labels: Record<string, string> = {
         spawnAgent: "启动子代理",

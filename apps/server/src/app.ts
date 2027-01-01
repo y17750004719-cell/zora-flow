@@ -432,7 +432,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       ),
     invalidateCodexProbe: () => codexRunner?.invalidateAccountProbe?.(),
   });
+  const openPencilDocuments = createOpenPencilDocumentService(
+    createMediaDatabase(env),
+    env.openPencilRoot,
+    (error, message) => app.log.warn({ err: error }, message),
+  );
   const agentRuns = createAgentRunService({
+    openPencilDocuments,
+    onDesignDocumentUpdated(canvasId, event, sync) {
+      connectionManager.pushToCanvas(canvasId, event);
+      connectionManager.pushToCanvas(canvasId, sync);
+    },
     botService,
     pendingQuestions,
     mcpRunBridge,
@@ -572,11 +582,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : (options.openPencilStatus ?? unavailableOpenPencil()),
     {
       auth,
-      documents: createOpenPencilDocumentService(
-        createMediaDatabase(env),
-        env.openPencilRoot,
-        (error, message) => app.log.warn({ err: error }, message),
-      ),
+      documents: openPencilDocuments,
     },
   );
   void registerAdminCleanupRoutes(app, {

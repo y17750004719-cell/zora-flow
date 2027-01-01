@@ -18,6 +18,7 @@ import {
   toolCallIdSchema,
 } from "./contracts.js";
 import type { SystemNoticeBlock } from "./contracts.js";
+import { openPencilDocumentSchema } from "./contracts/open-pencil.js";
 import { normalizeZoraError, zoraErrorSchema } from "./errors.js";
 
 export {
@@ -208,6 +209,12 @@ export const streamEventSchema = z.discriminatedUnion("type", [
     timestamp: timestampSchema,
   }),
   canvasSyncEventSchema,
+  z.object({
+    type: z.literal("design_document.updated"),
+    runId: runIdSchema,
+    timestamp: timestampSchema,
+    document: openPencilDocumentSchema,
+  }),
   contextCompactedEventSchema,
   billingErrorEventSchema,
 ]);

@@ -290,6 +290,7 @@ export function createAcpRun(
                 context.attachments,
                 context.request.mentions,
                 "mcp",
+                context.request.activeDesignDocument,
               ).text,
             ]
               .filter(Boolean)

@@ -40,8 +40,13 @@ import {
 } from "../agent/tool-stream-events.js";
 import { askUserInputSchema } from "../agent/tools/ask-user.js";
 import { createMainAgentTools } from "../agent/tools/index.js";
+import { openPencilToolNames } from "../agent/tools/open-pencil-tools.js";
 import { loadWorkspaceSkills } from "../agent/workspace-skills.js";
 import { insertExternalGeneratedMedia } from "../features/canvas/generated-media-writer.js";
+import {
+  createOpenPencilSessions,
+  designFailure,
+} from "../features/editors/open-pencil-session-manager.js";
 import {
   getAvailableImageModels,
   getAvailableVideoModels,
@@ -61,6 +66,7 @@ const canvasToolNames = new Set([
   "image_search",
   "link_preview",
   "project_search",
+  ...openPencilToolNames,
 ]);
 const safeSlug = /^[A-Za-z0-9_-]+$/;
 function safePath(path: string) {
@@ -154,6 +160,12 @@ export async function createCanvasMcpTools(
       ...mediaPreferences,
     },
   };
+  const openPencilSessions = createOpenPencilSessions(
+    options,
+    run,
+    now,
+    emitEvent,
+  );
   const tools = createMainAgentTools(
     ({ state }) => {
       if (!backend) throw new Error("Project access requires a canvas");
@@ -171,6 +183,7 @@ export async function createCanvasMcpTools(
     {
       createUserClient,
       imageVision,
+      openPencilSessions,
       mediaPreferences,
       botService: options.botService,
       ...mediaTasks,
@@ -259,10 +272,12 @@ export async function createCanvasMcpTools(
     ...tools.map(({ name, description, schema }) => ({
       name,
       description,
-      inputSchema: z.toJSONSchema(schema as z.ZodType, {
-        io: "input",
-        unrepresentable: "any",
-      }),
+      inputSchema: name.startsWith("design_")
+        ? schema
+        : z.toJSONSchema(schema as z.ZodType, {
+            io: "input",
+            unrepresentable: "any",
+          }),
     })),
     ...Object.entries(localTools).map(([name, { description, schema }]) => ({
       name,
@@ -495,7 +510,11 @@ export async function createCanvasMcpTools(
       }
       return output;
     },
+    async flushDirtyDesignDocuments() {
+      await openPencilSessions?.flushAll();
+    },
     async dispose() {
+      await openPencilSessions?.dispose();
       imageVision.dispose();
       ledgerStore.dispose();
       mediaTasks?.dispose?.();
@@ -520,12 +539,19 @@ export async function createCanvasMcpTools(
           checkpoint_ns: `${identity.toolCallId}|tool`,
         },
       };
+      const isDesignTool = tool && name.startsWith("design_");
+      const isDesignPreview = name === "design_export_image";
       emitEvent(formatToolStartedEvent(identity, input));
       let result: Record<string, unknown>;
       const images: { type: "image"; data: string; mimeType: "image/png" }[] =
         [];
       try {
         signal.throwIfAborted();
+        if (
+          isDesignTool &&
+          (Object.hasOwn(input, "path") || Object.hasOwn(input, "image_data"))
+        )
+          throw new Error("设计工具不接受本地 path 或原始 image_data 参数。");
         let output: unknown;
         if (name === "ask_user" && options.pendingQuestions) {
           if (!run.userId || !run.canvasId)
@@ -592,8 +618,10 @@ export async function createCanvasMcpTools(
             }
           }
         }
-        if (name === "view_images") {
+        if (name === "view_images" || isDesignPreview) {
           for (const preview of imageVision.readPreviews(invocation)) {
+            if (isDesignPreview && preview.imageRef !== result.previewRef)
+              continue;
             images.push({
               type: "image",
               data: preview.dataUri.slice("data:image/png;base64,".length),
@@ -602,18 +630,21 @@ export async function createCanvasMcpTools(
           }
         }
         signal.throwIfAborted();
-      } catch {
+      } catch (error) {
         signal.throwIfAborted();
         structuredLogger.warn("mcp_tool_call_failed", {
           runId: run.runId,
           toolName: name,
         });
-        result = {
-          error: "Tool call failed. Check the arguments and try again.",
-        };
+        result = isDesignTool
+          ? designFailure(error)
+          : {
+              error: "Tool call failed. Check the arguments and try again.",
+            };
         images.length = 0;
       } finally {
-        if (name === "view_images") imageVision.clearPreviews(invocation);
+        if (name === "view_images" || isDesignPreview)
+          imageVision.clearPreviews(invocation);
       }
       if (
         result.jobPending === true &&
@@ -636,7 +667,7 @@ export async function createCanvasMcpTools(
         emitEvent({ type: "canvas.sync", runId: run.runId, timestamp: now() });
       const failed = Boolean(result.error);
       const text = JSON.stringify(
-        failed
+        failed && !isDesignTool
           ? {
               error: result.error,
               summary: result.summary,

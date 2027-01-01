@@ -63,6 +63,23 @@ export function createImageVision(deps: {
   const MAX_PREVIEWS_PER_EXECUTION = 4;
   const MAX_GENERATED_PER_CONTEXT = 20;
 
+  function previewCache(runtime: unknown) {
+    const key = executionKey(runtime);
+    let cache = previews.get(key);
+    if (!cache) {
+      cache = new Map();
+      previews.set(key, cache);
+      const prefix = `${contextKey(runtime)}:`;
+      const executions = [...previews.keys()].filter((execution) =>
+        execution.startsWith(prefix),
+      );
+      for (const oldest of executions.slice(0, -MAX_EXECUTIONS_PER_CONTEXT)) {
+        previews.delete(oldest);
+      }
+    }
+    return cache;
+  }
+
   async function catalog(runtime: unknown) {
     const config = getAgentConfigurable(runtime);
     if (!config.access_token)
@@ -179,19 +196,7 @@ export function createImageVision(deps: {
 
   const view = tool(
     async ({ imageRefs }, runtime) => {
-      const key = executionKey(runtime);
-      let cache = previews.get(key);
-      if (!cache) {
-        cache = new Map();
-        previews.set(key, cache);
-        const prefix = `${contextKey(runtime)}:`;
-        const executions = [...previews.keys()].filter((execution) =>
-          execution.startsWith(prefix),
-        );
-        for (const oldest of executions.slice(0, -MAX_EXECUTIONS_PER_CONTEXT)) {
-          previews.delete(oldest);
-        }
-      }
+      const cache = previewCache(runtime);
       try {
         const { client, scope, images } = await catalog(runtime);
         const results = [];
@@ -400,6 +405,14 @@ export function createImageVision(deps: {
         if (oldest) images.delete(oldest);
       }
       return imageRef;
+    },
+    recordTemporaryPreview(runtime: unknown, preview: Preview) {
+      const cache = previewCache(runtime);
+      cache.set(preview.imageRef, preview);
+      for (const oldest of cache.keys()) {
+        if (cache.size <= MAX_PREVIEWS_PER_EXECUTION) break;
+        cache.delete(oldest);
+      }
     },
     readPreviews(runtime: unknown) {
       return [...(previews.get(executionKey(runtime))?.values() ?? [])];

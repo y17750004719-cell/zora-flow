@@ -3,6 +3,7 @@ import { formatNativeChatDuration } from "@/components/chat/native-chat-duration
 import { NativeChatReasoningRow } from "@/components/chat/native-chat-reasoning-row";
 import { summarizeToolRun } from "@/components/chat/native-chat-tool-summary";
 import { NativeChatTurnStatus } from "@/components/chat/native-chat-turn-status";
+import { getToolConfig, getToolSummary } from "@/components/chat/utils";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/components/chat/tool-block-view", () => ({
@@ -70,6 +71,54 @@ describe("native chat phase 2", () => {
       label: "2 项操作",
       failures: 1,
     });
+  });
+  it("labels all OpenPencil tools and groups consecutive design edits", () => {
+    const names = [
+      "list_documents",
+      "create_document",
+      "duplicate_document",
+      "get_page_tree",
+      "get_node",
+      "find_nodes",
+      "get_jsx",
+      "render",
+      "create_shape",
+      "import_svg",
+      "set_text",
+      "set_font",
+      "set_fill",
+      "set_image_fill",
+      "set_stroke",
+      "set_radius",
+      "set_effects",
+      "set_layout",
+      "update_node",
+      "batch_update",
+      "clone_nodes",
+      "reparent_node",
+      "delete_nodes",
+      "boolean",
+      "analyze_overlaps",
+      "export_image",
+    ];
+    for (const name of names) {
+      const config = getToolConfig(`design_${name}`);
+      expect(config.label).toMatch(/^[\u3400-\u9fff]+$/);
+      expect(config.icon).toBe("tool");
+    }
+    expect(getToolSummary("design_set_text", { text: "新海报\n第二行" })).toBe(
+      "修改文案：新海报 第二行",
+    );
+    const steps = ["design_set_text", "design_set_fill"].map((toolName) => ({
+      type: "tool" as const,
+      status: "completed" as const,
+      toolCallId: toolName,
+      toolName,
+      output: {},
+    }));
+    render(<AssistantActivity steps={steps} running={false} />);
+    const group = screen.getByRole("button", { name: "编辑设计稿 × 2" });
+    expect(group.textContent).not.toContain("design_");
   });
   it("keeps all media previews outside the activity disclosure", () => {
     const tools = [

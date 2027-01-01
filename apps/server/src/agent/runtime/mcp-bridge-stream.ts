@@ -1,4 +1,5 @@
 import type { StreamEvent } from "@zora/shared";
+import { designFlushFailed } from "../../features/editors/open-pencil-session-manager.js";
 import { createCanvasMcpTools } from "../../mcp/canvas-mcp-tools.js";
 import { ZORA_EXTERNAL_AGENT_SYSTEM_PROMPT } from "../prompts/external-agent-system.js";
 import type { prepareRunnerAttachments } from "../runners/attachments.js";
@@ -89,6 +90,16 @@ export async function* wrapExternalEventsWithMcpBridge({
     producer = (async () => {
       try {
         for await (const event of runWithSwitch(driverContext)) {
+          if (event.type === "run.completed") {
+            bridge.revoke(run.runId);
+            try {
+              await tools.flushDirtyDesignDocuments();
+            } catch (error) {
+              signal.throwIfAborted();
+              channel.push(designFlushFailed(run.runId, now(), error));
+              break;
+            }
+          }
           channel.push(event);
           if (isTerminalEvent(event)) break;
         }

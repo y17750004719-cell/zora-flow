@@ -10,6 +10,24 @@ import {
 
 export function getToolCategory(block: ToolBlock) {
   switch (block.toolName) {
+    case "design_render":
+    case "design_create_shape":
+    case "design_import_svg":
+    case "design_set_text":
+    case "design_set_font":
+    case "design_set_fill":
+    case "design_set_image_fill":
+    case "design_set_stroke":
+    case "design_set_radius":
+    case "design_set_effects":
+    case "design_set_layout":
+    case "design_update_node":
+    case "design_batch_update":
+    case "design_clone_nodes":
+    case "design_reparent_node":
+    case "design_delete_nodes":
+    case "design_boolean":
+      return "design_edit";
     case "view_images":
     case "list_images":
       return "view_image";
@@ -96,15 +114,17 @@ export function summarizeToolRun(steps: ToolBlock[]) {
       ? getToolCategory(first)
       : undefined;
   const categoryLabel =
-    category === "view_image"
-      ? "查看参考图"
-      : category === "search_ref"
-        ? "搜索参考图"
-        : category === "search_project"
-          ? "搜索项目"
-          : category === "file_io" && names.length > 1
-            ? "读写文件"
-            : undefined;
+    category === "design_edit" && steps.length > 1
+      ? "编辑设计稿"
+      : category === "view_image"
+        ? "查看参考图"
+        : category === "search_ref"
+          ? "搜索参考图"
+          : category === "search_project"
+            ? "搜索项目"
+            : category === "file_io" && names.length > 1
+              ? "读写文件"
+              : undefined;
   return {
     label:
       category === "command"

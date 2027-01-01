@@ -29,10 +29,8 @@ describe("Zora system prompt", () => {
     );
     expect(prompt).toContain("只使用本轮提供或工具返回的 asset_id、imageRef");
     expect(prompt).toContain("不编造引用、模型能力或未看到的视觉细节");
-    expect(prompt).toContain(
-      "由系统自动把新媒体加入画布，这是唯一允许的画布写入方式",
-    );
-    expect(prompt).toContain("只追加生成节点，不自动连线");
+    expect(prompt).toContain("生成完成后由系统自动把新媒体加入画布");
+    expect(prompt).toContain("由系统同步设计卡片和封面");
     expect(prompt).toContain("解释原因并给出手动操作建议");
     expect(prompt).not.toMatch(
       /manipulate_canvas|screenshot_canvas|可复制的修复代码/,
@@ -76,7 +74,10 @@ describe("Zora system prompt", () => {
       "调用 generate_image，把对应图片传入 inputImages",
     ],
     ["多轮生图修正", "默认带齐 original_refs 重跑"],
-    ["海报与含文字图片", "只调用 generate_image 生成完整成图"],
+    [
+      "海报与含文字图片",
+      "可编辑海报、封面或指定 OpenPencil 的任务使用 design_*",
+    ],
     ["GIF 动画", '传 outputFormat: "gif"，默认使用自动尺寸'],
     [
       "文生视频",
@@ -104,13 +105,13 @@ describe("Zora system prompt", () => {
     expect(prompt).toContain("保留原始参考图或视频与有效提示词底稿");
   });
 
-  it("keeps poster text instructions and does not build editable layers", () => {
+  it("retains bitmap poster instructions and preserves editable design layers", () => {
     expect(prompt).toContain(
       "标题、正文、精确文案、语言、字体风格、字号层级、配色、对齐、版式和留白",
     );
     expect(prompt).toContain("用引号标出要显示的文字，要求清晰、完整、可读");
-    expect(prompt).toContain("不创建独立文字、形状或背景层");
-    expect(prompt).toContain("用户明确要求可编辑排版时");
+    expect(prompt).toContain("需要整张位图成品时调用 generate_image");
+    expect(prompt).toContain("将文字、形状和背景保留为可编辑图层");
   });
 
   it("runs clear requests directly and confirms only choices that could waste a generation", () => {

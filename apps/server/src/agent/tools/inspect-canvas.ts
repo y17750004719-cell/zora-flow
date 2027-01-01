@@ -53,6 +53,13 @@ export async function runInspectCanvas(client: LocalClient, canvasId: string) {
             canvasHeight: node.data.canvasHeight,
           }
         : {}),
+      ...(node.type === "open-pencil" && {
+        designDocumentId: node.data.designDocumentId,
+        sourceRevision: node.data.sourceRevision,
+        previewAssetId: node.data.previewAssetId,
+        previewRevision: node.data.previewRevision,
+        aspectRatio: node.data.aspectRatio,
+      }),
       currentOutputId: node.data.currentOutputId,
       outputs: node.data.outputs?.map(({ id, assetId, mimeType }) => ({
         id,

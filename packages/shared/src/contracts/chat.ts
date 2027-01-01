@@ -54,6 +54,18 @@ export const messageMentionSchema = z.discriminatedUnion("mentionType", [
   skillMentionSchema,
 ]);
 
+import { openPencilRevisionSchema } from "./open-pencil.js";
+
+const activeDesignDocumentSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("project-document"),
+    documentId: identifierSchema.max(200),
+    revision: openPencilRevisionSchema,
+    title: z.string().max(200).optional(),
+  }),
+  z.object({ mode: z.literal("standalone") }),
+]);
+
 export const runCreateRequestSchema = z.object({
   agentEngine: agentEngineIdSchema.optional(),
   agentAccountId: z.string().min(1).optional(),
@@ -63,6 +75,7 @@ export const runCreateRequestSchema = z.object({
   canvasId: canvasIdSchema.optional(),
   canvasVisibleBounds: canvasVisibleBoundsSchema.optional(),
   attachments: z.array(imageAttachmentSchema).optional(),
+  activeDesignDocument: activeDesignDocumentSchema.optional(),
   imageGenerationPreference: imageGenerationPreferenceSchema.optional(),
   videoGenerationPreference: videoGenerationPreferenceSchema.optional(),
   mentions: z.array(messageMentionSchema).optional(),
