@@ -2,8 +2,8 @@
 
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { OpenPencilEditor } from "@open-pencil/embed";
-import type { OpenPencilDocument } from "@zora/shared";
+import { type OpenPencilEditor, connectOpenPencil } from "@open-pencil/embed";
+import type { OpenPencilDocument, RunCreateRequest } from "@zora/shared";
 import {
   type ReactNode,
   createContext,
@@ -42,6 +42,10 @@ type Entry = {
   beforeEnter?: () => void | Promise<void>;
   onAfterReturn?: () => void;
   resolveDocument?: () => Promise<OpenPencilBinding>;
+  promoteDocument?: (file: File) => Promise<{
+    binding: OpenPencilBinding;
+    document: OpenPencilDocument;
+  }>;
 };
 type Stage = {
   status: "idle" | "loading" | "open" | "hidden-alive" | "error";
@@ -69,6 +73,8 @@ function useOpenPencilController() {
   const request = useRef<AbortController | null>(null);
   const connection = useRef<AbortController | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
+  const [chatDockHost, chatDockHostRef] = useState<HTMLDivElement | null>(null);
+  const [promoting, setPromoting] = useState(false);
   const handle = useRef<OpenPencilEditor | null>(null);
   const returnToCanvas = useRef<(() => void) | undefined>(undefined);
   const canvasEntry = useRef<((entry: Entry) => Entry) | null>(null);
@@ -156,6 +162,59 @@ function useOpenPencilController() {
     [reportError],
   );
 
+  const reloadDocument = useCallback(
+    (binding: OpenPencilBinding, document: OpenPencilDocument) => {
+      disconnect();
+      update({
+        ...current.current,
+        status: "loading",
+        session: {
+          kind: "project-document",
+          seq: ++sequence.current,
+          binding,
+          document,
+          expectedFileName: `${document.id}.fig`,
+          dirty: false,
+          dirtySeq: 0,
+          saving: false,
+          cleanSignal: 0,
+          reloading: true,
+        },
+      });
+    },
+    [disconnect, update],
+  );
+
+  const handleRemoteDocumentUpdated = useCallback(
+    (document: OpenPencilDocument) => {
+      const session = projectSession();
+      if (
+        !session ||
+        document.id !== session.binding.documentId ||
+        document.projectId !== session.binding.projectId ||
+        document.revision <=
+          (session.remoteUpdatePending?.revision ?? session.document.revision)
+      )
+        return;
+      // The agent has already written the card. canvas.sync adopts that canvas version.
+      previews.current.get(document.id)?.abort();
+      previews.current.delete(document.id);
+      if (
+        current.current.status === "hidden-alive" ||
+        session.dirty ||
+        session.saving
+      ) {
+        patch(session.seq, {
+          remoteUpdatePending: document,
+          remoteConflictDismissed: false,
+        });
+      } else {
+        reloadDocument(session.binding, document);
+      }
+    },
+    [patch, projectSession, reloadDocument],
+  );
+
   const assertTarget = useCallback(
     (session: ProjectDocumentSession, file: File) => {
       const active = projectSession(session.seq);
@@ -238,6 +297,80 @@ function useOpenPencilController() {
       patch(seq, applyEditorDirtyState(session, dirty));
     },
     [patch, projectSession],
+  );
+
+  const flushDirtyBeforeSend = useCallback(async () => {
+    if (current.current.status === "loading" || transitioning.current)
+      throw new Error("设计稿正在加载，请稍候再发送。");
+    if (current.current.status !== "open") return;
+    const active = projectSession();
+    if (!active) return;
+    if (active.circuitOpenReason) throw new Error(active.circuitOpenReason);
+    if (active.remoteUpdatePending || active.conflictRevision !== undefined)
+      throw new Error("设计稿版本已更新，请先处理冲突再发送。");
+    if (active.saving) throw new Error("设计稿正在保存，请稍候再发送。");
+    if (!active.dirty) return;
+    const editor = handle.current;
+    const iframe = frame.current;
+    const signal = connection.current?.signal;
+    if (!editor || !iframe || !signal) throw new Error(unsafeOpenPencilSave);
+    // The SDK reports dirty transitions, so hold editor input while exporting and saving.
+    iframe.inert = true;
+    patch(active.seq, { saving: true, saveError: undefined });
+    try {
+      const file = await editor.export();
+      await keep(active.seq, file, active);
+      const saved = projectSession(active.seq);
+      if (!saved || saved.dirty || saved.remoteUpdatePending)
+        throw new Error("保存期间设计稿有更新，请确认当前版本后重试。");
+    } catch (error) {
+      const message = messageFrom(error, "发送前保存设计稿失败，请重试。");
+      const latest = projectSession(active.seq);
+      if (latest?.saving)
+        patch(active.seq, { saving: false, dirty: true, saveError: message });
+      if (latest?.conflictRevision !== undefined) {
+        try {
+          const document = await fetchOpenPencilDocument(
+            active.binding.accessToken,
+            active.binding.documentId,
+            AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+          );
+          handleRemoteDocumentUpdated(document);
+        } catch (refreshError) {
+          reportError?.(messageFrom(refreshError, "无法查询设计稿冲突版本。"));
+        }
+      }
+      throw new Error(message);
+    } finally {
+      iframe.inert = false;
+    }
+  }, [handleRemoteDocumentUpdated, keep, patch, projectSession, reportError]);
+
+  const getActiveDesignDocument = useCallback(
+    (expectedSeq?: number): RunCreateRequest["activeDesignDocument"] => {
+      if (current.current.status === "loading" || transitioning.current)
+        throw new Error("设计稿正在切换，请稍候再发送。");
+      if (
+        expectedSeq !== undefined &&
+        (current.current.status !== "open" ||
+          current.current.session?.seq !== expectedSeq)
+      )
+        throw new Error("当前设计稿已切换，请确认后再发送。");
+      if (current.current.status !== "open") return;
+      const session = current.current.session;
+      if (session?.kind === "standalone") return { mode: "standalone" };
+      if (!session) return;
+      if (
+        session.dirty ||
+        session.saving ||
+        session.remoteUpdatePending ||
+        session.circuitOpenReason
+      )
+        throw new Error("设计稿有待保存或处理的修改，请确认后再发送。");
+      const { id, title, revision } = session.document;
+      return { mode: "project-document", documentId: id, title, revision };
+    },
+    [],
   );
 
   const allowLeave = useCallback(
@@ -340,7 +473,10 @@ function useOpenPencilController() {
           if (previous.status === "hidden-alive") {
             await entry.beforeEnter?.();
             returnToCanvas.current = entry.onAfterReturn;
-            update({ ...current.current, status: "open" });
+            const active = projectSession();
+            if (active?.remoteUpdatePending && !active.dirty && !active.saving)
+              reloadDocument(active.binding, active.remoteUpdatePending);
+            else update({ ...current.current, status: "open" });
           }
           return;
         }
@@ -382,7 +518,13 @@ function useOpenPencilController() {
           );
         }
         const seq = ++sequence.current;
-        let session: OpenPencilSession = { kind: "standalone", seq };
+        let session: OpenPencilSession = {
+          kind: "standalone",
+          seq,
+          workspaceDraft: Boolean(
+            entry.promoteDocument && supportsOpenPencilDocuments(status),
+          ),
+        };
         if (input.source === "node") {
           if (supportsOpenPencilDocuments(status)) {
             if (!entry.resolveDocument)
@@ -415,6 +557,13 @@ function useOpenPencilController() {
         const url = new URL(status.url);
         url.searchParams.set("embedder", window.location.origin);
         url.searchParams.set("zoraTheme", "1");
+        url.searchParams.set("zoraEmbed", "1");
+        url.searchParams.set(
+          "zoraMode",
+          document.documentElement.classList.contains("dark")
+            ? "dark"
+            : "light",
+        );
         setBundleError(undefined);
         update({
           status: "loading",
@@ -442,6 +591,7 @@ function useOpenPencilController() {
       disconnect,
       projectSession,
       publishDocument,
+      reloadDocument,
       reportError,
       update,
     ],
@@ -539,7 +689,8 @@ function useOpenPencilController() {
   const frameReady = useCallback(() => {
     if (
       current.current.status === "loading" &&
-      current.current.session?.kind === "standalone"
+      current.current.session?.kind === "standalone" &&
+      !current.current.session.workspaceDraft
     )
       update({ ...current.current, status: "open" });
   }, [update]);
@@ -588,7 +739,13 @@ function useOpenPencilController() {
             return;
           }
           handle.current = editor;
-          update({ ...current.current, status: "open" });
+          const active = projectSession(seq);
+          if (active)
+            update({
+              ...current.current,
+              status: "open",
+              session: { ...active, reloading: false },
+            });
         } catch (error) {
           if (!controller.signal.aborted)
             frameFailed(messageFrom(error, "OpenPencil 连接超时，请重试。"));
@@ -600,6 +757,49 @@ function useOpenPencilController() {
       };
     },
     [disconnect, edited, frameFailed, keep, patch, projectSession, update],
+  );
+
+  const mountWorkspaceDraft = useCallback(
+    (iframe: HTMLIFrameElement, seq: number) => {
+      const controller = new AbortController();
+      connection.current = controller;
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(15000),
+      ]);
+      void (async () => {
+        let editor: OpenPencilEditor | undefined;
+        try {
+          const response = await fetch(
+            new URL("/_zora/templates/blank.fig", iframe.src),
+            { signal, credentials: "omit" },
+          );
+          if (!response.ok) throw new Error("无法加载 OpenPencil 空白设计稿。");
+          const file = new File([await response.blob()], "未命名设计稿.fig");
+          editor = await connectOpenPencil(iframe, {
+            signal: controller.signal,
+          });
+          // The SDK can only export a document previously opened through its port.
+          await editor.open(file);
+          signal.throwIfAborted();
+          if (current.current.session?.seq !== seq)
+            throw new Error(unsafeOpenPencilSave);
+          handle.current = editor;
+          update({ ...current.current, status: "open" });
+        } catch (error) {
+          editor?.close();
+          if (!controller.signal.aborted)
+            frameFailed(
+              messageFrom(error, "OpenPencil 草图加载超时，请重试。"),
+            );
+        }
+      })();
+      return () => {
+        controller.abort();
+        if (connection.current === controller) disconnect();
+      };
+    },
+    [disconnect, frameFailed, update],
   );
 
   const copyDocument = useCallback(async () => {
@@ -623,7 +823,7 @@ function useOpenPencilController() {
         file,
         AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       );
-      session.binding.onCopy(copy);
+      await session.binding.onCopy(copy);
       patch(session.seq, {
         saving: false,
         dirty: true,
@@ -638,6 +838,115 @@ function useOpenPencilController() {
     }
   }, [assertTarget, patch, projectSession]);
 
+  const resolveRemoteConflict = useCallback(
+    async (action: "load" | "copy" | "keep" | "show") => {
+      const session = projectSession();
+      const remote = session?.remoteUpdatePending;
+      const editor = handle.current;
+      const iframe = frame.current;
+      const signal = connection.current?.signal;
+      if (
+        !session ||
+        !remote ||
+        session.saving ||
+        !editor ||
+        !iframe ||
+        !signal
+      )
+        return;
+      if (action === "keep" || action === "show") {
+        patch(session.seq, { remoteConflictDismissed: action === "keep" });
+        return;
+      }
+      if (action === "load" && session.dirty) {
+        const accepted = await confirm({
+          title: "加载助手版？",
+          description: "此操作会放弃当前设计稿的未保存修改。",
+          confirmLabel: "加载助手版",
+          neutral: true,
+        });
+        if (!accepted) return;
+      }
+      const active = projectSession(session.seq);
+      if (
+        !active?.remoteUpdatePending ||
+        active.saving ||
+        current.current.status !== "open"
+      )
+        return;
+      iframe.inert = true;
+      patch(active.seq, { saving: true });
+      try {
+        if (action === "copy") {
+          const file = await editor.export();
+          assertTarget(active, file);
+          const copy = await copyOpenPencilDocument(
+            active.binding.accessToken,
+            active.binding.documentId,
+            file,
+            AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+          );
+          await active.binding.onCopy(copy);
+          if (projectSession(active.seq)?.dirtySeq !== active.dirtySeq)
+            throw new Error("另存期间设计稿有新修改，请再次确认。");
+        }
+        const latest = projectSession(active.seq);
+        if (latest?.remoteUpdatePending)
+          reloadDocument(latest.binding, latest.remoteUpdatePending);
+      } catch (error) {
+        const message = messageFrom(error, "处理设计稿冲突失败，请重试。");
+        patch(active.seq, { saving: false, saveError: message });
+        reportError?.(message);
+      } finally {
+        iframe.inert = false;
+      }
+    },
+    [assertTarget, confirm, patch, projectSession, reloadDocument, reportError],
+  );
+
+  const promoteStandaloneToProject = useCallback(async () => {
+    const session = current.current.session;
+    const iframe = frame.current;
+    const promote = canvasEntry.current?.({
+      source: "sidebar",
+    }).promoteDocument;
+    if (
+      transitioning.current ||
+      current.current.status !== "open" ||
+      session?.kind !== "standalone" ||
+      !iframe ||
+      !promote
+    )
+      return;
+    const editor = handle.current;
+    if (!editor) {
+      reportError?.("当前独立会话无法自动导出，请保存 .fig 后导入画布。");
+      return;
+    }
+    transitioning.current = true;
+    setPromoting(true);
+    iframe.inert = true;
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const file = await editor.export();
+      const { binding, document } = await promote(file);
+      controller.signal.throwIfAborted();
+      if (current.current.session?.seq !== session.seq)
+        throw new Error(unsafeOpenPencilSave);
+      publishDocument(binding, document);
+      reloadDocument(binding, document);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        reportError?.(messageFrom(error, "无法将草图保存为项目设计稿。"));
+    } finally {
+      iframe.inert = false;
+      if (request.current === controller) request.current = null;
+      transitioning.current = false;
+      setPromoting(false);
+    }
+  }, [publishDocument, reloadDocument, reportError]);
+
   return {
     ...stage,
     bundleError,
@@ -649,6 +958,14 @@ function useOpenPencilController() {
     setReopenChat,
     canvasEntry,
     frame,
+    chatDockHost,
+    chatDockHostRef,
+    promoting,
+    flushDirtyBeforeSend,
+    getActiveDesignDocument,
+    handleRemoteDocumentUpdated,
+    resolveRemoteConflict,
+    promoteStandaloneToProject,
     beforeEditorEnter,
     releaseForEditorSwitch,
     openOpenPencil,
@@ -665,6 +982,7 @@ function useOpenPencilController() {
     frameReady,
     frameFailed,
     mountDocumentFrame,
+    mountWorkspaceDraft,
     copyDocument,
     retry,
     dialog,

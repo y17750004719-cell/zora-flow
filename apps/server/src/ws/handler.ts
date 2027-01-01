@@ -179,6 +179,9 @@ async function authenticateAndBind(
             ...(p.attachments !== undefined
               ? { attachments: p.attachments }
               : {}),
+            ...(p.activeDesignDocument !== undefined
+              ? { activeDesignDocument: p.activeDesignDocument }
+              : {}),
             ...(p.imageGenerationPreference !== undefined
               ? { imageGenerationPreference: p.imageGenerationPreference }
               : {}),

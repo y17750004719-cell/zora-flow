@@ -39,7 +39,7 @@ type ChatSidebarLayoutProps = {
   onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 };
 
-function eventIsolationProps() {
+export function eventIsolationProps() {
   return {
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) =>
       event.stopPropagation(),

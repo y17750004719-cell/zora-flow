@@ -23,6 +23,7 @@ export function WorkflowWorkspaceChrome({
   props,
   actions,
   chatOpen,
+  openPencilVisible,
   setChatOpen,
   onWidthChange,
   onFocusCanvasNode,
@@ -46,6 +47,7 @@ export function WorkflowWorkspaceChrome({
   props: WorkflowCanvasProps;
   actions: CanvasMenuActions;
   chatOpen: boolean;
+  openPencilVisible?: boolean;
   setChatOpen: (open: boolean) => void;
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
@@ -127,20 +129,22 @@ export function WorkflowWorkspaceChrome({
           initialName={projectName}
         />
       </div>
-      <AgentOpenButton
-        open={chatOpen}
-        onToggle={() => setChatOpen(!chatOpen)}
-        avatarConfig={props.agentAvatar ?? DEFAULT_AGENT_AVATAR_CONFIG}
-        busy={ws ? agentBusy : false}
-        rightInset={rightInset}
-        overlayBlocked={overlayBlocked}
-        canvasSurfaceTheme={canvasSurfaceTheme}
-        containerRef={canvasViewportRef}
-        exclusionRefs={exclusionRefs}
-        {...(props.openAgentAvatarSettings
-          ? { onOpenAppearanceSettings: props.openAgentAvatarSettings }
-          : {})}
-      />
+      {!openPencilVisible && (
+        <AgentOpenButton
+          open={chatOpen}
+          onToggle={() => setChatOpen(!chatOpen)}
+          avatarConfig={props.agentAvatar ?? DEFAULT_AGENT_AVATAR_CONFIG}
+          busy={ws ? agentBusy : false}
+          rightInset={rightInset}
+          overlayBlocked={overlayBlocked}
+          canvasSurfaceTheme={canvasSurfaceTheme}
+          containerRef={canvasViewportRef}
+          exclusionRefs={exclusionRefs}
+          {...(props.openAgentAvatarSettings
+            ? { onOpenAppearanceSettings: props.openAgentAvatarSettings }
+            : {})}
+        />
+      )}
       {ws && (
         <ChatSidebar
           addedWebImages={addedWebImages}

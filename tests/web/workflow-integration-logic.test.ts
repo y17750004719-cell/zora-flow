@@ -245,6 +245,72 @@ describe("workflow editing while generation completes", () => {
 });
 
 describe("workflow background result synchronization", () => {
+  it("adopts the server OpenPencil preview over a late manual preview without discarding canvas edits", () => {
+    const draft: WorkflowNode = {
+      id: "design",
+      type: "open-pencil",
+      position: { x: 0, y: 0 },
+      width: 400,
+      height: 400,
+      data: {
+        label: "海报",
+        designDocumentId: "draft",
+        sourceRevision: 2,
+        editorMode: "document",
+      },
+    };
+    const local = {
+      ...draft,
+      position: { x: 120, y: 40 },
+      data: {
+        ...draft.data,
+        previewAssetId: "manual-cover",
+        previewRevision: 2,
+      },
+    };
+    const remote = {
+      ...draft,
+      width: 400,
+      height: 200,
+      data: {
+        ...draft.data,
+        previewAssetId: "agent-cover",
+        sourceRevision: 3,
+        previewRevision: 3,
+        aspectRatio: "640:320",
+      },
+    };
+    const unrelated = node("unrelated");
+    const localEdit = {
+      ...unrelated,
+      data: { ...unrelated.data, prompt: "保留" },
+    };
+    const base = content([draft, unrelated]);
+    const merged = mergeWorkflowRemote(
+      base,
+      content([local, localEdit]),
+      content([remote, unrelated]),
+    );
+    expect(merged.nodes).toEqual([
+      { ...remote, position: local.position },
+      localEdit,
+    ]);
+    expect(
+      mergeWorkflowRemote(
+        base,
+        content([localEdit]),
+        content([remote, unrelated]),
+      ).nodes,
+    ).toEqual([localEdit]);
+    expect(() =>
+      mergeWorkflowRemote(
+        base,
+        content([local, localEdit]),
+        content([{ ...remote, position: { x: 10, y: 0 } }, unrelated]),
+      ),
+    ).toThrow("画布存在其他修改");
+  });
+
   it("keeps local deletion, positions, parameters and viewport when the server appends a result", () => {
     const base = content([node("keep"), node("delete")]);
     const local = content([

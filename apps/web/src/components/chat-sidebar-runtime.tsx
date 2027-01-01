@@ -6,7 +6,8 @@ import { useChatSidebarInitialPrompt } from "../hooks/use-chat-sidebar-initial-p
 import { useChatSidebarJobPolling } from "../hooks/use-chat-sidebar-job-polling";
 import { useLatestRef } from "../hooks/use-latest-ref";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import type {
@@ -92,6 +93,29 @@ export function ChatSidebar({
   initialCatalogTimeoutMs = 10_000,
 }: ChatSidebarProps) {
   const breakpoint = useBreakpoint();
+  const editor = useOpenPencil();
+  const hasEditor = Boolean(editor);
+  const docked = editor?.status === "open" || editor?.status === "loading";
+  const dockHost = docked ? editor?.chatDockHost : null;
+  const [sidebarHost, setSidebarHost] = useState<HTMLDivElement | null>(null);
+  const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!hasEditor || (!open && !docked)) return;
+    setPortalHost((host) => host ?? document.createElement("div"));
+  }, [hasEditor, open, docked]);
+  useLayoutEffect(() => {
+    const target = docked ? dockHost : sidebarHost;
+    if (!portalHost) return;
+    if (!target) {
+      portalHost.remove();
+      return;
+    }
+    portalHost.className = docked
+      ? "contents"
+      : "flex h-full min-h-0 w-full flex-1 flex-col";
+    target.appendChild(portalHost);
+    return () => portalHost.remove();
+  }, [dockHost, docked, portalHost, sidebarHost]);
 
   // ── Session & message management (extracted hook with LRU cache) ──
   const {
@@ -234,9 +258,12 @@ export function ChatSidebar({
       activeSessionId,
       messages,
     });
+  const handleRemoteDocumentUpdated = editor?.handleRemoteDocumentUpdated;
   const handleStreamEvent = useCallback(
     (event: StreamEvent, sessionId: string) => {
       pendingQuestion.handleEvent(event);
+      if (event.type === "design_document.updated")
+        handleRemoteDocumentUpdated?.(event.document);
       if (
         event.type === "tool.completed" &&
         [
@@ -261,10 +288,11 @@ export function ChatSidebar({
       onStreamEvent,
       applyStatsEvent,
       pendingQuestion.handleEvent,
+      handleRemoteDocumentUpdated,
     ],
   );
 
-  const setChatResizing = useOpenPencil()?.setChatResizing;
+  const setChatResizing = editor?.setChatResizing;
   const {
     sidebarWidth,
     sidebarMin: SIDEBAR_MIN,
@@ -273,6 +301,12 @@ export function ChatSidebar({
     handleTouchStart,
     handleResizeKeyDown,
   } = useSidebarResize(onWidthChange, setChatResizing);
+  const readDesignDocument = editor?.getActiveDesignDocument;
+  const expectedDesignSeq = docked ? editor?.session?.seq : undefined;
+  const getActiveDesignDocument = useCallback(
+    () => readDesignDocument?.(expectedDesignSeq),
+    [expectedDesignSeq, readDesignDocument],
+  );
 
   const {
     handleSend,
@@ -283,6 +317,7 @@ export function ChatSidebar({
   } = useChatSidebarSend({
     messageQueue,
     beforeSend,
+    getActiveDesignDocument: hasEditor ? getActiveDesignDocument : undefined,
     getCanvasVisibleBounds,
     accessTokenRef,
     activeImageGenerationPreferenceRef,
@@ -399,6 +434,7 @@ export function ChatSidebar({
   };
   const panelContent = (
     <ChatSidebarPanel
+      dock={docked ? editor : undefined}
       pendingQuestion={pendingQuestion.question}
       onQuestionAnswer={pendingQuestion.answer}
       addedWebImages={addedWebImages}
@@ -462,17 +498,29 @@ export function ChatSidebar({
   );
 
   return (
-    <ChatSidebarLayout
-      breakpoint={breakpoint}
-      open={open}
-      panelContent={panelContent}
-      sidebarWidth={sidebarWidth}
-      sidebarMin={SIDEBAR_MIN}
-      sidebarMax={SIDEBAR_MAX}
-      onToggle={onToggle}
-      onMouseDown={handleMouseDown}
-      onTouchStart={handleTouchStart}
-      onResizeKeyDown={handleResizeKeyDown}
-    />
+    <>
+      <ChatSidebarLayout
+        breakpoint={breakpoint}
+        open={open && !docked}
+        panelContent={
+          editor ? (
+            <div
+              ref={setSidebarHost}
+              className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
+            />
+          ) : (
+            panelContent
+          )
+        }
+        sidebarWidth={sidebarWidth}
+        sidebarMin={SIDEBAR_MIN}
+        sidebarMax={SIDEBAR_MAX}
+        onToggle={onToggle}
+        onMouseDown={handleMouseDown}
+        onTouchStart={handleTouchStart}
+        onResizeKeyDown={handleResizeKeyDown}
+      />
+      {editor && portalHost && createPortal(panelContent, portalHost)}
+    </>
   );
 }

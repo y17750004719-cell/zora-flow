@@ -17,13 +17,24 @@ export function OpenPencilHost() {
   const ready = editor?.frameReady;
   const failed = editor?.frameFailed;
   const mountDocumentFrame = editor?.mountDocumentFrame;
+  const mountWorkspaceDraft = editor?.mountWorkspaceDraft;
   const session = editor?.session;
   const project = session?.kind === "project-document" ? session : undefined;
   const projectSeq = project?.seq;
+  const draftSeq =
+    session?.kind === "standalone" && session.workspaceDraft
+      ? session.seq
+      : undefined;
+  const reloading = project?.reloading;
+  const skipOpenFocus = useRef(false);
   useEffect(() => {
     if (projectSeq !== undefined && iframe.current)
       return mountDocumentFrame?.(iframe.current, projectSeq);
   }, [mountDocumentFrame, projectSeq]);
+  useEffect(() => {
+    if (draftSeq !== undefined && iframe.current)
+      return mountWorkspaceDraft?.(iframe.current, draftSeq);
+  }, [draftSeq, mountWorkspaceDraft]);
   useEffect(() => {
     if (status !== "loading" || !origin || !ready || !failed) return;
     const receive = (event: MessageEvent) => {
@@ -44,12 +55,22 @@ export function OpenPencilHost() {
     };
   }, [status, origin, ready, failed, projectSeq]);
   useEffect(() => {
+    if (reloading) skipOpenFocus.current = true;
+    if (
+      reloading ||
+      editor?.chatDockHost?.contains(document.activeElement) ||
+      document.activeElement?.closest("[data-native-chat-portal]")
+    )
+      return;
     if (status === "loading" || status === "error") {
+      skipOpenFocus.current = false;
       returnButton.current?.focus({ preventScroll: true });
     } else if (status === "open") {
-      iframe.current?.focus({ preventScroll: true });
+      if (!skipOpenFocus.current)
+        iframe.current?.focus({ preventScroll: true });
+      skipOpenFocus.current = false;
     }
-  }, [status]);
+  }, [status, reloading, editor?.chatDockHost]);
 
   if (!editor || status === "idle") return null;
   const hidden = status === "hidden-alive";
@@ -73,6 +94,7 @@ export function OpenPencilHost() {
           aria-label="返回画布"
           title="返回画布"
           className={button}
+          disabled={editor.promoting}
           onClick={editor.hideOpenPencil}
         >
           <ArrowLeft size={15} aria-hidden="true" />
@@ -83,7 +105,7 @@ export function OpenPencilHost() {
           aria-label="关闭编辑器并释放内存"
           title="关闭编辑器并释放内存"
           className={button}
-          disabled={project?.saving}
+          disabled={project?.saving || editor.promoting}
           onClick={() => void editor.closeOpenPencil()}
         >
           <X size={14} aria-hidden="true" />
@@ -124,7 +146,7 @@ export function OpenPencilHost() {
               )}
           </div>
         )}
-        {editor.reopenChat && (
+        {editor.reopenChat && !editor.chatDockHost && (
           <button
             type="button"
             aria-label="展开聊天栏"
@@ -155,11 +177,15 @@ export function OpenPencilHost() {
             )}
           />
         )}
-        {status === "loading" && (
+        {status === "loading" && !reloading && (
           <output className="absolute inset-0 grid place-items-center bg-background text-sm text-foreground">
             正在加载 OpenPencil…
           </output>
         )}
+        <div
+          ref={editor.chatDockHostRef}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[36] flex flex-col items-center px-4 pb-3"
+        />
         {status === "error" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-sm">
             <p role="alert">{editor.error}</p>

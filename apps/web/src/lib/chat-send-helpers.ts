@@ -10,6 +10,7 @@ import type {
   MessageMention,
   ModelInfo,
   QueuedMessage,
+  RunCreateRequest,
   StreamEvent,
   ThinkingEffort,
   VideoArtifact,
@@ -49,6 +50,9 @@ export type ChatSidebarSendOptions = {
     | (() => Promise<void> | Promise<ReadonlyMap<string, string | null>>)
     | undefined;
   getCanvasVisibleBounds?: (() => CanvasVisibleBounds | undefined) | undefined;
+  getActiveDesignDocument?:
+    | (() => RunCreateRequest["activeDesignDocument"])
+    | undefined;
   accessTokenRef: RefObject<string>;
   activeImageGenerationPreferenceRef: RefObject<
     ImageGenerationPreference | undefined
@@ -196,6 +200,7 @@ export function buildRunStreamRequest({
   canvasId,
   promptText,
   canvasVisibleBounds,
+  activeDesignDocument,
   accessToken,
   currentAttachments,
   currentMentions,
@@ -210,6 +215,7 @@ export function buildRunStreamRequest({
   canvasId: string;
   promptText: string;
   canvasVisibleBounds?: CanvasVisibleBounds | undefined;
+  activeDesignDocument?: RunCreateRequest["activeDesignDocument"];
   accessToken: string;
   currentAttachments: QueuedMessage["attachments"];
   currentMentions: QueuedMessage["mentions"];
@@ -219,13 +225,14 @@ export function buildRunStreamRequest({
   accountOverride?: string | undefined;
   requestedModel: string | null | undefined;
   effort: ThinkingEffort;
-}): import("@zora/shared").RunCreateRequest {
+}): RunCreateRequest {
   return {
     sessionId: currentSessionId,
     conversationId: canvasId,
     prompt: promptText,
     canvasId,
     ...(canvasVisibleBounds ? { canvasVisibleBounds } : {}),
+    ...(activeDesignDocument ? { activeDesignDocument } : {}),
     accessToken: accessToken,
     ...(currentAttachments.length > 0
       ? { attachments: currentAttachments }

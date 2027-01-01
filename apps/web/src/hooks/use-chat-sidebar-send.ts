@@ -30,6 +30,7 @@ import type { ReadyAttachment } from "./use-image-attachments";
 export function useChatSidebarSend({
   messageQueue,
   beforeSend,
+  getActiveDesignDocument,
   getCanvasVisibleBounds,
   accessTokenRef,
   activeImageGenerationPreferenceRef,
@@ -130,9 +131,12 @@ export function useChatSidebarSend({
       let { message } = prepared;
       const queued = retry?.queued ?? Boolean(queuedMessage);
       let persisted = retry?.persisted ?? false;
-      if (beforeSend) {
+      let activeDesignDocument: ReturnType<
+        NonNullable<typeof getActiveDesignDocument>
+      >;
+      if (beforeSend || getActiveDesignDocument) {
         try {
-          const replacements = await beforeSend();
+          const replacements = beforeSend ? await beforeSend() : undefined;
           if (replacements?.size) {
             const updated = draft.contentBlocks.map((block) => {
               if (block.type !== "image" || block.source !== "canvas-ref")
@@ -149,6 +153,7 @@ export function useChatSidebarSend({
             message = { ...message, ...buildChatDraft(draft.text, updated) };
           }
           if (attempt.signal.aborted) return;
+          activeDesignDocument = getActiveDesignDocument?.();
         } catch (error) {
           if (!attempt.signal.aborted) {
             if (queued) {
@@ -264,6 +269,7 @@ export function useChatSidebarSend({
             canvasId,
             promptText,
             canvasVisibleBounds: getCanvasVisibleBounds?.(),
+            activeDesignDocument,
             accessToken: accessTokenRef.current,
             currentAttachments,
             currentMentions,
@@ -398,6 +404,7 @@ export function useChatSidebarSend({
     [
       messageQueue,
       beforeSend,
+      getActiveDesignDocument,
       getCanvasVisibleBounds,
       accessTokenRef,
       activeImageGenerationPreferenceRef,

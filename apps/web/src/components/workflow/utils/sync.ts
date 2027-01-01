@@ -39,20 +39,54 @@ export function normalizeWorkflowEdges<
   );
 }
 
-/** Only background Agent append operations can be merged over dirty local edits. */
+type CanvasNode = WorkflowCanvasContent["nodes"][number];
+
+function withOpenPencilPreview(
+  node: CanvasNode,
+  updated: CanvasNode,
+): CanvasNode {
+  return {
+    ...node,
+    width: updated.width,
+    height: updated.height,
+    data: {
+      ...node.data,
+      label: updated.data.label,
+      editorMode: updated.data.editorMode,
+      sourceRevision: updated.data.sourceRevision,
+      previewAssetId: updated.data.previewAssetId,
+      previewRevision: updated.data.previewRevision,
+      aspectRatio: updated.data.aspectRatio,
+    },
+  };
+}
+
+/** Merge agent results and newer design previews over independent local edits. */
 export function mergeWorkflowRemote(
   base: WorkflowCanvasContent,
   local: WorkflowCanvasContent,
   remote: WorkflowCanvasContent,
 ): WorkflowCanvasContent {
   if (workflowContentKey(base) === workflowContentKey(local)) return remote;
-  const baseIds = new Set(base.nodes.map((node) => node.id));
-  const additions = remote.nodes.filter((node) => !baseIds.has(node.id));
+  const baseNodes = new Map(base.nodes.map((node) => [node.id, node]));
+  const previews = new Map<string, CanvasNode>();
+  const existing = remote.nodes.filter((node) => baseNodes.has(node.id));
+  const additions = remote.nodes.filter((node) => !baseNodes.has(node.id));
+  const unchanged = existing.map((node) => {
+    const prior = baseNodes.get(node.id);
+    if (
+      prior?.type !== "open-pencil" ||
+      !prior.data.designDocumentId ||
+      prior.data.designDocumentId !== node.data.designDocumentId ||
+      (node.data.sourceRevision ?? 0) <= (prior.data.sourceRevision ?? 0) ||
+      !equal(withOpenPencilPreview(prior, node), node)
+    )
+      return node;
+    previews.set(node.id, node);
+    return prior;
+  });
   if (
-    !equal(
-      remote.nodes.filter((node) => baseIds.has(node.id)),
-      base.nodes,
-    ) ||
+    !equal(unchanged, base.nodes) ||
     !equal(remote.edges, base.edges) ||
     !equal(remote.viewport, base.viewport) ||
     remote.backgroundColor !== base.backgroundColor ||
@@ -74,7 +108,34 @@ export function mergeWorkflowRemote(
     ...local,
     actions: remote.actions,
     nodes: [
-      ...local.nodes,
+      ...local.nodes.map((node) => {
+        const preview = previews.get(node.id);
+        const prior = baseNodes.get(node.id);
+        if (
+          !preview ||
+          !prior ||
+          node.type !== "open-pencil" ||
+          node.data.designDocumentId !== preview.data.designDocumentId ||
+          (node.data.sourceRevision ?? 0) > (preview.data.sourceRevision ?? 0)
+        )
+          return node;
+        const updated = withOpenPencilPreview(node, preview);
+        if (node.data.label !== prior.data.label)
+          updated.data.label = node.data.label;
+        const previousSize = Math.max(prior.width ?? 0, prior.height ?? 0);
+        const localSize = Math.max(node.width ?? 0, node.height ?? 0);
+        if (
+          localSize &&
+          localSize !== previousSize &&
+          preview.width &&
+          preview.height
+        ) {
+          const scale = localSize / Math.max(preview.width, preview.height);
+          updated.width = Math.max(1, Math.round(preview.width * scale));
+          updated.height = Math.max(1, Math.round(preview.height * scale));
+        }
+        return updated;
+      }),
       ...additions.filter((node) => !localIds.has(node.id)),
     ],
   });

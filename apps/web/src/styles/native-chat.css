@@ -12,3 +12,25 @@
 
 .native-chat-scope,[data-native-chat-root],[data-native-chat-portal]{--chat-syn-comment:#777d82;--chat-syn-string:#617b6e;--chat-syn-keyword:#756b86;--chat-syn-number:#8b7167;--chat-syn-key:#627987}
 .dark .native-chat-scope,.dark [data-native-chat-portal]{--chat-syn-comment:#92999c;--chat-syn-string:#a1b5a8;--chat-syn-keyword:#b4a8c5;--chat-syn-number:#c0a69b;--chat-syn-key:#9db2bd}
+.native-chat-scope[data-open-pencil-chat],
+[data-native-chat-portal] {
+  --accent: #ededed;
+  --accent-foreground: #181818;
+  --primary: #242424;
+  --primary-foreground: #ffffff;
+  --ring: #777777;
+}
+
+.dark .native-chat-scope[data-open-pencil-chat],
+.dark [data-native-chat-portal] {
+  --accent: #282828;
+  --accent-foreground: #f0f0f0;
+  --primary: #ededed;
+  --primary-foreground: #111111;
+  --ring: #878787;
+}
+
+.dark .native-chat-scope[data-open-pencil-chat] {
+  --chat-canvas: #111111;
+  --chat-composer-surface: #181818;
+}

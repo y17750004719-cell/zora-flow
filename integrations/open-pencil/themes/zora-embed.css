@@ -1,0 +1,30 @@
+html[data-theme="light"] {
+  --color-canvas: #f5f5f5;
+  --color-panel: #ffffff;
+  --color-panel-secondary: #fafafa;
+  --color-border: rgb(0 0 0 / 9%);
+}
+
+[data-test-id="properties-tab-ai"],
+[data-test-id="chat-panel"],
+[role="tabpanel"]:has(> [data-test-id="chat-panel"]),
+[data-test-id="floating-chat"],
+[data-test-id="editor-toggle-chat"],
+[data-test-id="tabbar-agent"],
+[data-test-id="mobile-ribbon-ai"],
+[data-test-id="mobile-drawer-ai"],
+[data-test-id="ai-setup-dialog"],
+[data-test-id="settings-section-ai"],
+[data-test-id="settings-ai-panel"],
+[data-test-id="settings-run-ai-setup"] {
+  display: none !important;
+}
+
+[data-canvas-obstacle]:has(> [data-test-id="toolbar"]) {
+  top: 2rem !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  translate: -50% 0 !important;
+  transform: none !important;
+}

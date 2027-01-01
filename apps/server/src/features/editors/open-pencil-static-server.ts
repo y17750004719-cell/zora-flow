@@ -13,11 +13,16 @@ import {
 } from "./open-pencil-bundle.js";
 
 const darkThemeRoute = "/_zora/themes/dark.css";
+const embedThemeRoute = "/_zora/themes/embed.css";
+const draftTemplateRoute = "/_zora/templates/blank.fig";
+const draftTemplate = new URL(
+  "../../../../../integrations/open-pencil/templates/blank-v0.19.0.fig",
+  import.meta.url,
+);
 const darkThemeFile = new URL(
   "../../../../../integrations/open-pencil/themes/zora-dark.css",
   import.meta.url,
 );
-const darkThemeLink = `<link rel="stylesheet" href="${darkThemeRoute}">`;
 
 // Replace the upstream PWA worker so cached HTML cannot bypass theme injection.
 const cleanupWorker = `self.addEventListener("install", () => {
@@ -53,6 +58,7 @@ export async function startOpenPencilStaticServer(options: {
   coi: boolean;
   warn: (message: string, error?: unknown) => void;
   darkThemePath?: string;
+  embedThemePath?: string;
 }) {
   function unavailable(reason: OpenPencilStatusResponse["reason"]) {
     return { status: unavailableOpenPencil(reason), close: async () => {} };
@@ -70,13 +76,20 @@ export async function startOpenPencilStaticServer(options: {
     return unavailable(bundle.reason);
   }
   const { root, manifest } = bundle;
-  const themeFile = options.darkThemePath ?? darkThemeFile;
+  const themes = {
+    [darkThemeRoute]: options.darkThemePath ?? darkThemeFile,
+    [embedThemeRoute]:
+      options.embedThemePath ?? new URL("zora-embed.css", darkThemeFile),
+  };
 
-  async function readDarkTheme() {
+  async function readTheme(route: keyof typeof themes) {
     try {
-      return await readFile(themeFile);
+      return await readFile(themes[route]);
     } catch (error) {
-      options.warn("OpenPencil could not read zora-dark.css", error);
+      options.warn(
+        `OpenPencil could not read zora-${route === darkThemeRoute ? "dark" : "embed"}.css`,
+        error,
+      );
     }
   }
 
@@ -107,8 +120,20 @@ export async function startOpenPencilStaticServer(options: {
         .end(request.method === "HEAD" ? undefined : cleanupWorker);
       return;
     }
-    if (raw === darkThemeRoute) {
-      const css = await readDarkTheme();
+    if (raw === draftTemplateRoute) {
+      const bytes = await readFile(draftTemplate);
+      response
+        .writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Content-Length": bytes.byteLength,
+          "Cache-Control": "no-cache",
+          "Access-Control-Allow-Origin": "*",
+        })
+        .end(request.method === "HEAD" ? undefined : bytes);
+      return;
+    }
+    if (raw === darkThemeRoute || raw === embedThemeRoute) {
+      const css = await readTheme(raw);
       if (!css) {
         response.writeHead(404).end();
         return;
@@ -138,28 +163,44 @@ export async function startOpenPencilStaticServer(options: {
       return;
     }
     const searchParams = new URLSearchParams(request.url?.slice(raw.length));
-    if (
-      key === "index.html" &&
-      searchParams.get("zoraTheme") === "1" &&
-      (await readDarkTheme())
-    ) {
-      const html = await readFile(path, "utf8");
-      if (html.includes("</head>")) {
-        const body = html.includes(darkThemeLink)
-          ? html
-          : html.replace("</head>", `${darkThemeLink}</head>`);
-        response
-          .writeHead(200, {
-            "Content-Type": bundleMimeType(key),
-            "Content-Length": Buffer.byteLength(body),
-            "Cache-Control": "no-store",
-          })
-          .end(request.method === "HEAD" ? undefined : body);
-        return;
+    if (key === "index.html") {
+      const embed = searchParams.get("zoraEmbed") === "1";
+      const mode = searchParams.get("zoraMode");
+      const links = [];
+      if (
+        (embed || searchParams.get("zoraTheme") === "1") &&
+        (await readTheme(darkThemeRoute))
+      )
+        links.push(darkThemeRoute);
+      if (embed && (await readTheme(embedThemeRoute)))
+        links.push(embedThemeRoute);
+      const script =
+        embed && (mode === "dark" || mode === "light")
+          ? `<script>localStorage.setItem("open-pencil:theme","${mode}")</script>`
+          : "";
+      if (links.length || script) {
+        const html = await readFile(path, "utf8");
+        if (html.includes("<head>") && html.includes("</head>")) {
+          const styles = links
+            .map((route) => `<link rel="stylesheet" href="${route}">`)
+            .filter((link) => !html.includes(link))
+            .join("");
+          const body = html
+            .replace("<head>", `<head>${script}`)
+            .replace("</head>", `${styles}</head>`);
+          response
+            .writeHead(200, {
+              "Content-Type": bundleMimeType(key),
+              "Content-Length": Buffer.byteLength(body),
+              "Cache-Control": "no-store",
+            })
+            .end(request.method === "HEAD" ? undefined : body);
+          return;
+        }
+        options.warn(
+          "OpenPencil index.html is missing <head> or </head> for requested theme/embed styles",
+        );
       }
-      options.warn(
-        "OpenPencil index.html is missing </head> for zora-dark.css",
-      );
     }
     response.writeHead(200, {
       "Content-Type": bundleMimeType(key),

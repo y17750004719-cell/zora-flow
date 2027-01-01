@@ -154,8 +154,12 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     id: string;
     position: { x: number; y: number };
   } | null>(null);
-  const rightInset = breakpoint === "desktop" && chatOpen ? sidebarWidth : 0;
   const editor = useOpenPencil();
+  const openPencilVisible =
+    editor?.status === "open" || editor?.status === "loading";
+  const effectiveSidebarOpen = chatOpen && !openPencilVisible;
+  const rightInset =
+    breakpoint === "desktop" && effectiveSidebarOpen ? sidebarWidth : 0;
   const photoCraft = usePhotoCraft();
   const designApps = useDesignApps();
   const canCreateOpenPencil =
@@ -494,20 +498,14 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const canvasEntry = editor?.canvasEntry;
   const reportDesignError = useToast(true)?.error;
   const addDesignNode = useCallback(
-    (document: OpenPencilDocument, at?: XYPosition) => {
-      if (!canvasMounted.current) return;
+    async (document: OpenPencilDocument, at?: XYPosition) => {
+      if (!canvasMounted.current) throw new Error("画布已关闭。");
       const nodeId = addNode("open-pencil", at, designNodeData(document));
-      if (!nodeId) {
-        reportDesignError?.("画布已满，无法添加设计稿节点。");
-        return;
-      }
-      void flush().catch((error: unknown) =>
-        reportDesignError?.(
-          error instanceof Error ? error.message : "设计稿节点保存失败。",
-        ),
-      );
+      if (!nodeId) throw new Error("画布已满，无法添加设计稿节点。");
+      await flush();
+      return nodeId;
     },
-    [addNode, flush, reportDesignError],
+    [addNode, flush],
   );
   const createDesignNode = async (at: XYPosition, file?: File) => {
     if (creatingDesign.current || nodesRef.current.length >= 500) {
@@ -521,7 +519,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
         canvas.projectId,
         file,
       );
-      addDesignNode(document, at);
+      await addDesignNode(document, at);
     } catch (error) {
       reportDesignError?.(
         error instanceof Error ? error.message : "无法添加设计稿。",
@@ -533,6 +531,26 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const setNodes = graph.setNodes;
   useEffect(() => {
     if (!canvasEntry) return;
+    const bind = (nodeId: string, documentId: string) => ({
+      accessToken,
+      projectId: canvas.projectId,
+      canvasId: canvas.id,
+      nodeId,
+      documentId,
+      onCopy: async (document: OpenPencilDocument) => {
+        await addDesignNode(document);
+      },
+      onDocument: (document: OpenPencilDocument) => {
+        if (!canvasMounted.current) return;
+        for (const item of nodesRef.current) {
+          if (
+            item.data.designDocumentId === document.id &&
+            (item.data.sourceRevision ?? 0) <= document.revision
+          )
+            updateNodeData(item.id, designNodeData(document));
+        }
+      },
+    });
     const enhance: NonNullable<typeof canvasEntry.current> = (entry) => {
       const viewport = getViewport();
       const selectedIds = new Set(
@@ -541,6 +559,22 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       const focus = document.activeElement;
       return {
         ...entry,
+        promoteDocument: async (file) => {
+          if (nodesRef.current.length >= 500 || creatingDesign.current)
+            throw new Error("画布已满或正在添加设计稿。");
+          creatingDesign.current = true;
+          try {
+            const document = await createOpenPencilDocument(
+              accessToken,
+              canvas.projectId,
+              file,
+            );
+            const nodeId = await addDesignNode(document);
+            return { document, binding: bind(nodeId, document.id) };
+          } finally {
+            creatingDesign.current = false;
+          }
+        },
         resolveDocument: async () => {
           const node = nodesRef.current.find(
             (item) => item.id === entry.nodeId && item.type === "open-pencil",
@@ -561,24 +595,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             updateNodeData(node.id, designNodeData(blank));
             await flush();
           }
-          return {
-            accessToken,
-            projectId: canvas.projectId,
-            canvasId: canvas.id,
-            nodeId: node.id,
-            documentId,
-            onCopy: addDesignNode,
-            onDocument: (document) => {
-              if (!canvasMounted.current) return;
-              for (const item of nodesRef.current) {
-                if (
-                  item.data.designDocumentId === document.id &&
-                  (item.data.sourceRevision ?? 0) <= document.revision
-                )
-                  updateNodeData(item.id, designNodeData(document));
-              }
-            },
-          };
+          return bind(node.id, documentId);
         },
         beforeEnter: async () => {
           closeNodeMenu();
@@ -1300,7 +1317,8 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             saveState,
             addPreview: () => addNode("image-preview"),
           }}
-          chatOpen={chatOpen}
+          chatOpen={effectiveSidebarOpen}
+          openPencilVisible={openPencilVisible}
           setChatOpen={setChatOpen}
           onWidthChange={setSidebarWidth}
           onFocusCanvasNode={(id) => {
@@ -1317,6 +1335,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           selectedImageIds={selectedImageIds}
           flush={flushBeforeLeave}
           beforeSend={async () => {
+            await editor?.flushDirtyBeforeSend();
             const replacements = await refreshAll();
             await flush();
             return replacements;

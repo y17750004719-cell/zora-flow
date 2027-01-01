@@ -71,7 +71,10 @@ export function ContextRing({
         <Dialog.Trigger {...triggerProps}>{icon}</Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-[110] bg-black/30" />
-          <Dialog.Popup className="fixed inset-x-0 bottom-0 z-[111] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-xl border border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-xs text-popover-foreground shadow-card outline-none transition-transform duration-200 data-starting-style:translate-y-full data-ending-style:translate-y-full motion-reduce:transition-none">
+          <Dialog.Popup
+            data-native-chat-portal="true"
+            className="fixed inset-x-0 bottom-0 z-[111] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-xl border border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-xs text-popover-foreground shadow-card outline-none transition-transform duration-200 data-starting-style:translate-y-full data-ending-style:translate-y-full motion-reduce:transition-none"
+          >
             <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
               <Dialog.Title className="font-medium">上下文用量</Dialog.Title>
               <Dialog.Close aria-label="关闭上下文用量" className={closeClass}>
@@ -98,7 +101,10 @@ export function ContextRing({
           sideOffset={8}
           className="z-[110]"
         >
-          <Popover.Popup className="flex max-h-[min(80vh,var(--available-height))] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-card outline-none">
+          <Popover.Popup
+            data-native-chat-portal="true"
+            className="flex max-h-[min(80vh,var(--available-height))] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-card outline-none"
+          >
             <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
               <Popover.Title className="font-medium">上下文用量</Popover.Title>
               <Popover.Close aria-label="关闭上下文用量" className={closeClass}>

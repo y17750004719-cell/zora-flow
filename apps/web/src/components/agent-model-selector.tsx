@@ -228,6 +228,7 @@ function AgentModelPicker({
         >
           <Popover.Popup
             aria-label="智能体与模型"
+            data-native-chat-portal="true"
             initialFocus={search}
             className="w-[min(368px,calc(100vw-24px))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground dark:bg-neutral-950 shadow-card outline-none"
           >

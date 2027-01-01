@@ -44,6 +44,7 @@ import { NativeChatNoticeRow } from "./chat/native-chat-notice-row";
 import { NativeChatQuestionCard } from "./chat/native-chat-question-card";
 import { NativeChatQueueTray } from "./chat/native-chat-queue-tray";
 import { NativeChatSelectionQuote } from "./chat/native-chat-selection-quote";
+import { OpenPencilBottomChatDock } from "./chat/open-pencil-bottom-chat-dock";
 import { ErrorBoundary } from "./error-boundary";
 import {
   MessageQueueRecovery,
@@ -68,6 +69,7 @@ type ChatSidebarPanelProps = Pick<
   | "onRestoreAttachments"
   | "highlightedAttachment"
 > & {
+  dock?: React.ComponentProps<typeof OpenPencilBottomChatDock>["editor"];
   pendingQuestion?: UserQuestionRequest | null;
   onQuestionAnswer?: (
     action: "submit" | "cancel",
@@ -436,11 +438,8 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
     void onSend(text);
   };
 
-  return (
-    <div
-      className="native-chat-scope relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
-      data-native-chat-root="true"
-    >
+  const history = (
+    <>
       {confirmDialog}
       {botDrawerOpen && (
         <BotQuickDrawer
@@ -451,7 +450,13 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
           onFocusCanvasNode={onFocusCanvasNode}
         />
       )}
-      <div className="flex items-center justify-between gap-3 border-b border-border/50 px-3.5 py-2.5">
+      <div
+        className={
+          props.dock
+            ? "hidden"
+            : "flex items-center justify-between gap-3 border-b border-border/50 px-3.5 py-2.5"
+        }
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.08]">
             <BotIdentityAvatar
@@ -659,7 +664,11 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
         rootRef={messageViewportRef}
         onQuote={handleQuote}
       />
-      <div className="relative">
+      <div
+        className={
+          props.dock ? "shrink-0 max-h-[145px] overflow-y-auto" : "relative"
+        }
+      >
         <NativeChatQueueTray
           queue={messageQueue.queue}
           onRemove={messageQueue.remove}
@@ -712,66 +721,72 @@ export function ChatSidebarPanel(props: ChatSidebarPanelProps) {
             </div>
           </div>
         )}
-        {atQuery !== null && (
-          <MessageMentionPicker
-            items={mentionItems}
-            query={atQuery}
-            anchorRef={composerCardRef}
-            onSelect={onMentionSelect}
-            onClose={() => onAtQuery(null)}
-          />
-        )}
-        {slashQuery !== null && (
-          <SkillCommandPicker
-            items={skillItems}
-            query={slashQuery}
-            anchorRef={composerCardRef}
-            onSelect={onSkillSelect}
-            onClose={() => onSlashQuery(null)}
-          />
-        )}
-        <div
-          hidden={Boolean(
-            props.pendingQuestion &&
-              collapsedQuestionId !== props.pendingQuestion.questionId,
-          )}
-        >
-          <ChatInput
-            composerCardRef={composerCardRef}
-            replyTarget={replyTarget}
-            onCancelReply={() => setReplyTarget(undefined)}
-            contextStatus={contextStatus}
-            sessionStats={sessionStats}
-            ref={inputRef}
-            onSend={sendMessage}
-            onStop={streaming && connected ? onStop : undefined}
-            disabled={
-              sessionsLoading ||
-              messagesLoading ||
-              !activeSessionId ||
-              !connected
-            }
-            streaming={streaming || queueRecovery.paused}
-            messageQueue={messageQueue}
-            onQueued={onQueued}
-            attachments={attachments}
-            activeModelInfo={props.activeModelInfo}
-            agentRunners={props.agentRunners}
-            agentModelDirectory={props.agentModelDirectory}
-            thinkingEffort={props.thinkingEffort}
-            onThinkingEffortChange={props.onThinkingEffortChange}
-            onReorderAttachments={props.onReorderAttachments}
-            onRestoreAttachments={props.onRestoreAttachments}
-            highlightedAttachment={props.highlightedAttachment}
-            onAddFiles={onAddFiles}
-            onRemoveAttachment={onRemoveAttachment}
-            onRetryAttachment={onRetryAttachment}
-            isUploading={isUploading}
-            onAtQuery={onAtQuery}
-            onSlashQuery={onSlashQuery}
-          />
-        </div>
       </div>
-    </div>
+    </>
+  );
+
+  return (
+    <OpenPencilBottomChatDock
+      editor={props.dock}
+      busy={streaming || Boolean(props.pendingQuestion)}
+      history={history}
+    >
+      {atQuery !== null && (
+        <MessageMentionPicker
+          items={mentionItems}
+          query={atQuery}
+          anchorRef={composerCardRef}
+          onSelect={onMentionSelect}
+          onClose={() => onAtQuery(null)}
+        />
+      )}
+      {slashQuery !== null && (
+        <SkillCommandPicker
+          items={skillItems}
+          query={slashQuery}
+          anchorRef={composerCardRef}
+          onSelect={onSkillSelect}
+          onClose={() => onSlashQuery(null)}
+        />
+      )}
+      <div
+        hidden={Boolean(
+          props.pendingQuestion &&
+            collapsedQuestionId !== props.pendingQuestion.questionId,
+        )}
+      >
+        <ChatInput
+          composerCardRef={composerCardRef}
+          replyTarget={replyTarget}
+          onCancelReply={() => setReplyTarget(undefined)}
+          contextStatus={contextStatus}
+          sessionStats={sessionStats}
+          ref={inputRef}
+          onSend={sendMessage}
+          onStop={streaming && connected ? onStop : undefined}
+          disabled={
+            sessionsLoading || messagesLoading || !activeSessionId || !connected
+          }
+          streaming={streaming || queueRecovery.paused}
+          messageQueue={messageQueue}
+          onQueued={onQueued}
+          attachments={attachments}
+          activeModelInfo={props.activeModelInfo}
+          agentRunners={props.agentRunners}
+          agentModelDirectory={props.agentModelDirectory}
+          thinkingEffort={props.thinkingEffort}
+          onThinkingEffortChange={props.onThinkingEffortChange}
+          onReorderAttachments={props.onReorderAttachments}
+          onRestoreAttachments={props.onRestoreAttachments}
+          highlightedAttachment={props.highlightedAttachment}
+          onAddFiles={onAddFiles}
+          onRemoveAttachment={onRemoveAttachment}
+          onRetryAttachment={onRetryAttachment}
+          isUploading={isUploading}
+          onAtQuery={onAtQuery}
+          onSlashQuery={onSlashQuery}
+        />
+      </div>
+    </OpenPencilBottomChatDock>
   );
 }

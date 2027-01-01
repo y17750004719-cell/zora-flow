@@ -298,18 +298,26 @@ describe("Agent WebSocket stream", () => {
       if (message.type === "command.ack") acks.push(message);
     });
     try {
+      const activeDesignDocument = {
+        mode: "project-document",
+        documentId: "design-1",
+        title: "设计稿",
+        revision: 2,
+      };
       for (const sessionId of ["a", "b"])
         send("agent.run", {
           conversationId: "canvas",
           sessionId,
           prompt: "test",
           canvasVisibleBounds: { x: 400, y: 200, width: 800, height: 600 },
+          activeDesignDocument,
           thinkingEffort: "xhigh",
         });
       await vi.waitFor(() => expect(ends.size).toBe(2));
       expect(agentRuns.createRun).toHaveBeenCalledWith(
         expect.objectContaining({
           sessionId: "a",
+          activeDesignDocument,
           thinkingEffort: "xhigh",
           canvasVisibleBounds: { x: 400, y: 200, width: 800, height: 600 },
         }),

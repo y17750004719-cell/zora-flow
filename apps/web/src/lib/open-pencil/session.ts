@@ -6,7 +6,7 @@ export type OpenPencilBinding = {
   canvasId: string;
   nodeId: string;
   documentId: string;
-  onCopy: (document: OpenPencilDocument) => void;
+  onCopy: (document: OpenPencilDocument) => void | Promise<void>;
   onDocument: (document: OpenPencilDocument) => void;
 };
 
@@ -24,10 +24,13 @@ export type ProjectDocumentSession = {
   conflictRevision?: number | undefined;
   circuitOpenReason?: string | undefined;
   saveError?: string | undefined;
+  reloading?: boolean;
+  remoteUpdatePending?: OpenPencilDocument | undefined;
+  remoteConflictDismissed?: boolean;
 };
 
 export type OpenPencilSession =
-  | { kind: "standalone"; seq: number }
+  | { kind: "standalone"; seq: number; workspaceDraft?: boolean }
   | ProjectDocumentSession;
 
 export function applySavedDocument(
