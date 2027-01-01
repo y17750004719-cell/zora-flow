@@ -5,6 +5,7 @@ import type {
   RuntimeRunRecord,
 } from "../../agent/runtime/base-types.js";
 import type { OpenPencilCanvasTarget } from "../canvas/open-pencil-canvas-writer.js";
+import type { SystemFontService } from "../fonts/system-font-service.js";
 import {
   type OpenPencilNativeTool,
   openPencilAgentEngine,
@@ -33,6 +34,7 @@ export class OpenPencilSessionManager {
     private readonly signal: AbortSignal,
     private readonly active: RuntimeRunRecord["activeDesignDocument"],
     private readonly onUpdate: (document: OpenPencilDocument) => void,
+    private readonly systemFonts?: SystemFontService,
   ) {}
 
   private enqueue<T>(work: () => Promise<T>) {
@@ -91,7 +93,11 @@ export class OpenPencilSessionManager {
     const cached = this.entries.get(id);
     if (cached) return cached;
     const { document, bytes } = await this.readSource(id);
-    const engine = await openPencilAgentEngine(this.root, bytes);
+    const engine = await openPencilAgentEngine(
+      this.root,
+      bytes,
+      this.systemFonts,
+    );
     const entry = { document, engine, dirty: false };
     this.entries.set(id, entry);
     return entry;
@@ -110,6 +116,27 @@ export class OpenPencilSessionManager {
 
   listDocuments() {
     return this.documents.listProjectDocuments(this.userId, this.project());
+  }
+
+  listLocalFonts(query: {
+    query?: string | undefined;
+    cjkOnly?: boolean | undefined;
+    limit?: number | undefined;
+  }) {
+    return (
+      this.systemFonts?.listFamilies({
+        q: query.query,
+        cjkOnly: query.cjkOnly ?? true,
+        limit: query.limit ?? 30,
+      }) ??
+      Promise.resolve({
+        total: 0,
+        returned: 0,
+        offset: 0,
+        limit: query.limit ?? 30,
+        families: [],
+      })
+    );
   }
 
   createDocument(title?: string) {
@@ -250,6 +277,7 @@ export function createOpenPencilSessions(
       if (!run.retainedForSocket)
         options.onDesignDocumentUpdated?.(canvasId, event, sync);
     },
+    options.systemFonts,
   );
 }
 

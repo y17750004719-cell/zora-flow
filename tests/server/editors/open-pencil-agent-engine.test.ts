@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   extractFigThumbnailPng,
   validateFigBuffer,
@@ -9,6 +9,7 @@ import {
   openPencilAgentEngine,
   openPencilNativeTools,
 } from "../../../apps/server/src/features/editors/open-pencil-agent-engine.js";
+import { SystemFontService } from "../../../apps/server/src/features/fonts/system-font-service.js";
 
 const root = fileURLToPath(
   new URL("../../../integrations/open-pencil/", import.meta.url),
@@ -20,7 +21,11 @@ function definition(name: string) {
 }
 
 it("renders offline Chinese text and embeds a normalized bitmap in a valid .fig", async () => {
-  const engine = await openPencilAgentEngine(root);
+  const engine = await openPencilAgentEngine(
+    root,
+    undefined,
+    new SystemFontService(),
+  );
   const poster = await engine.execute(definition("render"), {
     jsx: `
 <Frame name="海报" w={1080} h={1440} bg="#172033">
@@ -69,6 +74,104 @@ it("renders offline Chinese text and embeds a normalized bitmap in a valid .fig"
     nodes: [expect.objectContaining({ name: "标题", type: "TEXT" })],
   });
 }, 30_000);
+
+it("keeps a real non-default local font when set_font only changes size", async ({
+  skip,
+}) => {
+  const systemFonts = new SystemFontService();
+  const catalog = await systemFonts.listFamilies({
+    q: "Songti SC",
+    cjkOnly: true,
+    limit: 10,
+  });
+  const family = catalog.families.find(
+    (candidate) => candidate.family === "Songti SC",
+  );
+  if (!family) {
+    skip();
+    return;
+  }
+  const engine = await openPencilAgentEngine(root, undefined, systemFonts);
+  const created = await engine.execute(definition("render"), {
+    jsx: '<Frame name="font" w={500} h={180}><Text name="sample" x={10} y={10} font="Noto Sans SC">中文</Text></Frame>',
+  });
+  const found = await engine.execute(definition("find_nodes"), {
+    name: "sample",
+  });
+  const [node] = found.nodes as { id: string }[];
+  await expect(
+    engine.execute(definition("set_font"), {
+      id: node?.id,
+      family: family.family,
+    }),
+  ).resolves.not.toHaveProperty("error");
+  await expect(
+    engine.execute(definition("set_font"), { id: node?.id, size: 28 }),
+  ).resolves.not.toHaveProperty("error");
+  const bytes = await engine.serialize("font-preserved");
+  await expect(validateFigBuffer(bytes)).resolves.toBeUndefined();
+  const jsx = await engine.execute(definition("get_jsx"), { id: node?.id });
+  expect(jsx).toMatchObject({
+    jsx: expect.stringContaining(`font="${family.family}"`),
+  });
+  expect(created.id).toBeTruthy();
+});
+
+it.each(["PingFang SC", "Microsoft YaHei"])(
+  "asks the local font service before using the bundled font for %s",
+  async (name) => {
+    const systemFonts = new SystemFontService();
+    const catalog = await systemFonts.listFamilies({ q: name, cjkOnly: false });
+    const family = catalog.families.find((item) => item.family === name);
+    if (!family) return;
+    const load = vi.spyOn(systemFonts, "loadFaceForOpenPencil");
+    const engine = await openPencilAgentEngine(root, undefined, systemFonts);
+    const created = await engine.execute(definition("render"), {
+      jsx: '<Frame name="font" w={300} h={100}><Text name="sample" x={0} y={0} font="Noto Sans SC">中文</Text></Frame>',
+    });
+    const found = await engine.execute(definition("find_nodes"), {
+      name: "sample",
+    });
+    const [node] = found.nodes as { id: string }[];
+    await engine.execute(definition("set_font"), {
+      id: node?.id,
+      family: family.family,
+      style: family.faces[0]?.style,
+    });
+    expect(load).toHaveBeenCalledWith(family.family, family.faces[0]?.style);
+    expect(created.id).toBeTruthy();
+  },
+);
+
+it("uses a newly supplied system font service after renderer initialization", async () => {
+  await openPencilAgentEngine(root);
+  const systemFonts = new SystemFontService();
+  const catalog = await systemFonts.listFamilies({
+    q: "Songti SC",
+    cjkOnly: true,
+    limit: 10,
+  });
+  const family = catalog.families.find(
+    (candidate) => candidate.family === "Songti SC",
+  );
+  if (!family) return;
+  const load = vi.spyOn(systemFonts, "loadFaceForOpenPencil");
+  const engine = await openPencilAgentEngine(root, undefined, systemFonts);
+  const created = await engine.execute(definition("render"), {
+    jsx: '<Frame name="font" w={300} h={100}><Text name="sample" x={0} y={0} font="Noto Sans SC">中文</Text></Frame>',
+  });
+  const found = await engine.execute(definition("find_nodes"), {
+    name: "sample",
+  });
+  const [node] = found.nodes as { id: string }[];
+  await engine.execute(definition("set_font"), {
+    id: node?.id,
+    family: family.family,
+    style: family.faces[0]?.style,
+  });
+  expect(load).toHaveBeenCalled();
+  expect(created.id).toBeTruthy();
+});
 
 it("rejects local path arguments, missing font files and corrupt sources explicitly", async () => {
   const engine = await openPencilAgentEngine(root);

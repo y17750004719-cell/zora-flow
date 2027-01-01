@@ -168,7 +168,11 @@ export function OpenPencilHost() {
             }}
             title="OpenPencil"
             src={editor.url}
-            allow="clipboard-read; clipboard-write"
+            allow={
+              origin
+                ? `clipboard-read ${origin}; clipboard-write ${origin}; local-fonts ${origin}`
+                : "clipboard-read; clipboard-write; local-fonts"
+            }
             sandbox="allow-scripts allow-same-origin allow-downloads allow-modals"
             referrerPolicy="no-referrer"
             className={cn(

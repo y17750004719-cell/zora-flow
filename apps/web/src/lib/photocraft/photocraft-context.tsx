@@ -36,6 +36,7 @@ import {
   type PhotoCraftFillPreview,
   createFillBlurPreview,
 } from "./fill-geometry";
+import { readLocalFont, rememberLocalFont } from "./local-fonts";
 
 type FillStage =
   | "snapshotting"
@@ -93,6 +94,9 @@ type Session = {
   filling?: FillProgress | undefined;
   fillRun?: FillRun | undefined;
   fillMessage?: string | undefined;
+  loadedFontIds: Set<string>;
+  loadingFontIds: Set<string>;
+  fontMessage?: string | undefined;
   commit?: { revision: number; id: string };
 };
 
@@ -602,6 +606,8 @@ function usePhotoCraftController() {
         dirty: false,
         saving: false,
         requiresSave: !!entry.file,
+        loadedFontIds: new Set(),
+        loadingFontIds: new Set(),
       };
       const focus = document.activeElement;
       try {
@@ -693,6 +699,63 @@ function usePhotoCraftController() {
     [observe, save, update],
   );
 
+  const injectLocalFont = useCallback(
+    async (id: string, family: string, relatedIds: string[] = [id]) => {
+      const target = active.current;
+      if (
+        !target?.ready ||
+        !target.bridge ||
+        target.filling ||
+        target.circuitOpen ||
+        relatedIds.some((fontId) => target.loadedFontIds.has(fontId)) ||
+        relatedIds.some((fontId) => target.loadingFontIds.has(fontId))
+      )
+        return false;
+      const bridge = target.bridge;
+      const sessionSeq = target.seq;
+      const token = target.binding?.accessToken ?? accessToken;
+      target.loadingFontIds = new Set([
+        ...target.loadingFontIds,
+        ...relatedIds,
+      ]);
+      update(target, { fontMessage: undefined });
+      try {
+        const bytes = await readLocalFont(token, id);
+        if (
+          active.current !== target ||
+          target.seq !== sessionSeq ||
+          target.bridge !== bridge
+        )
+          return false;
+        await bridge.request("font", {}, bytes);
+        if (
+          active.current !== target ||
+          target.seq !== sessionSeq ||
+          target.bridge !== bridge
+        )
+          return false;
+        target.loadedFontIds = new Set([
+          ...target.loadedFontIds,
+          ...relatedIds,
+        ]);
+        rememberLocalFont(id);
+        update(target, {
+          fontMessage: `已载入，请在 PhotoCraft 文字工具字体列表选择「${family}」。`,
+        });
+        return true;
+      } catch (error) {
+        update(target, { fontMessage: message(error) });
+        return false;
+      } finally {
+        const loadingFontIds = new Set(target.loadingFontIds);
+        for (const fontId of relatedIds) loadingFontIds.delete(fontId);
+        target.loadingFontIds = loadingFontIds;
+        update(target, {});
+      }
+    },
+    [accessToken, update],
+  );
+
   const refresh = useCallback(
     async (seq: number, bridge: PhotoCraftBridge) => {
       const target = active.current;
@@ -766,6 +829,7 @@ function usePhotoCraftController() {
     fillSelection,
     cancelFill,
     refresh,
+    injectLocalFont,
     prepareCanvas,
     guardBeforeLeave,
   };

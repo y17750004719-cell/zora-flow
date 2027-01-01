@@ -339,7 +339,7 @@ it("runs real MCP tools against SQLite, flushes before completion, and round-tri
         expect(listed.map(({ name }) => name)).toEqual(
           builtin.map(({ name }) => name),
         );
-        expect(listed).toHaveLength(26);
+        expect(listed).toHaveLength(27);
         expect(new Set(registered.map(({ name }) => name)).size).toBe(
           registered.length,
         );
@@ -625,7 +625,7 @@ it("runs real MCP tools against SQLite, flushes before completion, and round-tri
               sqliteBytes: (await readFile(resolveSqliteDbPath(root)))
                 .byteLength,
               registration: {
-                design: 26,
+                design: 27,
                 total: registered.length,
                 upstreamAllowed: 23,
               },

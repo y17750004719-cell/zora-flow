@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { startOpenPencilStaticServer } from "../../../apps/server/src/features/editors/open-pencil-static-server.js";
 
@@ -56,7 +57,12 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function start(embedThemePath?: string) {
+async function start(
+  embedThemePath?: string,
+  systemFonts?: Parameters<
+    typeof startOpenPencilStaticServer
+  >[0]["systemFonts"],
+) {
   const warn = vi.fn();
   const server = await startOpenPencilStaticServer({
     root,
@@ -64,6 +70,7 @@ async function start(embedThemePath?: string) {
     coi: false,
     warn,
     ...(embedThemePath ? { embedThemePath } : {}),
+    ...(systemFonts ? { systemFonts } : {}),
   });
   close = server.close;
   expect(server.status.available).toBe(true);
@@ -125,6 +132,72 @@ it("keeps unmodified routes byte-identical and rejects missing theme paths", asy
   ).text();
   expect(embed).toContain(embedRoute);
   expect(embed).not.toContain("<script>");
+});
+
+it("injects a same-origin local font bridge only for the embedded entry", async () => {
+  const systemFonts = {
+    listFamilies: vi.fn().mockResolvedValue({
+      families: [
+        {
+          family: "Songti SC",
+          faces: [
+            {
+              id: "0123456789abcdef0123",
+              family: "Songti SC",
+              style: "Regular",
+              postscriptName: null,
+            },
+          ],
+        },
+      ],
+    }),
+    formatById: vi.fn().mockResolvedValue("ttf"),
+    loadFaceBytesById: vi
+      .fn()
+      .mockResolvedValue(new Uint8Array([0, 1, 0, 0, ...new Array(8).fill(0)])),
+  } as unknown as Parameters<
+    typeof startOpenPencilStaticServer
+  >[0]["systemFonts"];
+  const { origin } = await start(undefined, systemFonts);
+  const embedded = await (await fetch(`${origin}/?zoraEmbed=1`)).text();
+  expect(embedded).toContain(
+    '<script src="/_zora/local-fonts-bridge.js"></script>',
+  );
+  expect(await (await fetch(`${origin}/`)).text()).toBe(html);
+  const script = await fetch(`${origin}/_zora/local-fonts-bridge.js`);
+  expect(script.status).toBe(200);
+  const bridge = await script.text();
+  expect(
+    bridge.indexOf("postscriptName:f.postscriptName||f.family"),
+  ).toBeLessThan(
+    bridge.indexOf("data.filter(f=>!names||names.includes(f.postscriptName))"),
+  );
+  expect(script.headers.get("cross-origin-resource-policy")).toBe(
+    "same-origin",
+  );
+  const bridgeWindow = { queryLocalFonts: undefined as unknown };
+  runInNewContext(bridge, {
+    window: bridgeWindow,
+    fetch: (url: string | URL) => fetch(new URL(String(url), String(origin))),
+  });
+  await expect(
+    (bridgeWindow.queryLocalFonts as (options: object) => Promise<unknown[]>)({
+      postscriptNames: ["Songti SC"],
+    }),
+  ).resolves.toMatchObject([{ postscriptName: "Songti SC" }]);
+  expect(
+    (await fetch(`${origin}/_zora/fonts/file?id=0123456789abcdef0123`)).status,
+  ).toBe(200);
+  expect(
+    (await fetch(`${origin}/_zora/fonts/catalog`, { method: "POST" })).status,
+  ).toBe(405);
+  expect(
+    (
+      await fetch(`${origin}/_zora/fonts/catalog`, {
+        headers: { "sec-fetch-site": "cross-site" },
+      })
+    ).status,
+  ).toBe(403);
 });
 
 it("serves the existing blank FIG template for the workspace draft bridge", async () => {

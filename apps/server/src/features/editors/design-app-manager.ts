@@ -11,6 +11,7 @@ import {
 import { createSerialQueue } from "../../config/atomic-file-store.js";
 import { PROJECT_ROOT } from "../../config/data-root.js";
 import type { LocalClient } from "../../database/user.js";
+import type { SystemFontService } from "../fonts/system-font-service.js";
 import {
   loadEditorBundle,
   loadOpenPencilBundle,
@@ -96,6 +97,7 @@ export function createDesignAppManager(options: {
   warn: Warn;
   projectRoot?: string;
   environment?: NodeJS.ProcessEnv;
+  systemFonts?: SystemFontService;
 }) {
   const environment = options.environment ?? process.env;
   const root = options.projectRoot ?? PROJECT_ROOT;
@@ -215,6 +217,9 @@ export function createDesignAppManager(options: {
           port: entry.port,
           coi: environment[`${definition.env}_COI`] === "1",
           warn: options.warn,
+          ...(info.id === "open-pencil" && options.systemFonts
+            ? { systemFonts: options.systemFonts }
+            : {}),
         });
         if (service.status.available) {
           entry.active = service;

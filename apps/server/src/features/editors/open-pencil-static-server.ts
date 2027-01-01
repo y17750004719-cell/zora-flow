@@ -6,6 +6,9 @@ import {
   createServer,
 } from "node:http";
 import type { OpenPencilStatusResponse } from "@zora/shared";
+import type { SystemFontService } from "../fonts/system-font-service.js";
+
+const localFontsBridge = `(()=>{const native=window.queryLocalFonts;let catalogPromise;const files=new Map;window.queryLocalFonts=async options=>{try{catalogPromise??=fetch('/_zora/fonts/catalog').then(r=>{if(!r.ok)throw Error('local fonts unavailable');return r.json()}).catch(e=>{catalogPromise=undefined;throw e});const data=(await catalogPromise).map(f=>({...f,postscriptName:f.postscriptName||f.family}));const names=options?.postscriptNames;return data.filter(f=>!names||names.includes(f.postscriptName)).map(f=>({...f,blob:()=>{if(!files.has(f.id))files.set(f.id,fetch('/_zora/fonts/file?id='+encodeURIComponent(f.id)).then(r=>{if(!r.ok)throw Error('local font unavailable');return r.blob()}).catch(e=>{files.delete(f.id);throw e}));return files.get(f.id)}}))}catch{return native?native(options):[]}}})();`;
 import {
   bundleMimeType,
   loadOpenPencilBundle,
@@ -59,6 +62,7 @@ export async function startOpenPencilStaticServer(options: {
   warn: (message: string, error?: unknown) => void;
   darkThemePath?: string;
   embedThemePath?: string;
+  systemFonts?: SystemFontService;
 }) {
   function unavailable(reason: OpenPencilStatusResponse["reason"]) {
     return { status: unavailableOpenPencil(reason), close: async () => {} };
@@ -107,6 +111,82 @@ export async function startOpenPencilStaticServer(options: {
     const raw = request.url?.split("?")[0];
     if (!raw?.startsWith("/")) {
       response.writeHead(400).end();
+      return;
+    }
+    if (raw === "/_zora/local-fonts-bridge.js" && options.systemFonts) {
+      if (request.headers["sec-fetch-site"] === "cross-site") {
+        response.writeHead(403).end();
+        return;
+      }
+      response
+        .writeHead(200, {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Content-Length": Buffer.byteLength(localFontsBridge),
+          "Cache-Control": "no-store",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        })
+        .end(request.method === "HEAD" ? undefined : localFontsBridge);
+      return;
+    }
+    if (raw === "/_zora/fonts/catalog" && options.systemFonts) {
+      if (request.headers["sec-fetch-site"] === "cross-site") {
+        response.writeHead(403).end();
+        return;
+      }
+      const catalog = await options.systemFonts.listFamilies({
+        cjkOnly: false,
+        limit: 2000,
+      });
+      const faces = catalog.families.flatMap((family) =>
+        family.faces.map((face) => ({
+          id: face.id,
+          family: face.family,
+          fullName: `${face.family} ${face.style}`.trim(),
+          style: face.style,
+          postscriptName: face.postscriptName,
+        })),
+      );
+      const body = JSON.stringify(faces);
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": Buffer.byteLength(body),
+          "Cache-Control": "private, max-age=60",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        })
+        .end(request.method === "HEAD" ? undefined : body);
+      return;
+    }
+    if (raw === "/_zora/fonts/file" && options.systemFonts) {
+      if (request.headers["sec-fetch-site"] === "cross-site") {
+        response.writeHead(403).end();
+        return;
+      }
+      const id =
+        new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get(
+          "id",
+        ) ?? "";
+      const format = /^[a-f0-9]{20}$/.test(id)
+        ? await options.systemFonts.formatById(id)
+        : null;
+      const bytes = format
+        ? await options.systemFonts.loadFaceBytesById(id)
+        : null;
+      if (!bytes || !format) {
+        response
+          .writeHead(404, { "Cross-Origin-Resource-Policy": "same-origin" })
+          .end();
+        return;
+      }
+      response
+        .writeHead(200, {
+          "Content-Type": `font/${format}`,
+          "Content-Length": bytes.byteLength,
+          "Cache-Control": "private, max-age=3600",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "X-Content-Type-Options": "nosniff",
+        })
+        .end(request.method === "HEAD" ? undefined : Buffer.from(bytes));
       return;
     }
     if (raw === "/sw.js") {
@@ -178,7 +258,11 @@ export async function startOpenPencilStaticServer(options: {
         embed && (mode === "dark" || mode === "light")
           ? `<script>localStorage.setItem("open-pencil:theme","${mode}")</script>`
           : "";
-      if (links.length || script) {
+      const fontBridge =
+        embed && options.systemFonts
+          ? '<script src="/_zora/local-fonts-bridge.js"></script>'
+          : "";
+      if (links.length || script || fontBridge) {
         const html = await readFile(path, "utf8");
         if (html.includes("<head>") && html.includes("</head>")) {
           const styles = links
@@ -186,7 +270,7 @@ export async function startOpenPencilStaticServer(options: {
             .filter((link) => !html.includes(link))
             .join("");
           const body = html
-            .replace("<head>", `<head>${script}`)
+            .replace("<head>", `<head>${script}${fontBridge}`)
             .replace("</head>", `${styles}</head>`);
           response
             .writeHead(200, {

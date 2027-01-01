@@ -13,6 +13,7 @@ import type { BotStorageService } from "../../features/bot/bot-storage-service.j
 import type { ChatService } from "../../features/chat/chat-service.js";
 import type { ThreadService } from "../../features/chat/thread-service.js";
 import type { OpenPencilDocumentService } from "../../features/editors/open-pencil-document-service.js";
+import type { SystemFontService } from "../../features/fonts/system-font-service.js";
 import type { WebImageProxyRegistry } from "../../features/web-images/proxy-token-registry.js";
 import type { WebImagePersistService } from "../../features/web-images/web-image-persist-service.js";
 import type { AccountActivity } from "../accounts/account-activity.js";
@@ -47,6 +48,7 @@ export type RuntimeRunRecord = RunCreateRequest & {
 export type RuntimeBaseOptions = {
   botService?: BotStorageService;
   openPencilDocuments?: OpenPencilDocumentService;
+  systemFonts?: SystemFontService;
   onDesignDocumentUpdated?: (
     canvasId: string,
     event: Extract<StreamEvent, { type: "design_document.updated" }>,

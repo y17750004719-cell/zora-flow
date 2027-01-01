@@ -41,6 +41,16 @@ const management = [
     schema: z.strictObject({ title }),
   },
   {
+    name: "design_list_local_fonts",
+    description:
+      "Search local system fonts by English or localized family names.",
+    schema: z.strictObject({
+      query: z.string().max(100).optional(),
+      cjkOnly: z.boolean().default(true),
+      limit: z.number().int().min(1).max(100).default(30),
+    }),
+  },
+  {
     name: "design_duplicate_document",
     description:
       "Copy an OpenPencil document to a new canvas card. Use fromCurrentSession to copy uncommitted edits, including edits affected by a revision conflict.",
@@ -74,13 +84,37 @@ export function createOpenPencilTools(
               case "design_list_documents":
                 schema.parse(input);
                 return { documents: sessions.listDocuments() };
+              case "design_list_local_fonts": {
+                const { query, cjkOnly, limit } =
+                  management[2].schema.parse(input);
+                const result = await sessions.listLocalFonts({
+                  query,
+                  cjkOnly,
+                  limit,
+                });
+                return {
+                  total: result.total,
+                  returned: result.returned,
+                  truncated: result.returned < result.total,
+                  defaultFamily: "Noto Sans SC",
+                  fonts: result.families.map(
+                    ({ family, localizedNames, styles, cjk, source }) => ({
+                      family,
+                      localizedNames,
+                      styles,
+                      cjk,
+                      source,
+                    }),
+                  ),
+                };
+              }
               case "design_create_document": {
                 const { title } = management[1].schema.parse(input);
                 return await sessions.createDocument(title);
               }
               case "design_duplicate_document": {
                 const { documentId, title, fromCurrentSession } =
-                  management[2].schema.parse(input);
+                  management[3].schema.parse(input);
                 return await sessions.duplicateDocument(
                   documentId,
                   title,

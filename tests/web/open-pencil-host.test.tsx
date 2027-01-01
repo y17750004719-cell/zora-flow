@@ -127,7 +127,9 @@ it("loads lazily, merges entries and keeps one iframe until confirmed close", as
   const frame = await enter();
   expect(status).toHaveBeenCalledOnce();
   expect(hasOpenDialog(null)).toBe(true);
-  expect(frame).toHaveAttribute("allow", "clipboard-read; clipboard-write");
+  expect(frame.getAttribute("allow")).toContain(
+    "local-fonts http://127.0.0.1:41002",
+  );
   const url = new URL(frame.getAttribute("src") ?? "");
   expect(url.searchParams.get("embedder")).toBe(window.location.origin);
   expect(url.searchParams.get("zoraTheme")).toBe("1");

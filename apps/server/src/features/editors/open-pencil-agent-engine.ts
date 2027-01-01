@@ -20,6 +20,7 @@ import {
 import sharp from "sharp";
 import { z } from "zod";
 import { AGENT_IMAGE_PIXEL_LIMIT } from "../../agent/image-limits.js";
+import type { SystemFontService } from "../fonts/system-font-service.js";
 import { extractFigThumbnailPng, validateFigBuffer } from "./fig-package.js";
 
 const nativeTools = [
@@ -197,8 +198,10 @@ async function prepareFont(root: string) {
 }
 
 let rendererPromise: ReturnType<typeof measureTextHeadlessly> | undefined;
-async function rendererFor(root: string) {
+let activeSystemFonts: SystemFontService | undefined;
+async function rendererFor(root: string, systemFonts?: SystemFontService) {
   const font = await prepareFont(root);
+  activeSystemFonts = systemFonts;
   rendererPromise ??= (async () => {
     fontManager.setOnlineFontProviders({
       google: false,
@@ -206,30 +209,49 @@ async function rendererFor(root: string) {
       bunny: false,
       fontshare: false,
     });
-    fontManager.setHostFontCatalog(
-      fontAliases.map((family) => ({
-        family,
-        faces: [
-          { style: "Regular", weight: 400, italic: false },
-          { style: "Medium", weight: 500, italic: false },
-          { style: "SemiBold", weight: 600, italic: false },
-          { style: "Bold", weight: 700, italic: false },
-        ],
-      })),
-    );
-    fontManager.setHostFontLoader(async (family) =>
-      fontAliases.includes(family) ? font : null,
-    );
     const renderer = await measureTextHeadlessly();
     for (const family of fontAliases.slice(0, 2))
       await fontManager.markLoaded(family, "Regular", font, "registered");
-    renderer.syncFontGeneration();
     return renderer;
   })().catch((error: unknown) => {
     rendererPromise = undefined;
     throw error;
   });
-  return rendererPromise;
+  const renderer = await rendererPromise;
+  const localFamilies = activeSystemFonts
+    ? (await activeSystemFonts.listFamilies({ cjkOnly: false, limit: 2000 }))
+        .families
+    : [];
+  fontManager.setHostFontCatalog([
+    ...fontAliases.map((family) => ({
+      family,
+      faces: [
+        { style: "Regular", weight: 400, italic: false },
+        { style: "Medium", weight: 500, italic: false },
+        { style: "SemiBold", weight: 600, italic: false },
+        { style: "Bold", weight: 700, italic: false },
+      ],
+    })),
+    ...localFamilies.map((family) => ({
+      family: family.family,
+      faces: family.faces.map((face) => ({
+        style: face.style,
+        weight: face.weight,
+        italic: face.italic,
+      })),
+    })),
+  ]);
+  fontManager.setHostFontLoader(async (family, style) => {
+    if (family === "Noto Sans SC" || family === "Noto Sans CJK SC") return font;
+    const local = await activeSystemFonts?.loadFaceForOpenPencil(family, style);
+    return local ?? (fontAliases.includes(family) ? font : null);
+  });
+  fontManager.setHostPostScriptLookup(
+    async (postscriptName) =>
+      (await activeSystemFonts?.findPostScriptFace(postscriptName)) ?? null,
+  );
+  renderer.syncFontGeneration();
+  return renderer;
 }
 
 async function normalizedImage(buffer: Buffer) {
@@ -252,8 +274,12 @@ async function normalizedImage(buffer: Buffer) {
   return bytes.toString("base64");
 }
 
-export async function openPencilAgentEngine(root: string, source?: Buffer) {
-  const renderer = await rendererFor(root);
+export async function openPencilAgentEngine(
+  root: string,
+  source?: Buffer,
+  systemFonts?: SystemFontService,
+) {
+  const renderer = await rendererFor(root, systemFonts);
   const graph = source
     ? await decodeFig(source)
     : createDocumentGraph("design", "light");
@@ -291,7 +317,12 @@ export async function openPencilAgentEngine(root: string, source?: Buffer) {
           return { error: "行高只能设置在文字图层。" };
         const result = await run({
           ...native,
-          family: native.family ?? "Noto Sans SC",
+          ...(native.family === undefined &&
+          (target?.type !== "TEXT" ||
+            typeof target.fontName === "symbol" ||
+            !target.fontName?.family)
+            ? { family: "Noto Sans SC" }
+            : {}),
         });
         if (options.line_height !== undefined && target && !result.error)
           target.lineHeight = { unit: "PIXELS", value: options.line_height };

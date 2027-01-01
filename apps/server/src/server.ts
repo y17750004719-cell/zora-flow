@@ -9,6 +9,7 @@ import { createAgentRunMetadataService } from "./features/agent-runs/agent-run-s
 import { createViewerService } from "./features/bootstrap/ensure-user-foundation.js";
 import { startCleanupJobs } from "./features/cleanup/scheduled-cleanup.js";
 import { createDesignAppManager } from "./features/editors/design-app-manager.js";
+import { SystemFontService } from "./features/fonts/system-font-service.js";
 import { createLocalClient } from "./local-client.js";
 import {
   installOutboundProxyDispatcher,
@@ -33,16 +34,19 @@ const adminClient = createLocalClient(env);
 const agentRunMetadataService = createAgentRunMetadataService({
   getAdminClient: () => adminClient,
 });
+const systemFonts = new SystemFontService();
 const designAppManager = createDesignAppManager({
   client: adminClient,
   getGlobalProxy: () => providerSettingsStore.getGlobalOutboundProxy(),
   warn: (message, error) => structuredLogger.warn(message, { error }),
+  systemFonts,
 });
 const app = buildApp({
   agentRunMetadataService,
   env,
   providerSettingsStore,
   designAppManager,
+  systemFonts,
 });
 
 const host = process.env.HOST ?? "127.0.0.1";

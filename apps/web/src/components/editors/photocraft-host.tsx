@@ -24,6 +24,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { PhotoCraftFillBar } from "./photocraft-fill-bar";
 import { PhotoCraftFillProgress } from "./photocraft-fill-progress";
+import { PhotoCraftFontPicker } from "./photocraft-font-picker";
 
 const button =
   "inline-flex size-7 items-center justify-center rounded-md text-foreground hover:bg-foreground/[0.08] focus-visible:outline focus-visible:outline-foreground/50 disabled:opacity-50";
@@ -292,6 +293,7 @@ function PhotoCraftFrame({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        <PhotoCraftFontPicker />
       </PhotoCraftBar>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <iframe

@@ -52,3 +52,4 @@ export * from "./contracts/open-pencil.js";
 export * from "./contracts/design-apps.js";
 
 export * from "./contracts/photocraft.js";
+export * from "./contracts/system-fonts.js";

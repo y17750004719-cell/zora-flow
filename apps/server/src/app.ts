@@ -37,6 +37,7 @@ import type { DesignAppManager } from "./features/editors/design-app-manager.js"
 import { createPhotoCraftDocumentService } from "./features/editors/photocraft-document-service.js";
 import { createPhotoCraftFillService } from "./features/editors/photocraft-fill-service.js";
 import { unavailablePhotoCraft } from "./features/editors/photocraft-static-server.js";
+import { SystemFontService } from "./features/fonts/system-font-service.js";
 import { readImageToolAsset } from "./features/jobs/image-erase.js";
 import { createSkillService } from "./features/skills/skill-service.js";
 import { registerAgentCenterRoutes } from "./http/agent-center.js";
@@ -137,6 +138,7 @@ import { registerRunRoutes } from "./http/runs.js";
 import { registerSettingsRoutes } from "./http/settings.js";
 import { registerMarketplaceRoutes } from "./http/skills-marketplace.js";
 import { registerSkillRoutes } from "./http/skills.js";
+import { registerSystemFontRoutes } from "./http/system-fonts.js";
 import { registerTextGenerateRoutes } from "./http/text-generate.js";
 import { registerTrashRoutes } from "./http/trash.js";
 import { registerUploadRoutes } from "./http/uploads.js";
@@ -173,6 +175,7 @@ export type BuildAppOptions = {
   providerSettingsStore?: RuntimeProviderConfigStore;
   threadService?: ThreadService;
   viewerService?: ViewerService;
+  systemFonts?: SystemFontService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -181,6 +184,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     env.providerConnections =
       options.providerSettingsStore.getActiveConnections();
   const localMode = env.authMode === "local";
+  const systemFonts = options.systemFonts ?? new SystemFontService();
 
   // Register generation providers (shared with worker.ts)
   registerAllProviders(env);
@@ -439,6 +443,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const agentRuns = createAgentRunService({
     openPencilDocuments,
+    systemFonts,
     onDesignDocumentUpdated(canvasId, event, sync) {
       connectionManager.pushToCanvas(canvasId, event);
       connectionManager.pushToCanvas(canvasId, sync);
@@ -537,6 +542,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     }
   });
   void registerHealthRoutes(app, env);
+  registerSystemFontRoutes(app, auth, systemFonts);
   const manager = options.designAppManager;
   if (manager) {
     registerDesignAppsRoutes(app, {

@@ -27,6 +27,7 @@ export type ToolDisplayConfig = {
 };
 
 const TOOL_CONFIG: Record<string, ToolDisplayConfig> = {
+  design_list_local_fonts: { label: "查询本机字体", icon: "tool" },
   design_list_documents: { label: "查看设计稿", icon: "tool" },
   design_create_document: { label: "新建设计稿", icon: "tool" },
   design_duplicate_document: { label: "复制设计稿", icon: "tool" },
