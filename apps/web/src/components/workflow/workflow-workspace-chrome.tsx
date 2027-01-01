@@ -41,6 +41,7 @@ export function WorkflowWorkspaceChrome({
   topLeftChromeRef,
   overlayBlocked,
   canvasSurfaceTheme,
+  onAgentBusyChange,
 }: {
   props: WorkflowCanvasProps;
   actions: CanvasMenuActions;
@@ -65,10 +66,15 @@ export function WorkflowWorkspaceChrome({
   topLeftChromeRef: RefObject<HTMLDivElement | null>;
   overlayBlocked: boolean;
   canvasSurfaceTheme: "light" | "dark";
+  onAgentBusyChange?: (busy: boolean) => void;
 }) {
   const { canvas, accessToken, projectName, ws } = props;
   const { error: toastError } = useToast();
   const [agentBusy, setAgentBusy] = useState(false);
+  useEffect(
+    () => onAgentBusyChange?.(Boolean(ws && agentBusy)),
+    [agentBusy, onAgentBusyChange, ws],
+  );
   const exclusionRefs = useMemo(
     () => [toolbarRef, topLeftChromeRef, bottomBarControlsRef],
     [toolbarRef, topLeftChromeRef, bottomBarControlsRef],

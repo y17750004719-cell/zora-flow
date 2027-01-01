@@ -9,11 +9,15 @@ export function WorkflowViewportControls({
   onBackgroundColorChange,
   rightInset,
   controlsRef,
+  followAgent,
+  onToggleFollowAgent,
 }: {
   backgroundColor: string | undefined;
   onBackgroundColorChange: (color: string) => void;
   rightInset: number;
   controlsRef?: Ref<HTMLDivElement>;
+  followAgent?: boolean;
+  onToggleFollowAgent?: () => void;
 }) {
   const zoom = useStore((state) => state.transform[2]);
   const { fitView, zoomTo } = useReactFlow();
@@ -28,6 +32,9 @@ export function WorkflowViewportControls({
         {/* shortcut: layers/files stay disabled until their workflow panels are implemented. */}
         <CanvasBottomBarControls
           {...(controlsRef ? { controlsRef } : {})}
+          {...(onToggleFollowAgent && followAgent !== undefined
+            ? { followAgent, onToggleFollowAgent }
+            : {})}
           zoom={zoom}
           backgroundColor={
             backgroundColor ??

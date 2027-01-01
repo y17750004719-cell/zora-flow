@@ -98,7 +98,8 @@ export function GenerationFrame({
   observeHandleMutations?: boolean;
   header?: ReactNode;
 }) {
-  const { selectOutput, runNode, retrySavedDownload } = useWorkflowCanvas();
+  const { selectOutput, runNode, retrySavedDownload, agentSyncNodeIds } =
+    useWorkflowCanvas();
   const { id, data, selected } = node;
   const fallback = generationFrameSize(node, isVideo);
   const size = useNodeAuthoritativeSize(id, fallback.width, fallback.height);
@@ -162,6 +163,7 @@ export function GenerationFrame({
   return (
     <WorkflowNodeFrame
       data-generator-kind={isVideo ? "video" : "image"}
+      data-agent-syncing={agentSyncNodeIds?.has(id) || undefined}
       style={size}
       observeHandleMutations={observeHandleMutations}
       header={
@@ -181,6 +183,12 @@ export function GenerationFrame({
     >
       <WorkflowNodeResizer selected={selected} />
       {ports}
+      {isVideo && (
+        <WorkflowPort type="source" id="frame" connectable={false} hidden />
+      )}
+      {agentSyncNodeIds?.has(id) && (
+        <span className="workflow-agent-sync-label">助手同步中</span>
+      )}
       <div className="workflow-generator-preview" data-empty={!hasPreview}>
         <GenerationOverlay
           pending={loading}

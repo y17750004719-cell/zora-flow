@@ -820,21 +820,23 @@ describe("workflow editing and persistence", () => {
     show(emptyCanvas());
     const selection = screen.getByRole("button", { name: "选择 (V)" });
     const hand = screen.getByRole("button", { name: "拖拽画布 (H)" });
-    expect(screen.getAllByRole("button", { pressed: true })).toEqual([
-      selection,
-    ]);
+    const follow = screen.getByRole("button", { name: "跟随助手" });
+    const pressedTools = () =>
+      screen
+        .getAllByRole("button", { pressed: true })
+        .filter((button) => button !== follow);
+    expect(follow).toHaveAttribute("aria-pressed", "true");
+    expect(pressedTools()).toEqual([selection]);
 
     fireEvent.click(hand);
-    expect(screen.getAllByRole("button", { pressed: true })).toEqual([hand]);
+    expect(pressedTools()).toEqual([hand]);
     expect(flow.props.nodesDraggable).toBe(false);
 
     for (const name of ["图片生成", "视频生成"]) {
       const button = screen.getByRole("button", { name });
       fireEvent.click(button);
       expect(button).not.toHaveAttribute("aria-pressed");
-      expect(screen.getAllByRole("button", { pressed: true })).toEqual([
-        selection,
-      ]);
+      expect(pressedTools()).toEqual([selection]);
     }
     expect(flow.props.nodes).toHaveLength(2);
     expect(flow.props.nodesDraggable).toBe(true);
@@ -847,9 +849,7 @@ describe("workflow editing and persistence", () => {
         })),
       ),
     );
-    expect(screen.getAllByRole("button", { pressed: true })).toEqual([
-      selection,
-    ]);
+    expect(pressedTools()).toEqual([selection]);
     expect(
       screen.getByRole("button", { name: "图片素材" }),
     ).not.toHaveAttribute("aria-pressed");

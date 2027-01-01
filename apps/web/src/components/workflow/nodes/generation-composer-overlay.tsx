@@ -1,14 +1,20 @@
 "use client";
 import { ComposerBoundaryContext } from "@/components/canvas/composer-boundary";
+import { useToast } from "@/components/toast";
 import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { assetDownloadUrl } from "@/lib/local-media-url";
 import type { InternalNode } from "@xyflow/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MidjourneyActionBar } from "../midjourney/midjourney-action-bar";
 import { resolveNodeCompareSource } from "../utils/image-compare";
+import {
+  extractVideoFrameAt,
+  loadSameOriginVideoSource,
+} from "../utils/video-frame-extract";
 import { GenerationComposer } from "./generation-composer";
 import { SelectionToolbar } from "./selection-toolbar";
+import { VideoFramePickerDialog } from "./video-frame-picker-dialog";
 
 import { useNodeImageActions } from "../hooks/use-node-image-actions";
 import type { WorkflowNode } from "../types";
@@ -45,6 +51,7 @@ export function GenerationComposerOverlay({
     resolveIncomingImages,
     selectOutput,
     uploadAsset,
+    extractVideoFrame,
     appendImage,
   } = useWorkflowCanvas();
   const {
@@ -117,6 +124,71 @@ export function GenerationComposerOverlay({
   // Reset the local editor when selection or its submitted job changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: These identity changes invalidate the editor session.
   useEffect(() => setMjEditing(false), [node.id, node.data.jobId]);
+  const toast = useToast(true)?.toast;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [extractingFrame, setExtractingFrame] = useState(false);
+  const [frameError, setFrameError] = useState<string>();
+  const frameOperation = useRef<AbortController | null>(null);
+  const videoAssetId =
+    video && output?.mimeType.startsWith("video/") ? output.assetId : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A different selected asset invalidates this extraction.
+  useEffect(() => {
+    setPickerOpen(false);
+    setExtractingFrame(false);
+    setFrameError(undefined);
+    return () => {
+      frameOperation.current?.abort();
+      frameOperation.current = null;
+    };
+  }, [node.id, videoAssetId]);
+  const checkFrameCapacity = () => {
+    if (nodesRef.current.length >= 500) {
+      const message = "画布已达到 500 个节点，请先删除部分节点。";
+      if (toast) toast(message, "error");
+      else setFrameError(message);
+      return false;
+    }
+    return true;
+  };
+  const extractEdgeFrame = async (mode: "first" | "last") => {
+    if (
+      !output ||
+      !videoAssetId ||
+      !extractVideoFrame ||
+      frameOperation.current ||
+      !checkFrameCapacity()
+    )
+      return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    frameOperation.current = controller;
+    setExtractingFrame(true);
+    setFrameError(undefined);
+    let release: (() => void) | undefined;
+    try {
+      const source = await loadSameOriginVideoSource(
+        videoAssetId,
+        accessToken,
+        signal,
+      );
+      release = source.release;
+      const frame = await extractVideoFrameAt(source.url, mode, signal);
+      await extractVideoFrame(node.id, output, frame, signal);
+    } catch (error) {
+      if (!signal.aborted) {
+        const message =
+          error instanceof Error ? error.message : "视频抽帧失败，请重试。";
+        if (toast) toast(message, "error");
+        else setFrameError(message);
+      }
+    } finally {
+      release?.();
+      if (frameOperation.current === controller) {
+        frameOperation.current = null;
+        setExtractingFrame(false);
+      }
+    }
+  };
   if (composerBoundaryRef && !portalTarget) return null;
   const AddonNode = addonNodeTypes[node.type];
   return createPortal(
@@ -183,6 +255,17 @@ export function GenerationComposerOverlay({
               : undefined
           }
           video={video}
+          extractingFrame={extractingFrame || pickerOpen}
+          onExtractFirstFrame={() => void extractEdgeFrame("first")}
+          onExtractLastFrame={() => void extractEdgeFrame("last")}
+          onOpenFramePicker={
+            videoAssetId && extractVideoFrame
+              ? () => {
+                  if (!frameOperation.current && checkFrameCapacity())
+                    setPickerOpen(true);
+                }
+              : undefined
+          }
           minimal={activeMjOutput?.result.resultKind === "grid"}
           onMenuOpenChange={setMjMenuOpen}
           preference={preference}
@@ -238,6 +321,37 @@ export function GenerationComposerOverlay({
             handleSelectionAction(action, trigger, withFreshAsset, size)
           }
         />
+      )}
+      {pickerOpen && output && videoAssetId && extractVideoFrame && (
+        <VideoFramePickerDialog
+          key={videoAssetId}
+          assetId={videoAssetId}
+          accessToken={accessToken}
+          videoLabel={node.data.label}
+          onClose={() => setPickerOpen(false)}
+          onExtract={async (frame, signal) => {
+            try {
+              await extractVideoFrame(node.id, output, frame, signal);
+            } catch (error) {
+              if (!signal.aborted)
+                toast?.(
+                  error instanceof Error
+                    ? error.message
+                    : "视频抽帧失败，请重试。",
+                  "error",
+                );
+              throw error;
+            }
+          }}
+        />
+      )}
+      {frameError && (
+        <p
+          role="alert"
+          className="pointer-events-none absolute bottom-16 left-4 rounded-md bg-card p-2 text-sm text-foreground"
+        >
+          {frameError}
+        </p>
       )}
       <ImageToolEditorOverlays
         node={node}

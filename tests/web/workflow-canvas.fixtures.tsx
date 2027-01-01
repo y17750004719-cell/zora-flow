@@ -122,7 +122,14 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     return () => flow.connectionListeners.delete(listener);
   };
   const store = {
-    getState: () => ({ transform: [0, 0, 1], userSelectionActive: false }),
+    getState: () => ({
+      transform: [0, 0, 1],
+      userSelectionActive: flow.userSelectionActive,
+      nodes: flow.props.nodes ?? [],
+      nodeLookup: new Map(
+        (flow.props.nodes ?? []).map((node) => [node.id, node]),
+      ),
+    }),
     setState: () => {},
     subscribe: () => () => {},
   };

@@ -7,6 +7,7 @@ import { fetchWorkflowCanvas, saveWorkflowCanvas } from "@/lib/server-api";
 import type { Edge } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkflowCanvasProps, WorkflowNode } from "../types";
+import { createCanvasAgentWriteLock } from "../utils/agent-write-lock";
 import {
   type WorkflowConflictDraft,
   conflictDraftPrefix,
@@ -34,6 +35,7 @@ export function useWorkflowPersistence(
   acceptExternal?: (snapshot: GraphSnapshot) => void,
   layerHistoryAssetIds?: string[],
   onAgentNodesAdded?: (nodes: WorkflowNode[]) => void,
+  agentBusy = false,
 ) {
   const {
     nodes,
@@ -49,6 +51,32 @@ export function useWorkflowPersistence(
     setViewport,
     setBackgroundColor,
   } = graph;
+  const [agentLock] = useState(createCanvasAgentWriteLock);
+  const busyRef = useRef(agentBusy);
+  busyRef.current = agentBusy;
+  const [agentSyncNodeIds, setAgentSyncNodeIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const syncExpiry = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = syncExpiry.current;
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, []);
+  const markAgentSyncNodes = useCallback((nodes: WorkflowNode[]) => {
+    const ids = nodes.map(({ id }) => id);
+    setAgentSyncNodeIds((previous) => new Set([...previous, ...ids]));
+    const timer = window.setTimeout(() => {
+      syncExpiry.current.delete(timer);
+      setAgentSyncNodeIds((previous) => {
+        const remaining = new Set(previous);
+        for (const id of ids) remaining.delete(id);
+        return remaining;
+      });
+    }, 2600);
+    syncExpiry.current.add(timer);
+  }, []);
   const layerHistoryRef = useRef(layerHistoryAssetIds);
   layerHistoryRef.current = layerHistoryAssetIds;
   const onAgentNodesAddedRef = useRef(onAgentNodesAdded);
@@ -148,45 +176,64 @@ export function useWorkflowPersistence(
     nodes,
   );
   const sync = useCallback(async () => {
-    const { canvas: remote } = await fetchWorkflowCanvas(
-      accessToken,
-      canvas.id,
-    );
-    if (!mounted.current || remote.version <= versionRef.current) return;
-    const remoteContent = {
-      ...remote.content,
-      edges: normalizeWorkflowEdges(remote.content.edges, remote.content.nodes),
-    };
-    const content = mergeWorkflowRemote(
-      baseRef.current,
-      snapshot(),
-      remoteContent,
-    );
-    const previousIds = new Set(nodesRef.current.map((node) => node.id));
-    const nextNodes = reconcileWorkflowNodes(content.nodes, nodesRef.current);
-    const addedAgentNodes = nextNodes.filter(
-      (node) =>
-        !previousIds.has(node.id) &&
-        node.id.startsWith("agent-") &&
-        node.data.origin === "agent",
-    );
-    const nextEdges = content.edges as Edge[];
-    acceptExternal?.({ nodes: nextNodes, edges: nextEdges });
-    nodesRef.current = nextNodes;
-    edgesRef.current = nextEdges;
-    backgroundColorRef.current = content.backgroundColor;
-    setNodes(nextNodes);
-    setEdges(nextEdges);
-    if (!addedAgentNodes.length) {
-      viewportRef.current = content.viewport;
-      setViewport(content.viewport);
+    agentLock.beginWrite();
+    try {
+      const { canvas: remote } = await fetchWorkflowCanvas(
+        accessToken,
+        canvas.id,
+      );
+      if (!mounted.current || remote.version <= versionRef.current) return;
+      const remoteContent = {
+        ...remote.content,
+        edges: normalizeWorkflowEdges(
+          remote.content.edges,
+          remote.content.nodes,
+        ),
+      };
+      const local = snapshot();
+      let content: ReturnType<typeof snapshot>;
+      try {
+        content = mergeWorkflowRemote(baseRef.current, local, remoteContent);
+      } catch (error) {
+        captureConflict(local, versionRef.current);
+        throw error;
+      }
+      const previousIds = new Set(nodesRef.current.map((node) => node.id));
+      const nextNodes = reconcileWorkflowNodes(content.nodes, nodesRef.current);
+      const addedAgentNodes = nextNodes.filter(
+        (node) =>
+          !previousIds.has(node.id) &&
+          node.id.startsWith("agent-") &&
+          node.data.origin === "agent",
+      );
+      if (addedAgentNodes.length) agentLock.markPending();
+      const nextEdges = content.edges as Edge[];
+      acceptExternal?.({ nodes: nextNodes, edges: nextEdges });
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      backgroundColorRef.current = content.backgroundColor;
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      if (!addedAgentNodes.length) {
+        viewportRef.current = content.viewport;
+        setViewport(content.viewport);
+      }
+      setBackgroundColor(content.backgroundColor);
+      baseRef.current = remoteContent;
+      versionRef.current = remote.version;
+      setSavedSnapshot(workflowContentKey(remoteContent));
+      if (addedAgentNodes.length) {
+        markAgentSyncNodes(addedAgentNodes);
+        onAgentNodesAddedRef.current?.(addedAgentNodes);
+      }
+    } finally {
+      agentLock.clearPending();
+      agentLock.endWrite();
     }
-    setBackgroundColor(content.backgroundColor);
-    baseRef.current = remoteContent;
-    versionRef.current = remote.version;
-    setSavedSnapshot(workflowContentKey(remoteContent));
-    if (addedAgentNodes.length) onAgentNodesAddedRef.current?.(addedAgentNodes);
   }, [
+    agentLock,
+    captureConflict,
+    markAgentSyncNodes,
     accessToken,
     canvas.id,
     snapshot,
@@ -371,12 +418,18 @@ export function useWorkflowPersistence(
   // biome-ignore lint/correctness/useExhaustiveDependencies: Every persistent edit restarts the existing debounce.
   useEffect(() => {
     if (!dirty || restoredDraft) return;
-    const timer = window.setTimeout(
-      () => void persistContent(true).catch(() => undefined),
-      1500,
-    );
+    let timer: number;
+    const save = () => {
+      if (!agentLock.isLive() || busyRef.current) {
+        timer = window.setTimeout(save, 1500);
+        return;
+      }
+      // enqueue reports failures through saveError.
+      void persistContent(true).catch(() => undefined);
+    };
+    timer = window.setTimeout(save, 1500);
     return () => window.clearTimeout(timer);
-  }, [snapshotKey, dirty, persistContent, restoredDraft]);
+  }, [snapshotKey, dirty, persistContent, restoredDraft, agentLock]);
   useEffect(() => {
     if (beforeLeaveRef) beforeLeaveRef.current = flush;
     return () => {
@@ -394,6 +447,7 @@ export function useWorkflowPersistence(
   }, [dirty, nodes]);
   return {
     persistNow,
+    agentSyncNodeIds,
     syncRemote,
     flush,
     saveError,

@@ -46,6 +46,7 @@ import { useTextGeneration } from "./hooks/use-text-generation";
 import { useUncertainJobGuard } from "./hooks/use-uncertain-job-guard";
 import { useWebImageCanvasImport } from "./hooks/use-web-image-canvas-import";
 import { useWorkflowAddonHost } from "./hooks/use-workflow-addon-host";
+import { useWorkflowArrange } from "./hooks/use-workflow-arrange";
 import { useWorkflowCanvasInteractions } from "./hooks/use-workflow-canvas-interactions";
 import { useWorkflowGraph } from "./hooks/use-workflow-graph";
 import { useWorkflowHistory } from "./hooks/use-workflow-history";
@@ -66,6 +67,7 @@ import type {
 import { downloadConflictDraft } from "./utils/conflict-drafts";
 import { SelectedGenerationComposer, nodeTypes } from "./utils/node-registry";
 import { createPreviewQualityController } from "./utils/preview-quality";
+import { formatFrameTimecode } from "./utils/video-frame-extract";
 import { computeCanvasVisibleBounds } from "./utils/visible-bounds";
 import { WorkflowCanvasStatusAlertPanel } from "./workflow-canvas-overlays";
 import { WorkflowCanvasContext } from "./workflow-context";
@@ -202,7 +204,32 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const nodesInitialized = useNodesInitialized();
   const [previewQuality] = useState(createPreviewQualityController);
   const [nodeDragging, setNodeDragging] = useState(false);
-  const { focusNode, ...viewportMotionHandlers } = useWorkflowViewportMotion(
+  const [followAgent, setFollowAgent] = useState(true);
+  const [agentBusy, setAgentBusy] = useState(false);
+  useEffect(() => {
+    try {
+      setFollowAgent(
+        window.localStorage.getItem("zora:canvas:follow-agent") !== "false",
+      );
+    } catch (error) {
+      console.warn("无法读取跟随助手偏好", error);
+    }
+  }, []);
+  const toggleFollowAgent = useCallback(() => {
+    const next = !followAgent;
+    setFollowAgent(next);
+    try {
+      window.localStorage.setItem("zora:canvas:follow-agent", String(next));
+    } catch (error) {
+      console.warn("无法保存跟随助手偏好", error);
+    }
+  }, [followAgent]);
+  const {
+    focusNode,
+    scheduleAgentFocus,
+    isInteracting: _isInteracting,
+    ...viewportMotionHandlers
+  } = useWorkflowViewportMotion(
     canvasPasteTargetRef,
     reducedMotion,
     (viewport) => {
@@ -211,16 +238,18 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     },
     () => previewQuality.start(),
     rightInset,
+    followAgent,
   );
   const onAgentNodesAdded = useCallback(
     (added: WorkflowNode[]) => {
       const latest = added.at(-1);
-      if (latest) focusNode(latest);
+      if (latest) scheduleAgentFocus(latest);
     },
-    [focusNode],
+    [scheduleAgentFocus],
   );
   useEdgeBoxSelection(graph.setEdges);
   const history = useWorkflowHistory(graph);
+  const { alignSelected, arrangeSelected } = useWorkflowArrange(graph, history);
   const [editingTextNodeId, setEditingTextNode] = useState<string | null>(null);
   useEffect(() => {
     if (
@@ -273,6 +302,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   );
   const {
     persistNow,
+    agentSyncNodeIds,
     syncRemote,
     flush,
     saveError,
@@ -288,6 +318,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     history.acceptExternal,
     history.layerHistoryAssetIds,
     onAgentNodesAdded,
+    agentBusy,
   );
 
   const guardBeforeLeave = editor?.guardBeforeLeave;
@@ -309,6 +340,73 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const { selectOutput } = useWorkflowMedia(graph);
   const { uploadImage, uploadAsset, appendImage, insertPersistedImageNode } =
     useWorkflowUpload(props, graph, history.commit, rightInset);
+  const extractVideoFrame = useCallback<
+    NonNullable<WorkflowCanvasContextValue["extractVideoFrame"]>
+  >(
+    async (nodeId, output, { blob, width, height, timeSeconds }, signal) => {
+      const verifyTarget = () => {
+        signal.throwIfAborted();
+        if (nodesRef.current.length >= 500)
+          throw new Error("画布已达到 500 个节点，请先删除部分节点。");
+        const source = nodesRef.current.find(({ id }) => id === nodeId);
+        if (
+          source?.type !== "video-generator" ||
+          !source.data.outputs?.some(
+            ({ id, assetId }) => id === output.id && assetId === output.assetId,
+          )
+        )
+          throw new Error("视频素材已切换或移除，请重新选取视频。");
+        if (graph.edgesRef.current.length >= 2000)
+          throw new Error("画布连线已达到上限，请先删除部分连线。");
+      };
+      verifyTarget();
+      const timecode = formatFrameTimecode(timeSeconds);
+      const fileName = `视频帧-${timecode.replace(":", "-")}.${blob.type === "image/webp" ? "webp" : "png"}`;
+      const assetId = await uploadAsset(
+        new File([blob], fileName, { type: blob.type }),
+        signal,
+      );
+      verifyTarget();
+      history.commit();
+      const id = appendImage(
+        nodeId,
+        {
+          label: `视频帧 ${timecode}`,
+          assetId,
+          fileName,
+          mimeType: blob.type,
+          aspectRatio: `${width}:${height}`,
+          status: "idle",
+        },
+        "image-input",
+        32,
+      );
+      const edge: Edge = {
+        id: crypto.randomUUID(),
+        source: nodeId,
+        sourceHandle: "frame",
+        target: id,
+        targetHandle: "lineage",
+      };
+      const nextEdges = [...graph.edgesRef.current, edge];
+      graph.edgesRef.current = nextEdges;
+      setEdges(nextEdges);
+      history.commit();
+      const node = nodesRef.current.find((item) => item.id === id);
+      if (node) focusNode(node);
+      await persistNow();
+    },
+    [
+      appendImage,
+      focusNode,
+      graph.edgesRef,
+      history.commit,
+      nodesRef,
+      persistNow,
+      setEdges,
+      uploadAsset,
+    ],
+  );
   const runImageActionBase = useImageAction(
     { ...props, syncRemote },
     graph,
@@ -720,6 +818,10 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
   const contextValue = useMemo<WorkflowCanvasContextValue>(
     () => ({
       accessToken,
+      alignSelected,
+      arrangeSelected,
+      extractVideoFrame,
+      ...(agentBusy ? { agentSyncNodeIds } : {}),
       ...(openPhotoCraft ? { editInPhotoCraft } : {}),
       canvas,
       nodesRef: graph.nodesRef,
@@ -773,6 +875,11 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     }),
     [
       accessToken,
+      alignSelected,
+      arrangeSelected,
+      extractVideoFrame,
+      agentBusy,
+      agentSyncNodeIds,
       editInPhotoCraft,
       openPhotoCraft,
       canvas,
@@ -1155,12 +1262,15 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
           </output>
         )}
         <WorkflowViewportControls
+          followAgent={followAgent}
+          onToggleFollowAgent={toggleFollowAgent}
           rightInset={rightInset}
           controlsRef={bottomBarControlsRef}
           backgroundColor={backgroundColor}
           onBackgroundColorChange={setBackgroundColor}
         />
         <WorkflowWorkspaceChrome
+          onAgentBusyChange={setAgentBusy}
           addedWebImages={addedWebImages}
           onAddWebImageToCanvas={handleAddWebImageToCanvas}
           props={props}

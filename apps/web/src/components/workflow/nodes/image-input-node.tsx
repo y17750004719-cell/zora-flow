@@ -27,7 +27,8 @@ export function ImageInputNode({
 }: NodeProps<WorkflowNode>) {
   const [failedAssetId, setFailedAssetId] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
-  const { uploadImage, updateNodeData, runImageAction } = useWorkflowCanvas();
+  const { uploadImage, updateNodeData, runImageAction, agentSyncNodeIds } =
+    useWorkflowCanvas();
   const defaultSize = getImageDisplayDimensions(data.aspectRatio ?? "1:1");
   const size = useNodeAuthoritativeSize(
     id,
@@ -82,6 +83,7 @@ export function ImageInputNode({
   return (
     <WorkflowNodeFrame
       data-node-kind="image-input"
+      data-agent-syncing={agentSyncNodeIds?.has(id) || undefined}
       style={size}
       header={
         <WorkflowNodeLabel
@@ -170,6 +172,10 @@ export function ImageInputNode({
           />
         </div>
       )}
+      {agentSyncNodeIds?.has(id) && (
+        <span className="workflow-agent-sync-label">助手同步中</span>
+      )}
+      <WorkflowPort type="target" id="lineage" connectable={false} hidden />
       <WorkflowPort type="source" id="image" title="输出图片" />
     </WorkflowNodeFrame>
   );

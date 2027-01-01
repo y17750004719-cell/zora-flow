@@ -87,6 +87,7 @@ export async function uploadFile(
   file: File,
   projectId?: string,
   canvasId?: string,
+  signal?: AbortSignal,
 ): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -101,6 +102,7 @@ export async function uploadFile(
     method: "POST",
     headers: authHeaders(accessToken),
     body: formData,
+    ...(signal ? { signal } : {}),
   });
 }
 

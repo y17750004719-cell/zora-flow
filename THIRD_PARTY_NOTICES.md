@@ -121,3 +121,14 @@ The Codex and ACP event mappers and native chat tool summary and tool line also 
 - [PhotoCraft v0.20.2](https://github.com/storytold/photocraft/tree/7c12f647150f8e7b2e07718f7993b1fcaa57fefe) supplies the editor engine under MIT OR Apache-2.0. The archive includes the original `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md` and all per-asset license files from the upstream bundle.
 - [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) ships unchanged in the editor bundle for offline Chinese text. Its SIL Open Font License 1.1 is retained in `fonts/OFL.txt`.
 - The Phase E selection fill adapts Atelier’s `fill.ts` to `apps/server/src/features/editors/photocraft-fill-image.ts` and `apps/web/src/lib/photocraft/fill-geometry.ts`. Atelier’s `PhotoCraftFillBar.tsx` informs `apps/web/src/components/editors/photocraft-fill-bar.tsx`, `apps/web/src/components/editors/photocraft-fill-progress.tsx`, and their styles in `apps/web/src/app/globals.css`. The Zora relay in `integrations/photocraft/bridge/photocraft-bridge.js` forwards Atelier’s fill protocol from the same pinned MIT revision.
+
+Canvas workflow adaptations use [Atelier Canvas @ 7119127ddabfbdb87dcce78c0bacb833fa6b9521](https://github.com/zhengxinlan1995-code/Atelier-Canvas/tree/7119127ddabfbdb87dcce78c0bacb833fa6b9521), MIT License, Copyright (c) 2026 桥豆麻衣酱工作室 (Atelier Canvas Contributors). The full MIT text is preserved in the license above.
+
+| Atelier Canvas source | Zora file under `apps/web/src/components/workflow/` |
+| --- | --- |
+| `src/utils/canvasAlignment.ts` | `utils/canvas-alignment.ts` |
+| `src/app/canvasNodes/useCanvasArrangeCommands.ts` | `hooks/use-workflow-arrange.ts` |
+| `src/components/UI/AlignPanel.tsx` | `nodes/multi-selection-compare-bar.tsx` (icon mapping) |
+| `src/app/canvasAgent/canvasAgentViewportFlight.ts` | `utils/agent-viewport-flight.ts` |
+| `src/app/canvasAgent/canvasAgentWriteLock.ts` | `utils/agent-write-lock.ts` |
+| `src/features/videoFrames/videoFramesRuntime.ts` | `utils/video-frame-extract.ts` |

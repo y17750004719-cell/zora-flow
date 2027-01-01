@@ -15,6 +15,7 @@ import type { ImageUpscaleResolution } from "@zora/shared";
 import {
   Check,
   Download,
+  Film,
   MoreHorizontal,
   Settings2,
   SplitSquareHorizontal,
@@ -63,8 +64,16 @@ export function SelectionToolbar({
   upscaleApiMenu,
   minimal = false,
   onMenuOpenChange,
+  onExtractFirstFrame,
+  onExtractLastFrame,
+  onOpenFramePicker,
+  extractingFrame,
 }: {
   minimal?: boolean;
+  onExtractFirstFrame?: (() => void) | undefined;
+  onExtractLastFrame?: (() => void) | undefined;
+  onOpenFramePicker?: (() => void) | undefined;
+  extractingFrame?: boolean;
   onMenuOpenChange?: ((open: boolean) => void) | undefined;
   x: number;
   top: number;
@@ -161,6 +170,7 @@ export function SelectionToolbar({
     <div
       role="toolbar"
       aria-label={video ? "视频工具" : "图片工具"}
+      data-workflow-neutral-menu={video ? "" : undefined}
       className="nodrag nopan nowheel pointer-events-auto absolute z-[101] flex w-max max-w-[calc(100vw-24px)] items-center gap-1 rounded-xl border border-border bg-card/95 px-1 shadow-card backdrop-blur-lg motion-safe:transition-opacity"
       style={{
         left: x,
@@ -169,7 +179,15 @@ export function SelectionToolbar({
         transform: "translateX(-50%)",
       }}
       onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (
+          video &&
+          (event.metaKey || event.ctrlKey) &&
+          ["d", "z"].includes(event.key.toLowerCase())
+        )
+          return;
+        event.stopPropagation();
+      }}
       onWheel={(event) => event.stopPropagation()}
     >
       {video ? (
@@ -190,6 +208,35 @@ export function SelectionToolbar({
                 </button>
               ))}
             </div>
+          )}
+          {onOpenFramePicker && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={blocked || extractingFrame}
+                className={`${control} w-auto gap-1 px-1.5 text-xs`}
+              >
+                <Film size={15} aria-hidden="true" />
+                {extractingFrame ? "正在抽帧…" : "抽帧"}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                data-workflow-neutral-menu=""
+                collisionBoundary={collisionBoundary}
+                positionerClassName="z-[110]"
+                className="motion-reduce:animate-none"
+                align="center"
+                sideOffset={6}
+              >
+                <DropdownMenuItem onClick={onExtractFirstFrame}>
+                  提取首帧
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onExtractLastFrame}>
+                  提取尾帧
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onOpenFramePicker}>
+                  时间轴精准抽帧…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           <a
             className={control}

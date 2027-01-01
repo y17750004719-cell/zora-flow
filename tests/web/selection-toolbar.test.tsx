@@ -5,6 +5,31 @@ import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
 
+it("keeps video download and exposes three neutral frame commands", async () => {
+  const onExtractFirstFrame = vi.fn();
+  render(
+    <SelectionToolbar
+      {...position}
+      {...callbacks}
+      video
+      preference={{ pinned: [], showNames: false }}
+      onExtractFirstFrame={onExtractFirstFrame}
+      onExtractLastFrame={vi.fn()}
+      onOpenFramePicker={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("link", { name: "下载视频" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "抽帧" }));
+  const first = await screen.findByRole("menuitem", { name: "提取首帧" });
+  expect(first.closest("[data-workflow-neutral-menu]")).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "提取尾帧" })).toBeTruthy();
+  expect(
+    screen.getByRole("menuitem", { name: "时间轴精准抽帧…" }),
+  ).toBeTruthy();
+  fireEvent.click(first);
+  expect(onExtractFirstFrame).toHaveBeenCalledOnce();
+});
+
 const callbacks = {
   onAction: vi.fn(),
   onSelectOutput: vi.fn(),

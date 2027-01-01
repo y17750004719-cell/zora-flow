@@ -113,6 +113,19 @@ export type PreparedImageAction = Awaited<
 >;
 
 export type WorkflowCanvasContextValue = {
+  alignSelected?: ReturnType<
+    typeof import("./hooks/use-workflow-arrange").useWorkflowArrange
+  >["alignSelected"];
+  arrangeSelected?: ReturnType<
+    typeof import("./hooks/use-workflow-arrange").useWorkflowArrange
+  >["arrangeSelected"];
+  agentSyncNodeIds?: ReadonlySet<string>;
+  extractVideoFrame?: (
+    nodeId: string,
+    output: WorkflowOutput,
+    frame: import("./utils/video-frame-extract").CapturedVideoFrame,
+    signal: AbortSignal,
+  ) => Promise<void>;
   accessToken: string;
   editInPhotoCraft?: (assetId: string, mimeType: string, label: string) => void;
   canvas: WorkflowCanvasDetail;

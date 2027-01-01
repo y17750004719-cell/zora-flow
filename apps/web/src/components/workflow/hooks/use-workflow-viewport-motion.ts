@@ -6,6 +6,7 @@ import {
 } from "@xyflow/react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import type { WorkflowNode } from "../types";
+import { createAgentViewportFlight } from "../utils/agent-viewport-flight";
 import { createViewportMotion } from "../utils/viewport-motion";
 
 const WHEEL_ZOOM_OPTIONS = { dampingMs: 28, maxDurationMs: 180 };
@@ -22,6 +23,7 @@ export function useWorkflowViewportMotion(
   onSettled: (viewport: Viewport) => void,
   onStarted?: () => void,
   rightInset = 0,
+  followAgent = true,
 ) {
   const flow = useReactFlow();
   const store = useStoreApi();
@@ -59,6 +61,9 @@ export function useWorkflowViewportMotion(
     [commit],
   );
   const pan = useRef<{ viewport: Viewport; time: number }[] | null>(null);
+  const pointers = useRef(new Set<number>());
+  const wheelUntil = useRef(0);
+  const agentFlying = useRef(false);
   const focusNode = useCallback(
     (
       node: Pick<WorkflowNode, "position" | "width" | "height" | "measured">,
@@ -98,6 +103,47 @@ export function useWorkflowViewportMotion(
     [commit, containerRef, motion, reducedMotion, rightInset, start],
   );
 
+  const focusOptions = useRef({ followAgent, focusNode });
+  focusOptions.current = { followAgent, focusNode };
+  const isInteracting = useCallback(() => {
+    const state = store.getState();
+    return (
+      pointers.current.size > 0 ||
+      pan.current !== null ||
+      (motion.running && !following.current) ||
+      performance.now() < wheelUntil.current ||
+      state.userSelectionActive ||
+      state.nodes.some((node) => node.dragging || node.resizing)
+    );
+  }, [motion, store]);
+  const flight = useMemo(
+    () =>
+      createAgentViewportFlight<string>({
+        start(id) {
+          const node = store.getState().nodeLookup.get(id);
+          if (!node) return;
+          focusOptions.current.focusNode(node);
+          agentFlying.current = following.current;
+        },
+        isInteracting,
+        isEnabled: () => focusOptions.current.followAgent,
+        setTimer: (callback, delay) => window.setTimeout(callback, delay),
+        clearTimer: (timer) => window.clearTimeout(timer),
+      }),
+    [isInteracting, store],
+  );
+  useEffect(() => () => flight.cancel(), [flight]);
+  useEffect(() => {
+    if (followAgent) return;
+    flight.cancel();
+    if (agentFlying.current && following.current) motion.stop();
+    agentFlying.current = false;
+  }, [flight, followAgent, motion]);
+  const scheduleAgentFocus = useCallback(
+    (node: WorkflowNode) => flight.schedule(node.id),
+    [flight],
+  );
+
   useEffect(() => {
     // Match the 40 px handle hit area even when the canvas is zoomed out.
     store.setState({ connectionRadius: 40 / store.getState().transform[2] });
@@ -114,7 +160,29 @@ export function useWorkflowViewportMotion(
       motion.stop();
       pan.current = null;
     };
-    const interruptFollow = () => {
+    const pointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && container.contains(event.target))
+        pointers.current.add(event.pointerId);
+      stop();
+    };
+    const pointerUp = (event: PointerEvent) =>
+      pointers.current.delete(event.pointerId);
+    const blur = () => {
+      pointers.current.clear();
+      stop();
+    };
+    const interruptFollow = (event: WheelEvent) => {
+      if (
+        event.target instanceof Element &&
+        container.contains(event.target) &&
+        event.target.closest(".react-flow") &&
+        !event.target.closest(
+          ".nowheel, input, textarea, select, [contenteditable]",
+        )
+      ) {
+        wheelUntil.current =
+          performance.now() + WHEEL_ZOOM_OPTIONS.maxDurationMs;
+      }
       if (following.current) stop();
     };
     const wheel = (event: WheelEvent) => {
@@ -162,18 +230,23 @@ export function useWorkflowViewportMotion(
       passive: false,
     });
     // Stop before hit testing a node, edge or toolbar action against a moving canvas.
-    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("pointerdown", pointerDown, true);
+    window.addEventListener("pointerup", pointerUp, true);
+    window.addEventListener("pointercancel", pointerUp, true);
     window.addEventListener("keydown", stop, true);
-    window.addEventListener("blur", stop);
+    window.addEventListener("blur", blur);
     window.addEventListener("wheel", interruptFollow, {
       capture: true,
       passive: true,
     });
     return () => {
       container.removeEventListener("wheel", wheel, true);
-      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("pointerdown", pointerDown, true);
+      window.removeEventListener("pointerup", pointerUp, true);
+      window.removeEventListener("pointercancel", pointerUp, true);
+      pointers.current.clear();
       window.removeEventListener("keydown", stop, true);
-      window.removeEventListener("blur", stop);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("wheel", interruptFollow, true);
       motion.stop(false);
       following.current = false;
@@ -253,5 +326,12 @@ export function useWorkflowViewportMotion(
     [commit, motion, reducedMotion],
   );
 
-  return { onMoveStart, onMove, onMoveEnd, focusNode };
+  return {
+    onMoveStart,
+    onMove,
+    onMoveEnd,
+    focusNode,
+    scheduleAgentFocus,
+    isInteracting,
+  };
 }

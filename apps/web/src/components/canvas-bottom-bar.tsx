@@ -1,5 +1,6 @@
 "use client";
 
+import { LocateFixed } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import type { Ref } from "react";
 import { CanvasBackgroundPicker } from "./canvas-background-picker";
@@ -85,6 +86,8 @@ export function CanvasBottomBarControls({
   filesOpen = false,
   onToggleFiles,
   leftPanelOpen = false,
+  followAgent,
+  onToggleFollowAgent,
 }: {
   zoom: number;
   controlsRef?: Ref<HTMLDivElement>;
@@ -99,6 +102,8 @@ export function CanvasBottomBarControls({
   filesOpen?: boolean;
   onToggleFiles?: () => void;
   leftPanelOpen?: boolean;
+  followAgent?: boolean;
+  onToggleFollowAgent?: () => void;
 }) {
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const zoomBtnRef = useRef<HTMLButtonElement>(null);
@@ -205,6 +210,22 @@ export function CanvasBottomBarControls({
         >
           <PlusIcon className="h-3.5 w-3.5" />
         </button>
+        {onToggleFollowAgent && followAgent !== undefined && (
+          <>
+            <span className="mx-1 h-3 w-px bg-border" />
+            <button
+              type="button"
+              data-workflow-neutral-menu=""
+              aria-pressed={followAgent}
+              title="跟随助手：开启/暂停自动聚焦助手新增节点"
+              onClick={onToggleFollowAgent}
+              className={`flex h-7 items-center gap-1 rounded-full px-2 text-xs hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${followAgent ? "bg-foreground/10 text-foreground" : "text-muted-foreground"}`}
+            >
+              <LocateFixed size={14} aria-hidden="true" />
+              跟随助手
+            </button>
+          </>
+        )}
       </div>
 
       {/* ── Zoom preset popover ── */}

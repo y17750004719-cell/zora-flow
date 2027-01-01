@@ -28,7 +28,7 @@ const reasoningEfforts = [
 ] as const;
 
 const GRID_GAP = 64;
-const COLLISION_PADDING = 24;
+const COLLISION_PADDING = 32;
 const ERASE_GAP = 32;
 const BATCH_MAX_COLUMNS = 4;
 const BATCH_MAX_ROW_WIDTH = 1800;
@@ -36,7 +36,14 @@ const FALLBACK_VIEWPORT_WIDTH = 960;
 const FALLBACK_VIEWPORT_HEIGHT = 640;
 
 function getNodeSize(node: WorkflowCanvasNode) {
-  return { width: node.width ?? 400, height: node.height ?? 400 };
+  const width = node.width ?? (node.type === "text" ? 280 : 400);
+  const defaultHeight =
+    node.type === "text"
+      ? 160
+      : node.type === "video-generator"
+        ? Math.round((width * 9) / 16)
+        : 400;
+  return { width, height: node.height ?? defaultHeight };
 }
 
 type NodeRect = { x: number; y: number; width: number; height: number };
@@ -179,10 +186,19 @@ function generatedMediaPosition(
     ...getNodeSize(node),
     node,
   }));
-  if (placement?.run_id) {
-    const batch = rects.filter(
-      ({ node }) => node.data.originRunId === placement.run_id,
-    );
+  if (placement?.run_id || !placement?.reference_asset_ids?.length) {
+    // Without a run ID, continue the contiguous Agent batch at the end of the graph.
+    const batch = placement?.run_id
+      ? rects.filter(({ node }) => node.data.originRunId === placement.run_id)
+      : rects.slice(
+          rects.reduce(
+            (start, { node }, index) =>
+              node.data.origin !== "agent" || node.data.originRunId
+                ? index + 1
+                : start,
+            0,
+          ),
+        );
     const first = batch[0];
     const anchor = batch.at(-1);
     if (first && anchor) {
@@ -203,7 +219,11 @@ function generatedMediaPosition(
       let x = anchor.x + anchor.width + GRID_GAP;
       let y = anchor.y;
       let columns = row.length;
-      while (true) {
+      for (
+        let attempt = 0;
+        attempt < rects.length * 2 + BATCH_MAX_COLUMNS;
+        attempt++
+      ) {
         if (columns >= BATCH_MAX_COLUMNS || x + size.width > rowRight) {
           x = baseX;
           const nextY = rowBottom + GRID_GAP;
@@ -369,7 +389,7 @@ export function createGeneratedWorkflowNode(
             height: result.height * scale,
           },
           rect,
-          0,
+          COLLISION_PADDING,
         )
       )
         position.y = rect.y + rect.height + ERASE_GAP;

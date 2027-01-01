@@ -226,13 +226,18 @@ export function useWorkflowUpload(
   );
 
   const uploadAsset = useCallback(
-    async (file: File) =>
-      (await uploadFile(accessToken, file, canvas.projectId, canvas.id)).asset
-        .id,
+    async (file: File, signal?: AbortSignal) =>
+      (await uploadFile(accessToken, file, canvas.projectId, canvas.id, signal))
+        .asset.id,
     [accessToken, canvas.projectId, canvas.id],
   );
   const appendImage = useCallback(
-    (sourceId: string, data: WorkflowNode["data"], type = "image-input") => {
+    (
+      sourceId: string,
+      data: WorkflowNode["data"],
+      type = "image-input",
+      gap = 0,
+    ) => {
       const source = nodesRef.current.find((node) => node.id === sourceId);
       if (!source) throw new Error("原图节点已不存在。");
       if (nodesRef.current.length >= 500)
@@ -245,12 +250,24 @@ export function useWorkflowUpload(
         y: source.position.y,
       };
       const size = getImageDisplayDimensions(data.aspectRatio ?? "1:1");
-      moveBelowOverlappingNodes(position, size, nodesRef.current);
       const id = crypto.randomUUID();
-      const next = [
-        ...nodesRef.current,
-        { id, type, position, data, ...(type === "layer-frame" ? size : {}) },
-      ];
+      const node = constrainGenerationDimensions({
+        id,
+        type,
+        position,
+        data,
+        ...(type === "layer-frame" ? size : {}),
+      });
+      moveBelowOverlappingNodes(
+        position,
+        {
+          width: node.width ?? size.width,
+          height: node.height ?? size.height,
+        },
+        nodesRef.current,
+        gap,
+      );
+      const next = [...nodesRef.current, node];
       nodesRef.current = next;
       setNodes(next);
       return id;

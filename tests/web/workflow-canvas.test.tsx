@@ -343,7 +343,9 @@ it("follows the latest newly synced Agent node and saves the settled viewport", 
   expect(flow.setViewport).not.toHaveBeenCalled();
   expect(screen.getByText("未保存")).toBeInTheDocument();
 
-  await advance(16);
+  await advance(99);
+  expect(flow.setViewport).not.toHaveBeenCalled();
+  await advance(17);
   const firstFrame = flow.getViewport();
   expect(firstFrame.x).toBeLessThan(current.x);
   expect(firstFrame.x).toBeGreaterThan(0);

@@ -173,21 +173,27 @@ export function isValidWorkflowConnection(
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const source = nodesById.get(connection.source);
   const target = nodesById.get(connection.target);
+  if (!source || !target || source.id === target.id) return false;
+  const incoming = edges.filter((edge) => edge.target === target.id);
+  if (source.type === "video-generator" || target.type === "image-input") {
+    return (
+      source.type === "video-generator" &&
+      target.type === "image-input" &&
+      connection.sourceHandle === "frame" &&
+      connection.targetHandle === "lineage" &&
+      incoming.length === 0 &&
+      !wouldCreateCycle(edges, source.id, target.id)
+    );
+  }
   if (
-    !source ||
-    !target ||
-    source.id === target.id ||
     source.type === OPEN_PENCIL_NODE_TYPE ||
     target.type === OPEN_PENCIL_NODE_TYPE ||
     source.type === PHOTOCRAFT_NODE_TYPE ||
     target.type === PHOTOCRAFT_NODE_TYPE ||
     source.type === "image-preview" ||
-    source.type === "video-generator" ||
-    target.type === "image-input" ||
     target.type === "layer-frame"
   )
     return false;
-  const incoming = edges.filter((edge) => edge.target === target.id);
   if (
     target.type === "midjourney-result" &&
     (connection.targetHandle !== "lineage" ||
@@ -296,18 +302,26 @@ export function isValidWorkflowConnection(
     })()
   )
     return false;
-  const pending = [target.id];
+  return !wouldCreateCycle(edges, source.id, target.id);
+}
+
+function wouldCreateCycle(
+  edges: readonly { source: string; target: string }[],
+  sourceId: string,
+  targetId: string,
+): boolean {
+  const pending = [targetId];
   const visited = new Set<string>();
   while (pending.length) {
     const id = pending.pop() as string;
-    if (id === source.id) return false;
+    if (id === sourceId) return true;
     if (visited.has(id)) continue;
     visited.add(id);
     pending.push(
       ...edges.filter((edge) => edge.source === id).map((edge) => edge.target),
     );
   }
-  return true;
+  return false;
 }
 
 export type WorkflowConnectionDescriptor = {
