@@ -592,6 +592,7 @@ describe("workflow editing and persistence", () => {
         JSON.stringify({
           pinned: pinned ? ["download", "decompose"] : ["download"],
           seen: [
+            "markers",
             "cutout",
             "erase",
             "repaint",

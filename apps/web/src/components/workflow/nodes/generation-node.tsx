@@ -11,6 +11,7 @@ import { useNodeAuthoritativeSize } from "../hooks/use-sync-node-handle-internal
 import { workflowVideoSrc } from "../hooks/use-workflow-media";
 import type { WorkflowNode } from "../types";
 import { useWorkflowCanvas } from "../workflow-context";
+import { ImageMarkerBadges } from "./image-marker-editor";
 import {
   WorkflowNodeFrame,
   WorkflowNodeResizer,
@@ -228,6 +229,12 @@ export function GenerationFrame({
               className="h-full w-full object-contain"
             />
           ) : null}
+          {!isVideoOutput && activeOutput?.mimeType.startsWith("image/") && (
+            <ImageMarkerBadges
+              data={data}
+              aspectRatio={`${activeOutput.width}:${activeOutput.height}`}
+            />
+          )}
         </GenerationOverlay>
       </div>
       {selected && (!isVideoOutput || !isVideo) && (

@@ -1,4 +1,5 @@
 import { SelectionToolbar } from "@/components/workflow/nodes/selection-toolbar";
+import { defaultSelectionTools } from "@/components/workflow/utils/selection-tools";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
@@ -51,6 +52,9 @@ it("downloads SVG through the pinned link and disables raster actions", () => {
           "expand",
           "upscale",
           "decompose",
+          "markers",
+          "relight",
+          "multiangle",
           "download",
         ],
         showNames: false,
@@ -60,7 +64,17 @@ it("downloads SVG through the pinned link and disables raster actions", () => {
   expect(
     screen.getByRole("link", { name: "下载图片" }).getAttribute("download"),
   ).toBe("image.svg");
-  for (const name of ["抠图", "擦除", "重绘", "扩图", "高清", "拆图层"]) {
+  for (const name of [
+    "抠图",
+    "擦除",
+    "重绘",
+    "扩图",
+    "高清",
+    "拆图层",
+    "打点",
+    "打光",
+    "多角度",
+  ]) {
     const button = screen.getByRole<HTMLButtonElement>("button", { name });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
@@ -131,4 +145,34 @@ it("server-renders the API resolution submenu without browser globals", () => {
       />,
     ),
   ).not.toThrow();
+});
+
+it("pins nine default image tools and invokes independent neutral overflow commands", async () => {
+  const onMarkers = vi.fn();
+  const onRelight = vi.fn();
+  const onMultiAngle = vi.fn();
+  render(
+    <SelectionToolbar
+      {...position}
+      {...callbacks}
+      preference={defaultSelectionTools}
+      onMarkers={onMarkers}
+      onRelight={onRelight}
+      onMultiAngle={onMultiAngle}
+    />,
+  );
+  const toolbar = screen.getByRole("toolbar", { name: "图片工具" });
+  expect(toolbar.hasAttribute("data-workflow-neutral-menu")).toBe(true);
+  expect(defaultSelectionTools.pinned).toHaveLength(9);
+  fireEvent.click(screen.getByRole("button", { name: "打点" }));
+  expect(onMarkers).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "打光" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "更多工具" }));
+  const relight = await screen.findByRole("menuitem", { name: "打光" });
+  expect(relight.closest("[data-workflow-neutral-menu]")).toBeTruthy();
+  fireEvent.click(relight);
+  expect(onRelight).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "更多工具" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "多角度" }));
+  expect(onMultiAngle).toHaveBeenCalledOnce();
 });

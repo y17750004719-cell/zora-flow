@@ -90,6 +90,7 @@ it("migrates the toolbar once and respects unpinning", () => {
       "cutout",
       "upscale",
       "decompose",
+      "markers",
       "download",
     ]);
     act(() =>

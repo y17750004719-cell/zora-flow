@@ -42,6 +42,10 @@ export type UpscalePanelState = {
   nodeId: string;
   error?: string;
 };
+export type VisualToolMode = {
+  kind: "markers" | "relight" | "multiangle";
+  assetId: string;
+};
 export type RegionEditState = {
   operation: Exclude<ImageAction, "decompose" | "upscale">;
   assetId: string;
@@ -82,6 +86,9 @@ export function useNodeImageActions(
     upscalePanelState?.nodeId === node.id ? upscalePanelState : undefined;
   const { lastResolution, saveLastResolution } = useLastUpscaleResolution();
   const [editor, setEditor] = useState<{ assetId: string }>();
+  const [visualToolState, setVisualToolState] = useState<
+    VisualToolMode & { nodeId: string; selectionAssetId: string | undefined }
+  >();
   const [mjMenuOpen, setMjMenuOpen] = useState(false);
   const [comparison, setComparison] = useState<
     | import("@/components/chat/image-compare-lightbox").ImageComparePair
@@ -456,6 +463,31 @@ export function useNodeImageActions(
   const toolbarAssetId = video
     ? output?.assetId
     : (image?.assetId ?? compositeFrame?.data.assetId);
+  const visualToolMode =
+    !hideToolbar &&
+    !nodeBlock.blocked &&
+    visualToolState?.nodeId === node.id &&
+    visualToolState.selectionAssetId === toolbarAssetId
+      ? visualToolState
+      : undefined;
+  useEffect(() => {
+    if (visualToolState && !visualToolMode) setVisualToolState(undefined);
+  }, [visualToolMode, visualToolState]);
+  function setVisualToolMode(next?: VisualToolMode) {
+    if (next) {
+      setEditor(undefined);
+      setRegionEdit(undefined);
+      setDecompositionAssetId(undefined);
+      setUpscalePanel(undefined);
+      setSettings(undefined);
+      setComparison(undefined);
+    }
+    setVisualToolState(
+      next
+        ? { ...next, nodeId: node.id, selectionAssetId: next.assetId }
+        : undefined,
+    );
+  }
   async function withFreshAsset(
     consume: (assetId: string) => void | Promise<void>,
   ) {
@@ -498,6 +530,7 @@ export function useNodeImageActions(
   const showSelectionToolbar =
     inViewport &&
     !editor &&
+    !visualToolMode &&
     !regionEdit &&
     !decompositionAssetId &&
     !upscalePanel &&
@@ -530,6 +563,8 @@ export function useNodeImageActions(
     video,
     toolbarAssetId,
     withFreshAsset,
+    visualToolMode,
+    setVisualToolMode,
     x,
     y,
     size,

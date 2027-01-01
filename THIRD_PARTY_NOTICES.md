@@ -132,3 +132,13 @@ Canvas workflow adaptations use [Atelier Canvas @ 7119127ddabfbdb87dcce78c0bacb8
 | `src/app/canvasAgent/canvasAgentViewportFlight.ts` | `utils/agent-viewport-flight.ts` |
 | `src/app/canvasAgent/canvasAgentWriteLock.ts` | `utils/agent-write-lock.ts` |
 | `src/features/videoFrames/videoFramesRuntime.ts` | `utils/video-frame-extract.ts` |
+| `src/components/nodes/inputImage/markers/useInputImageMarkers.ts` | `hooks/use-image-markers.ts` |
+| `src/components/nodes/MarkerLayer.tsx`, `src/components/nodes/MarkerPoint.tsx` | `nodes/image-marker-editor.tsx` |
+| `src/utils/markerMask.ts`, `src/features/smartEdit/composite.ts` | `utils/image-markers.ts` |
+| `src/components/UI/lightControl/types.ts`, `src/components/UI/lightControl/utils.ts`, `src/components/UI/lightControl/relightMapping.ts`, `src/components/UI/lightControl/lightGeometry.ts`, `src/components/UI/lightControl/useAnimatedLightPosition.ts` | `utils/relight-math.ts` |
+| `src/components/UI/lightControl/relightPrompt.ts` | `utils/relight-prompt.ts` |
+| `src/components/UI/lightControl/relightLiveGeometry.ts`, `src/components/UI/lightControl/relightLiveParams.ts`, `src/components/UI/lightControl/relightLiveRenderer.ts` | `utils/relight-live-renderer.ts` |
+| `src/components/UI/lightControl/LightSphere.tsx` | `nodes/relight-sphere.tsx` |
+| `src/components/UI/lightControl/RelightLivePreview.tsx` | `nodes/image-relight-dialog.tsx` |
+| `src/utils/qwenMultiangleCamera.ts` | `utils/multi-angle-camera.ts` |
+| `src/components/nodes/multiAngle/DraggableAnglePreview.tsx`, `src/components/nodes/multiAngle/AngleControlRow.tsx`, `src/components/nodes/multiAngle/AngleAdjustIcon.tsx` | `nodes/image-multi-angle-dialog.tsx` |

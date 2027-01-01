@@ -20,7 +20,7 @@ import {
   Settings2,
   SplitSquareHorizontal,
 } from "lucide-react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkflowOutput } from "../types";
 import type { ImageAction } from "../utils/image-action";
 import {
@@ -52,6 +52,9 @@ export function SelectionToolbar({
   currentOutputId,
   onSelectOutput,
   onCrop,
+  onMarkers,
+  onRelight,
+  onMultiAngle,
   onEditLayers,
   onPhotoCraft,
   onDownload,
@@ -85,6 +88,9 @@ export function SelectionToolbar({
   currentOutputId?: string | undefined;
   onSelectOutput: (id: string) => void;
   onCrop?: () => void;
+  onMarkers?: (() => void) | undefined;
+  onRelight?: (() => void) | undefined;
+  onMultiAngle?: (() => void) | undefined;
   onPhotoCraft?: (() => void) | undefined;
   onEditLayers?: (() => void) | undefined;
   onDownload?: (() => void) | undefined;
@@ -108,12 +114,41 @@ export function SelectionToolbar({
   const download = assetDownloadUrl(assetId);
   const filename = imageDownloadFilename("image", mimeType);
   const collisionBoundary = useComposerBoundary();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [boundaryWidth, setBoundaryWidth] = useState(0);
+  const [toolbarWidth, setToolbarWidth] = useState(0);
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    const boundary = collisionBoundary ?? toolbar?.parentElement;
+    if (!boundary || !toolbar) return;
+    const measure = () => {
+      setBoundaryWidth(boundary.clientWidth);
+      setToolbarWidth(toolbar.offsetWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(boundary);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [collisionBoundary]);
+  const half = toolbarWidth / 2;
+  const left = boundaryWidth
+    ? Math.min(Math.max(x, half + 8), Math.max(half, boundaryWidth - half - 8))
+    : x;
+  const visualActions = {
+    markers: onMarkers,
+    relight: onRelight,
+    multiangle: onMultiAngle,
+  };
   const isToolDisabled = (id: SelectionTool) =>
     blocked ||
     (mimeType === "image/svg+xml" && id !== "download" && id !== "crop") ||
-    (id === "crop"
-      ? busy
-      : id !== "download" && (busy || disabledActions?.has(id) === true));
+    (id === "markers" || id === "relight" || id === "multiangle"
+      ? busy || !visualActions[id]
+      : id === "crop"
+        ? busy
+        : id !== "download" && (busy || disabledActions?.has(id) === true));
   const stopDownload = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (blocked) event.preventDefault();
   };
@@ -123,6 +158,8 @@ export function SelectionToolbar({
   ) => {
     if (id === "crop") onCrop?.();
     else if (id === "decompose" && onEditLayers) onEditLayers();
+    else if (id === "markers" || id === "relight" || id === "multiangle")
+      visualActions[id]?.();
     else onAction(id, trigger);
   };
   const renderResolutionItems = () =>
@@ -168,12 +205,14 @@ export function SelectionToolbar({
     });
   return (
     <div
+      ref={toolbarRef}
       role="toolbar"
       aria-label={video ? "视频工具" : "图片工具"}
-      data-workflow-neutral-menu={video ? "" : undefined}
+      data-workflow-neutral-menu=""
       className="nodrag nopan nowheel pointer-events-auto absolute z-[101] flex w-max max-w-[calc(100vw-24px)] items-center gap-1 rounded-xl border border-border bg-card/95 px-1 shadow-card backdrop-blur-lg motion-safe:transition-opacity"
       style={{
-        left: x,
+        left,
+        maxWidth: boundaryWidth ? Math.max(0, boundaryWidth - 16) : undefined,
         height: selectionToolbarHeight,
         top: top - selectionToolbarHeight - 8,
         transform: "translateX(-50%)",
@@ -327,6 +366,7 @@ export function SelectionToolbar({
                     {content}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
+                    data-workflow-neutral-menu=""
                     collisionBoundary={collisionBoundary}
                     positionerClassName="z-[110]"
                     className="min-w-40 motion-reduce:animate-none"
@@ -376,6 +416,7 @@ export function SelectionToolbar({
                 <MoreHorizontal size={16} aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent
+                data-workflow-neutral-menu=""
                 collisionBoundary={collisionBoundary}
                 positionerClassName="z-[110]"
                 className="motion-reduce:animate-none"
@@ -395,6 +436,7 @@ export function SelectionToolbar({
                         {content}
                       </DropdownMenuSubTrigger>
                       <DropdownMenuSubContent
+                        data-workflow-neutral-menu=""
                         collisionBoundary={collisionBoundary}
                         positionerClassName="z-[110]"
                         className="min-w-40 motion-reduce:animate-none"

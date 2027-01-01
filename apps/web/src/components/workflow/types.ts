@@ -5,6 +5,7 @@ import type { Node } from "@xyflow/react";
 import type { Connection, Edge } from "@xyflow/react";
 import type {
   AgentAvatarConfig,
+  ImageMarker,
   ImageOutputOptions,
   LayerDecompositionOptions,
   LayerFrameItem,
@@ -41,6 +42,8 @@ export type WorkflowNodeData = Record<string, unknown> & {
   mjRunKey?: string | undefined;
   mjProgress?: string | undefined;
   label: string;
+  markers?: ImageMarker[] | undefined;
+  markersVisible?: boolean | undefined;
   appId?: WorkflowCanvasNode["data"]["appId"];
   editorMode?: WorkflowCanvasNode["data"]["editorMode"];
   previewRevision?: WorkflowCanvasNode["data"]["previewRevision"];
@@ -125,6 +128,9 @@ export type WorkflowCanvasContextValue = {
     output: WorkflowOutput,
     frame: import("./utils/video-frame-extract").CapturedVideoFrame,
     signal: AbortSignal,
+  ) => Promise<void>;
+  runVisualImageEdit?: (
+    request: import("./hooks/use-visual-image-edit").VisualImageEditRequest,
   ) => Promise<void>;
   accessToken: string;
   editInPhotoCraft?: (assetId: string, mimeType: string, label: string) => void;

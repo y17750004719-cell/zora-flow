@@ -7,6 +7,7 @@ import { useNodeAuthoritativeSize } from "../hooks/use-sync-node-handle-internal
 import type { WorkflowNode } from "../types";
 import { workflowInputMimeType } from "../utils/canvas-images";
 import { useWorkflowCanvas } from "../workflow-context";
+import { ImageMarkerBadges } from "./image-marker-editor";
 import {
   WorkflowNodeFrame,
   WorkflowNodeResizer,
@@ -151,6 +152,9 @@ export function ImageInputNode({
               上传图片
             </button>
           ) : null}
+          {(data.assetId ? failedAssetId !== data.assetId : data.imageUrl) && (
+            <ImageMarkerBadges data={data} aspectRatio={data.aspectRatio} />
+          )}
         </GenerationOverlay>
         <input
           ref={inputRef}

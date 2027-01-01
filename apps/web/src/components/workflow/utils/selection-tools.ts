@@ -4,12 +4,15 @@ import {
   writeMigratedStorageItem,
 } from "@/lib/legacy-storage";
 import {
+  Box,
   Crop,
   Download,
   Eraser,
   Expand,
   Hd,
   Layers,
+  Lightbulb,
+  LocateFixed,
   Scissors,
   WandSparkles,
 } from "lucide-react";
@@ -23,12 +26,21 @@ export const selectionTools = {
   expand: { label: "扩图", icon: Expand },
   upscale: { label: "高清", icon: Hd },
   decompose: { label: "拆图层", icon: Layers },
+  markers: { label: "打点", icon: LocateFixed },
+  relight: { label: "打光", icon: Lightbulb },
+  multiangle: { label: "多角度", icon: Box },
   download: { label: "下载图片", icon: Download },
 };
 export type SelectionTool = keyof typeof selectionTools;
 export const allSelectionTools = Object.keys(selectionTools) as SelectionTool[];
-export const defaultSelectionTools = {
-  pinned: allSelectionTools,
+export const defaultSelectionTools: {
+  pinned: SelectionTool[];
+  showNames: boolean;
+  seen: SelectionTool[];
+} = {
+  pinned: allSelectionTools.filter(
+    (tool) => tool !== "relight" && tool !== "multiangle",
+  ),
   showNames: false,
   seen: allSelectionTools,
 };
@@ -36,9 +48,13 @@ export type SelectionToolPreference = Omit<
   typeof defaultSelectionTools,
   "seen"
 > & { seen?: SelectionTool[] };
-const legacyTools = allSelectionTools.filter(
-  (tool) => tool !== "expand" && tool !== "upscale" && tool !== "decompose",
-);
+const legacyTools: SelectionTool[] = [
+  "crop",
+  "cutout",
+  "erase",
+  "repaint",
+  "download",
+];
 
 const storageKey = "zora:selection-toolbar-preference";
 const legacyKey = legacyStorageKey(storageKey);
@@ -54,7 +70,7 @@ function readPreference(): SelectionToolPreference {
             pinned.filter((item) => allSelectionTools.includes(item)),
           ),
         )
-      : [...allSelectionTools];
+      : [...defaultSelectionTools.pinned];
     const previouslySeen = Array.isArray(seen) ? seen : legacyTools;
     for (const tool of defaultSelectionTools.pinned) {
       if (previouslySeen.includes(tool) || next.includes(tool)) continue;

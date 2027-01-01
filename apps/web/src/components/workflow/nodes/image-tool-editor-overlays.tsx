@@ -8,6 +8,7 @@ import { sanitizeErrorMessage } from "@/lib/error-message";
 import type { InternalNode, Viewport } from "@xyflow/react";
 import type { ImageActionSource } from "@zora/addon-sdk";
 import type { ImageModelInfo, WorkflowActions } from "@zora/shared";
+import type { VisualToolMode } from "../hooks/use-node-image-actions";
 import { LayerDecompositionPanel } from "../layer-frame/layer-decomposition-panel";
 import { LayerFrameToolbar } from "../layer-frame/layer-frame-toolbar";
 import type {
@@ -20,12 +21,17 @@ import type { SelectionToolPreference } from "../utils/selection-tools";
 import { stableKey } from "../utils/sync";
 import { ImageEraseEditor } from "./image-erase-editor";
 import { ImageExpandEditor } from "./image-expand-editor";
+import { ImageMarkerEditor } from "./image-marker-editor";
+import { ImageMultiAngleDialog } from "./image-multi-angle-dialog";
 import { ImageRegionEditor } from "./image-region-editor";
+import { ImageRelightDialog } from "./image-relight-dialog";
 import { ImageUpscaleParamsPanel } from "./image-upscale-params-panel";
 import { SelectionToolbarSettings } from "./selection-toolbar-settings";
 
 export function ImageToolEditorOverlays({
   node,
+  visualToolMode,
+  closeVisualTool,
   comparison,
   setComparison,
   editor,
@@ -73,6 +79,8 @@ export function ImageToolEditorOverlays({
   inViewport,
 }: {
   node: InternalNode<WorkflowNode>;
+  visualToolMode: VisualToolMode | undefined;
+  closeVisualTool: () => void;
   comparison: ImageComparePair | undefined;
   setComparison: (value: ImageComparePair | undefined) => void;
   editor: { assetId: string } | undefined;
@@ -183,8 +191,32 @@ export function ImageToolEditorOverlays({
     | undefined;
   inViewport: boolean;
 }) {
+  const visualProps = visualToolMode && {
+    node,
+    assetId: visualToolMode.assetId,
+    onClose: closeVisualTool,
+  };
+  const visualKey = visualToolMode && `${node.id}:${visualToolMode.assetId}`;
   return (
     <>
+      {visualProps && visualToolMode.kind === "markers" && (
+        <ImageMarkerEditor
+          key={visualKey}
+          {...visualProps}
+          frame={{
+            left: viewport.x + x * viewport.zoom,
+            top,
+            width: size.width * viewport.zoom,
+            height: size.height * viewport.zoom,
+          }}
+        />
+      )}
+      {visualProps && visualToolMode.kind === "relight" && (
+        <ImageRelightDialog key={visualKey} {...visualProps} />
+      )}
+      {visualProps && visualToolMode.kind === "multiangle" && (
+        <ImageMultiAngleDialog key={visualKey} {...visualProps} />
+      )}
       {portalTarget && frameEditing && inViewport && (
         <LayerFrameToolbar
           node={node}

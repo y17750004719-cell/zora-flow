@@ -72,6 +72,8 @@ export function GenerationComposerOverlay({
     video,
     toolbarAssetId,
     withFreshAsset,
+    visualToolMode,
+    setVisualToolMode,
     x,
     y,
     size,
@@ -201,6 +203,21 @@ export function GenerationComposerOverlay({
           top={toolbarTop}
           assetId={toolbarAssetId ?? ""}
           mimeType={image?.mimeType}
+          onMarkers={() =>
+            void withFreshAsset((assetId) =>
+              setVisualToolMode({ kind: "markers", assetId }),
+            )
+          }
+          onRelight={() =>
+            void withFreshAsset((assetId) =>
+              setVisualToolMode({ kind: "relight", assetId }),
+            )
+          }
+          onMultiAngle={() =>
+            void withFreshAsset((assetId) =>
+              setVisualToolMode({ kind: "multiangle", assetId }),
+            )
+          }
           onPhotoCraft={
             photoCraftEnabled &&
             editInPhotoCraft &&
@@ -355,6 +372,8 @@ export function GenerationComposerOverlay({
       )}
       <ImageToolEditorOverlays
         node={node}
+        visualToolMode={visualToolMode}
+        closeVisualTool={() => setVisualToolMode(undefined)}
         comparison={comparison}
         setComparison={setComparison}
         editor={editor}
@@ -402,6 +421,7 @@ export function GenerationComposerOverlay({
         inViewport={inViewport}
       />
       {isMidjourney &&
+        !visualToolMode &&
         !regionEdit &&
         !decompositionAssetId &&
         !editor &&
@@ -442,6 +462,7 @@ export function GenerationComposerOverlay({
         ) : null)}
       {generation &&
         !isMidjourney &&
+        !visualToolMode &&
         !upscalePanel &&
         !regionEdit &&
         !decompositionAssetId && (

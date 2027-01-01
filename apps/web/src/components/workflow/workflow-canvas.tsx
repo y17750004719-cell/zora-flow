@@ -44,6 +44,7 @@ import { useJobPolling } from "./hooks/use-job-polling";
 import { useNodeExecution } from "./hooks/use-node-execution";
 import { useTextGeneration } from "./hooks/use-text-generation";
 import { useUncertainJobGuard } from "./hooks/use-uncertain-job-guard";
+import { useVisualImageEdit } from "./hooks/use-visual-image-edit";
 import { useWebImageCanvasImport } from "./hooks/use-web-image-canvas-import";
 import { useWorkflowAddonHost } from "./hooks/use-workflow-addon-host";
 import { useWorkflowArrange } from "./hooks/use-workflow-arrange";
@@ -407,6 +408,17 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       uploadAsset,
     ],
   );
+  const runVisualImageEdit = useVisualImageEdit({
+    accessToken,
+    canvas,
+    imageModels,
+    graph,
+    appendImage,
+    updateNodeData,
+    commit: history.commit,
+    persistNow,
+    focusNode,
+  });
   const runImageActionBase = useImageAction(
     { ...props, syncRemote },
     graph,
@@ -821,6 +833,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       alignSelected,
       arrangeSelected,
       extractVideoFrame,
+      runVisualImageEdit,
       ...(agentBusy ? { agentSyncNodeIds } : {}),
       ...(openPhotoCraft ? { editInPhotoCraft } : {}),
       canvas,
@@ -878,6 +891,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       alignSelected,
       arrangeSelected,
       extractVideoFrame,
+      runVisualImageEdit,
       agentBusy,
       agentSyncNodeIds,
       editInPhotoCraft,

@@ -170,6 +170,7 @@ it("pins newly seen image tools before download and preserves an explicit unpin"
       "expand",
       "upscale",
       "decompose",
+      "markers",
       "download",
       "crop",
     ]);
@@ -186,7 +187,13 @@ it("pins newly seen image tools before download and preserves an explicit unpin"
   try {
     expect(second.result.current.preference).toMatchObject({
       pinned: ["repaint", "download", "crop"],
-      seen: expect.arrayContaining(["expand", "upscale"]),
+      seen: expect.arrayContaining([
+        "expand",
+        "upscale",
+        "markers",
+        "relight",
+        "multiangle",
+      ]),
     });
   } finally {
     second.unmount();
@@ -215,6 +222,7 @@ it("inserts upscale before the already seen decomposition tool", () => {
       "expand",
       "upscale",
       "decompose",
+      "markers",
       "download",
     ];
     expect(result.current.preference.pinned).toEqual(current);

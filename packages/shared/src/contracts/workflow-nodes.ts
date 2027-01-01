@@ -32,6 +32,14 @@ const workflowImageSettings = z.object({
   ...imageOutputFields,
 });
 
+export const imageMarkerSchema = z.object({
+  id: identifierSchema,
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  instruction: z.string().max(500),
+});
+export type ImageMarker = z.infer<typeof imageMarkerSchema>;
+
 export const workflowCanvasNodeSchema = z.object({
   id: identifierSchema,
   width: z.number().finite().positive().optional(),
@@ -41,6 +49,8 @@ export const workflowCanvasNodeSchema = z.object({
   data: z
     .object({
       label: z.string().default("图片"),
+      markers: z.array(imageMarkerSchema).max(20).optional(),
+      markersVisible: z.boolean().optional(),
       origin: z.literal("agent").optional(),
       assetId: identifierSchema.optional(),
       appId: z.enum([OPEN_PENCIL_APP_ID, PHOTOCRAFT_APP_ID]).optional(),
