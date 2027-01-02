@@ -19,6 +19,7 @@ const navigation = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
   useRouter: () => ({ push: navigation.push }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("next-themes", () => ({
   useTheme: () => ({ resolvedTheme: "light", setTheme: vi.fn() }),
@@ -59,7 +60,10 @@ it.each([
     expect(view.container.querySelectorAll("aside")).toHaveLength(1);
     const expected =
       pathname === "/workflow" ? "/projects" : `/${pathname.split("/")[1]}`;
-    for (const nav of [sidebar, screen.getByRole("navigation")]) {
+    for (const nav of [
+      sidebar,
+      screen.getByRole("navigation", { name: "Main navigation" }),
+    ]) {
       const active = nav.querySelectorAll('[aria-current="page"]');
       expect(active).toHaveLength(1);
       expect(active[0]).toHaveAttribute("href", expected);

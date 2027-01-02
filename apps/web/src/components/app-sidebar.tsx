@@ -7,13 +7,23 @@ import { motion } from "framer-motion";
 import { Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 import { OpenPencilIcon } from "@/components/icons/open-pencil-icon";
 import { ZoraLogo } from "@/components/icons/zora-logo";
+import {
+  sidebarControl,
+  sidebarNeutral,
+  useSidebar,
+} from "@/components/sidebar/sidebar-context";
+import { SidebarProjectTree } from "@/components/sidebar/sidebar-project-tree";
 import { ThemeToggleButton } from "@/components/theme-toggle-button";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import { cn } from "@/lib/utils";
-import { Fragment } from "react";
+
+const navRow =
+  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md";
+const expandedRow = "w-full justify-start gap-2.5 px-2";
 
 // ---------------------------------------------------------------------------
 // Nav item definitions
@@ -64,9 +74,11 @@ const SETTINGS_ITEM: NavItem = {
 function NavButton({
   item,
   active,
+  expanded = false,
 }: {
   item: NavItem;
   active: boolean;
+  expanded?: boolean;
 }) {
   const vb = `0 0 ${item.viewBox} ${item.viewBox}`;
 
@@ -76,23 +88,20 @@ function NavButton({
       title={item.label}
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
-      className="relative flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9"
-    >
-      {/* Animated active background */}
-      {active && (
-        <motion.span
-          layoutId="sidebar-active"
-          className="absolute inset-0 rounded-full bg-accent/10 border-l-2 border-accent dark:border-primary dark:bg-accent"
-          transition={{ type: "spring", stiffness: 350, damping: 30 }}
-        />
+      className={cn(
+        navRow,
+        sidebarControl,
+        expanded && expandedRow,
+        active && "bg-foreground/[0.08] text-foreground",
       )}
+    >
       <motion.svg
         aria-hidden="true"
         viewBox={vb}
         fill="currentColor"
         xmlns="http://www.w3.org/2000/svg"
         className={cn(
-          "relative h-5 w-5",
+          "relative size-5 shrink-0",
           active ? "text-foreground" : "text-muted-foreground",
         )}
         whileHover={{ scale: 1.15 }}
@@ -101,6 +110,7 @@ function NavButton({
       >
         <path d={item.icon} />
       </motion.svg>
+      {expanded && <span className="truncate text-sm">{item.label}</span>}
     </Link>
   );
 }
@@ -120,7 +130,10 @@ function MobileBottomBar() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex min-h-[calc(56px+env(safe-area-inset-bottom))] items-center justify-around border-t border-border bg-card/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)] md:hidden"
+      className={cn(
+        sidebarNeutral,
+        "fixed inset-x-0 bottom-0 z-40 flex min-h-[calc(56px+env(safe-area-inset-bottom))] items-center justify-around border-t border-border bg-card/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)] md:hidden",
+      )}
       aria-label="Main navigation"
     >
       {TOP_NAV_ITEMS.map((item) => {
@@ -190,7 +203,7 @@ function MobileBottomBar() {
 // AppSidebar (desktop: icon rail, mobile: bottom nav bar)
 // ---------------------------------------------------------------------------
 
-function PhotoCraftNavButton() {
+function PhotoCraftNavButton({ expanded = false }: { expanded?: boolean }) {
   const editor = usePhotoCraft();
   const apps = useDesignApps();
   if (!editor || apps?.isEnabled("photocraft") === false) return null;
@@ -204,15 +217,18 @@ function PhotoCraftNavButton() {
       className={cn(
         "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.055] hover:text-foreground focus-visible:outline focus-visible:outline-foreground/50 md:h-9 md:w-9",
         active && "bg-foreground/[0.08] text-foreground",
+        expanded &&
+          "md:w-full md:justify-start md:gap-2.5 md:rounded-md md:px-2",
       )}
       onClick={() => void (active ? editor.close() : editor.open())}
     >
-      <PhotoCraftIcon className="size-5" />
+      <PhotoCraftIcon className="size-5 shrink-0" />
+      {expanded && <span className="truncate text-sm">PhotoCraft</span>}
     </button>
   );
 }
 
-function OpenPencilNavButton() {
+function OpenPencilNavButton({ expanded = false }: { expanded?: boolean }) {
   const editor = useOpenPencil();
   const apps = useDesignApps();
   if (!editor || apps?.isEnabled("open-pencil") === false) return null;
@@ -231,6 +247,8 @@ function OpenPencilNavButton() {
       className={cn(
         "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.055] hover:text-foreground focus-visible:outline focus-visible:outline-foreground/50 md:h-9 md:w-9",
         alive && "bg-foreground/[0.08] text-foreground",
+        expanded &&
+          "md:w-full md:justify-start md:gap-2.5 md:rounded-md md:px-2",
       )}
       onClick={(event) => {
         if (visible) editor.hideOpenPencil();
@@ -242,7 +260,8 @@ function OpenPencilNavButton() {
         }
       }}
     >
-      <OpenPencilIcon className="size-5" />
+      <OpenPencilIcon className="size-5 shrink-0" />
+      {expanded && <span className="truncate text-sm">OpenPencil</span>}
       {alive && (
         <span
           aria-hidden="true"
@@ -255,6 +274,9 @@ function OpenPencilNavButton() {
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const sidebar = useSidebar();
+  const expanded = sidebar?.expanded ?? false;
+  const toggleLabel = expanded ? "收起侧栏" : "展开侧栏";
 
   const isActive = (href: string) =>
     pathname === href ||
@@ -266,52 +288,114 @@ export function AppSidebar() {
       {/* Desktop sidebar rail -- hidden below md */}
       <aside
         aria-label="Sidebar"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[60px] flex-col items-center gap-1 overflow-y-auto border-r border-border bg-card py-3 dark:bg-sidebar md:flex [&>a]:shrink-0 [&>button]:shrink-0"
+        data-sidebar-ready={sidebar?.ready ? "" : undefined}
+        className={cn(
+          sidebarNeutral,
+          "relative z-40 hidden h-full flex-col items-center overflow-hidden border-r border-foreground/[0.09] bg-sidebar px-2 py-2 md:flex dark:bg-[#161616] data-[sidebar-ready]:transition-[width] data-[sidebar-ready]:duration-200 motion-reduce:transition-none",
+          expanded ? "w-[252px]" : "w-[56px]",
+        )}
       >
-        {/* Logo */}
-        <Link
-          href="/home"
-          title="Zora"
-          className="mb-1 flex h-9 w-9 items-center justify-center"
+        <div
+          className={cn(
+            "mb-2 flex w-full shrink-0 items-center",
+            expanded ? "justify-between" : "flex-col",
+          )}
         >
-          <motion.div
-            whileHover={{ scale: 1.1, rotate: 8 }}
-            whileTap={{ scale: 0.9 }}
-            transition={{ type: "spring", stiffness: 400, damping: 17 }}
+          <Link
+            href="/home"
+            title="Zora"
+            aria-label="Zora"
+            className={cn(navRow, sidebarControl)}
           >
-            <ZoraLogo className="size-7 text-foreground" />
-          </motion.div>
-        </Link>
+            <motion.div
+              whileHover={{ scale: 1.1, rotate: 8 }}
+              whileTap={{ scale: 0.9 }}
+              transition={{ type: "spring", stiffness: 400, damping: 17 }}
+            >
+              <ZoraLogo className="size-7 text-foreground" />
+            </motion.div>
+          </Link>
+          {sidebar && (
+            <button
+              type="button"
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              aria-expanded={expanded}
+              className={cn(navRow, sidebarControl)}
+              onClick={sidebar.toggle}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 16"
+                className="h-3.5 w-[18px]"
+                fill="none"
+              >
+                {expanded ? (
+                  <path
+                    d="M5 2h2.5v12H5a3.5 3.5 0 0 1-3.5-3.5v-5A3.5 3.5 0 0 1 5 2Z"
+                    fill="currentColor"
+                  />
+                ) : (
+                  <path d="M7.5 2v12" stroke="currentColor" strokeWidth="1.6" />
+                )}
+                <rect
+                  x="1.5"
+                  y="2"
+                  width="17"
+                  height="12"
+                  rx="3.5"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
 
-        {/* Top nav items */}
-        {TOP_NAV_ITEMS.map((item) => (
-          <Fragment key={item.href}>
-            <NavButton item={item} active={isActive(item.href)} />
-            {item.href === "/projects" && (
-              <>
-                <OpenPencilNavButton />
-                <PhotoCraftNavButton />
-              </>
-            )}
-          </Fragment>
-        ))}
-
-        {/* Spacer pushes bottom section down */}
-        <div className="flex-1" />
-
-        <Link
-          href="/settings?tab=providers"
-          title="Provider settings"
-          aria-label="Provider settings"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        <nav
+          aria-label="工作区导航"
+          className="flex w-full shrink-0 flex-col items-center gap-0.5"
         >
-          <Settings2 aria-hidden="true" className="h-5 w-5" />
-        </Link>
+          {TOP_NAV_ITEMS.map((item) => (
+            <NavButton
+              key={item.href}
+              item={item}
+              active={isActive(item.href)}
+              expanded={expanded}
+            />
+          ))}
+          <OpenPencilNavButton expanded={expanded} />
+          <PhotoCraftNavButton expanded={expanded} />
+        </nav>
+        <div className="flex min-h-0 w-full flex-1 flex-col">
+          {expanded && sidebar && (
+            <Suspense>
+              <SidebarProjectTree sidebar={sidebar} />
+            </Suspense>
+          )}
+        </div>
 
-        <ThemeToggleButton />
+        <div className="flex w-full shrink-0 flex-col items-center gap-0.5 border-t border-foreground/[0.09] pt-2">
+          <Link
+            href="/settings?tab=providers"
+            title="Provider settings"
+            aria-label="Provider settings"
+            className={cn(navRow, sidebarControl, expanded && expandedRow)}
+          >
+            <Settings2 aria-hidden="true" className="size-5 shrink-0" />
+            {expanded && (
+              <span className="truncate text-sm">Provider settings</span>
+            )}
+          </Link>
 
-        {/* Settings / Profile */}
-        <NavButton item={SETTINGS_ITEM} active={isActive(SETTINGS_ITEM.href)} />
+          <ThemeToggleButton expanded={expanded} />
+
+          <NavButton
+            item={SETTINGS_ITEM}
+            active={isActive(SETTINGS_ITEM.href)}
+            expanded={expanded}
+          />
+        </div>
       </aside>
 
       {/* Mobile bottom navigation bar */}

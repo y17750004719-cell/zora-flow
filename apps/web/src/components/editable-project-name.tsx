@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
 import { updateProject } from "@/lib/server-api";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -34,6 +35,7 @@ export function EditableProjectName({
         prevName.current = trimmed;
         try {
           await updateProject(accessToken, projectId, { name: trimmed });
+          notifyProjectTreeChanged();
         } catch (err) {
           console.warn("Failed to update project name:", err);
         }

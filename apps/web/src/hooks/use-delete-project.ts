@@ -2,6 +2,7 @@
 
 import { useToast } from "@/components/toast";
 import { useAuth } from "@/lib/auth-context";
+import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
 import { deleteProject } from "@/lib/server-api";
 import { useCallback, useState } from "react";
 
@@ -31,6 +32,7 @@ export function useDeleteProject(opts?: {
       setDeleting(true);
       try {
         await deleteProject(token, pendingId, permanent);
+        notifyProjectTreeChanged();
         toastSuccess(
           permanent ? "项目已立即删除" : "项目已移入回收站，7 天后清除",
         );

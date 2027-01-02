@@ -4,9 +4,11 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggleButton() {
+export function ThemeToggleButton({
+  expanded = false,
+}: { expanded?: boolean }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -20,19 +22,22 @@ export function ThemeToggleButton() {
   const isDark = resolvedTheme === "dark";
   const label = isDark ? "切换到日间模式" : "切换到夜间模式";
   return (
-    <Button
-      variant="ghost"
-      size="icon-lg"
+    <button
+      type="button"
       aria-label={label}
       title={label}
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="size-11 rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-9"
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline focus-visible:outline-foreground/40 md:size-9",
+        expanded && "md:w-full md:justify-start md:gap-2.5 md:px-2",
+      )}
     >
       {isDark ? (
         <Sun aria-hidden="true" className="size-5" />
       ) : (
         <Moon aria-hidden="true" className="size-5" />
       )}
-    </Button>
+      {expanded && <span className="truncate text-sm">{label}</span>}
+    </button>
   );
 }

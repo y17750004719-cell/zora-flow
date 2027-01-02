@@ -7,9 +7,11 @@ import type {
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 
+import { useSidebar } from "@/components/sidebar/sidebar-context";
 import { useToast } from "@/components/toast";
 import type { ReadyAttachment } from "@/hooks/use-image-attachments";
 import { useAuth } from "@/lib/auth-context";
+import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
 import { createProject } from "@/lib/server-api";
 
 /** sessionStorage key used to pass attachments from Home → Canvas auto-send. */
@@ -27,7 +29,8 @@ export const INITIAL_AGENT_MODEL_KEY = "zora:initial-agent-model";
 export function useCreateProject() {
   const { session } = useAuth();
   const router = useRouter();
-  const { error: toastError } = useToast();
+  const { error: toastError } = useToast(true) ?? {};
+  const navigate = useSidebar()?.navigate;
   const [creating, setCreating] = useState(false);
 
   const routerRef = useRef(router);
@@ -40,6 +43,8 @@ export function useCreateProject() {
       imageGenerationPreference?: ImageGenerationPreference;
       videoGenerationPreference?: VideoGenerationPreference;
       model?: string;
+      folderId?: string;
+      sameTab?: boolean;
     }) => {
       const token = session?.access_token;
       if (!token || creating) return;
@@ -99,29 +104,40 @@ export function useCreateProject() {
       // Open the new tab synchronously within the user gesture so the
       // browser popup-blocker doesn't intervene. We'll set the real URL
       // once the API call returns.
-      const newTab = window.open("/loading-preview", "_blank");
+      const newTab = opts?.sameTab
+        ? null
+        : window.open("/loading-preview", "_blank");
 
       setCreating(true);
       try {
-        const result = await createProject(token, { name: "Untitled" });
+        const result = await createProject(token, {
+          name: "Untitled",
+          ...(opts?.folderId && { folderId: opts.folderId }),
+        });
+        notifyProjectTreeChanged();
         const canvasId = result.project.primaryCanvas.id;
         const url = `/workflow?id=${canvasId}${opts?.prompt ? `&prompt=${encodeURIComponent(opts.prompt)}` : ""}`;
 
         if (newTab) {
           newTab.location.href = url;
+        } else if (opts?.sameTab && navigate) {
+          await navigate(url);
         } else {
           // Popup was blocked despite sync open — fallback to in-page navigation
           routerRef.current.push(url);
         }
-        setCreating(false);
       } catch (err) {
         // Close the blank tab on failure
         newTab?.close();
-        toastError("项目创建失败");
+        const message =
+          opts?.sameTab && err instanceof Error ? err.message : "项目创建失败";
+        if (toastError) toastError(message);
+        else console.warn(message);
+      } finally {
         setCreating(false);
       }
     },
-    [session?.access_token, creating, toastError],
+    [session?.access_token, creating, toastError, navigate],
   );
 
   return { create, creating };

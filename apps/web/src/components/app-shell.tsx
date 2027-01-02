@@ -13,6 +13,7 @@ import {
 import { AppSidebar } from "@/components/app-sidebar";
 import { OpenPencilHost } from "@/components/editors/open-pencil-host";
 import { PhotoCraftHost } from "@/components/editors/photocraft-host";
+import { SidebarProvider } from "@/components/sidebar/sidebar-context";
 import { WorkspaceQuotaStatusBar } from "@/components/status-bar/workspace-quota-status-bar";
 import { useToast } from "@/components/toast";
 import { DesignAppsProvider } from "@/lib/design-apps/design-apps-context";
@@ -27,10 +28,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const beforeLeaveRef = useRef<(() => Promise<void>) | null>(null);
   const router = useRouter();
   const settingsOpen = usePathname() === "/settings";
-  const { error: toastError } = useToast();
+  const toast = useToast(true);
   const navigateTo = useCallback(
-    async (href: string) => {
+    async (href: string, beforeNavigate?: () => Promise<void>) => {
       await beforeLeaveRef.current?.();
+      await beforeNavigate?.();
       router.push(href);
     },
     [router],
@@ -51,9 +53,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     const href = link.getAttribute("href");
     if (!href) return;
     // Global navigation must honor the canvas's existing save/upload guard.
-    void navigateTo(href).catch((error: unknown) =>
-      toastError(error instanceof Error ? error.message : "操作失败，请重试。"),
-    );
+    void navigateTo(href).catch((error: unknown) => {
+      const message =
+        error instanceof Error ? error.message : "操作失败，请重试。";
+      if (toast) toast.error(message);
+      else console.warn(message);
+    });
   };
 
   return (
@@ -61,45 +66,46 @@ export function AppShell({ children }: { children: ReactNode }) {
       <OpenPencilProvider>
         <PhotoCraftProvider>
           <DesignAppsProvider navigate={navigateTo}>
-            <div className="group/shell flex h-[100dvh] flex-col overflow-hidden pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-0 md:pl-[60px]">
-              <a
-                href="#main"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
-              >
-                跳到主内容
-              </a>
-              <div
-                onClickCapture={navigate}
-                className="group-has-[[data-design-apps]]/shell:[--accent:var(--muted)] group-has-[[data-design-apps]]/shell:[--accent-foreground:var(--foreground)] group-has-[[data-design-apps]]/shell:[--primary:var(--foreground)] group-has-[[data-design-apps]]/shell:[--ring:var(--foreground)]"
-              >
-                <AppSidebar />
-              </div>
-              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <main
-                  onClickCapture={(event) => {
-                    if (
-                      (event.target as Element).closest(
-                        "a[data-guard-navigation]",
-                      )
-                    )
-                      navigate(event);
-                  }}
-                  id="main"
-                  tabIndex={-1}
-                  className="relative min-h-0 min-w-0 flex-1 overflow-auto has-[[data-settings-shell]]:z-[37] has-[[data-settings-shell]]:bg-background"
+            <SidebarProvider navigate={navigateTo}>
+              <div className="group/shell flex h-[100dvh] flex-col overflow-hidden pb-[calc(56px+env(safe-area-inset-bottom))] md:flex-row md:pb-0">
+                <a
+                  href="#main"
+                  className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
                 >
-                  {children}
-                </main>
-                {/* Keep live editor bridges responsive while settings covers their frames. */}
-                <div className="contents" inert={settingsOpen}>
-                  <OpenPencilHost />
-                  <PhotoCraftHost />
+                  跳到主内容
+                </a>
+                <div onClickCapture={navigate} className="shrink-0">
+                  <AppSidebar />
+                </div>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                    <main
+                      onClickCapture={(event) => {
+                        if (
+                          (event.target as Element).closest(
+                            "a[data-guard-navigation]",
+                          )
+                        )
+                          navigate(event);
+                      }}
+                      id="main"
+                      tabIndex={-1}
+                      className="relative min-h-0 min-w-0 flex-1 overflow-auto has-[[data-settings-shell]]:z-[37] has-[[data-settings-shell]]:bg-background"
+                    >
+                      {children}
+                    </main>
+                    {/* Keep live editor bridges responsive while settings covers their frames. */}
+                    <div className="contents" inert={settingsOpen}>
+                      <OpenPencilHost />
+                      <PhotoCraftHost />
+                    </div>
+                  </div>
+                  <div onClickCapture={navigate} className="shrink-0">
+                    <WorkspaceQuotaStatusBar />
+                  </div>
                 </div>
               </div>
-              <div onClickCapture={navigate} className="shrink-0">
-                <WorkspaceQuotaStatusBar />
-              </div>
-            </div>
+            </SidebarProvider>
           </DesignAppsProvider>
         </PhotoCraftProvider>
       </OpenPencilProvider>
