@@ -115,3 +115,42 @@ it("promotes an open standalone sketch through the editor controller", async () 
   );
   expect(promoteStandaloneToProject).toHaveBeenCalledOnce();
 });
+
+it("shows the pending standalone document without removing the dirty draft indicator", () => {
+  const resolveRemoteDraft = vi.fn();
+  const editor: ComponentProps<typeof OpenPencilBottomChatDock>["editor"] = {
+    status: "open",
+    frame: { current: null },
+    session: {
+      kind: "standalone",
+      seq: 1,
+      dirty: true,
+      remoteDocumentPending: {
+        appId: "open-pencil",
+        id: "remote",
+        projectId: "studio",
+        title: "新海报",
+        revision: 2,
+        sourceAssetId: "source",
+        previewRevision: null,
+        previewAssetId: null,
+        updatedAt: "2027-01-02T00:00:00.000Z",
+        editorVersion: "v0.19.0",
+      },
+    },
+    promoting: false,
+    promoteStandaloneToProject: vi.fn(),
+    resolveRemoteConflict: vi.fn(),
+    resolveRemoteDraft,
+  };
+  render(
+    <OpenPencilBottomChatDock editor={editor} busy={false} history={null}>
+      输入区
+    </OpenPencilBottomChatDock>,
+  );
+  expect(screen.getByText("未保存")).toBeVisible();
+  expect(screen.getByText("助手新建了「新海报」")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "切换查看" }));
+  fireEvent.click(screen.getByRole("button", { name: "暂不切换" }));
+  expect(resolveRemoteDraft.mock.calls).toEqual([["switch"], ["dismiss"]]);
+});

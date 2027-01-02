@@ -29,6 +29,9 @@ const { status, loadDocument, loadSource, keepDocument, connect } = vi.hoisted(
 vi.mock("@/lib/open-pencil/api", async (original) => ({
   ...(await original<typeof import("@/lib/open-pencil/api")>()),
   fetchOpenPencilStatus: status,
+  fetchStandaloneOpenPencilWorkspace: async () => {
+    throw new Error("Workspace unavailable in this fixture");
+  },
   fetchOpenPencilDocument: loadDocument,
   fetchOpenPencilSource: loadSource,
   saveOpenPencilDocument: keepDocument,
@@ -36,6 +39,14 @@ vi.mock("@/lib/open-pencil/api", async (original) => ({
 vi.mock("@/lib/open-pencil/bridge", async (original) => ({
   ...(await original<typeof import("@/lib/open-pencil/bridge")>()),
   connectOpenPencilDocument: connect,
+}));
+vi.mock("@open-pencil/embed", async (original) => ({
+  ...(await original<typeof import("@open-pencil/embed")>()),
+  connectOpenPencil: async () => ({
+    open: async () => {},
+    on: () => {},
+    close: () => {},
+  }),
 }));
 const origin = "http://127.0.0.1:41002";
 const valid = { available: true, origin, url: `${origin}/` };
@@ -112,6 +123,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it("loads lazily, merges entries and keeps one iframe until confirmed close", async () => {
@@ -389,8 +401,15 @@ it.each([false, true])(
   async (hidden) => {
     connect.mockResolvedValue({ close: vi.fn(), export: vi.fn() });
     mountProject();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("blank template")),
+    );
     fireEvent.click(screen.getByText("独立模式"));
     const frame = await enter();
+    await waitFor(() =>
+      expect(screen.queryByText("正在加载 OpenPencil…")).toBeNull(),
+    );
     if (hidden)
       fireEvent.click(screen.getByRole("button", { name: "返回画布" }));
 

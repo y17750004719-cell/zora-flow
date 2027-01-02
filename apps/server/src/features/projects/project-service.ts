@@ -1,10 +1,17 @@
-import type {
-  CanvasType,
-  ProjectCreateRequest,
-  ProjectSummary,
-  ProjectUpdateRequest,
+import { randomUUID } from "node:crypto";
+import {
+  type CanvasType,
+  OPEN_PENCIL_STANDALONE_NAME,
+  OPEN_PENCIL_STANDALONE_SLUG,
+  type OpenPencilStandaloneWorkspace,
+  type ProjectCreateRequest,
+  type ProjectSummary,
+  type ProjectUpdateRequest,
 } from "@zora/shared";
 
+import { tableRows } from "../../database/file-store.js";
+import { runOperation } from "../../database/operations.js";
+import { insertRecord } from "../../database/records.js";
 import type { AuthenticatedUser, LocalClient } from "../../database/user.js";
 import { structuredLogger } from "../../utils/structured-logger.js";
 import {
@@ -18,6 +25,12 @@ import {
   localStorageObjectUrl,
   writeLocalAsset,
 } from "../uploads/upload-service.js";
+import {
+  ProjectFolderError,
+  assignProjectFolder,
+  projectFolderTables,
+  pruneProjectFolders,
+} from "./project-folder-service.js";
 
 const THUMBNAIL_BUCKET = "project-assets";
 const THUMBNAIL_URL_EXPIRY_SECONDS = 3600;
@@ -39,6 +52,9 @@ export type ProjectService = {
     user: AuthenticatedUser,
     input: ProjectCreateRequest,
   ): Promise<ProjectSummary>;
+  ensureOpenPencilStandaloneWorkspace(
+    user: AuthenticatedUser,
+  ): Promise<OpenPencilStandaloneWorkspace>;
   getProject(
     user: AuthenticatedUser,
     projectId: string,
@@ -94,6 +110,7 @@ export class ProjectServiceError extends Error {
 
 export function createProjectService(options: {
   createUserClient: (accessToken: string) => LocalClient;
+  defaultModel?: string;
   localStorageRoot?: string;
   localBaseUrl?: string;
   viewerService: ViewerService;
@@ -171,16 +188,38 @@ export function createProjectService(options: {
         p_canvas_type: canvasType,
         p_canvas_content: emptyWorkflowContent,
       };
-      const { data, error } = await client.operation(
-        "create_project_with_canvas_local",
-        {
-          ...rpcInput,
-          p_user_id: viewer.profile.id,
-        },
-      );
-
-      if (error) {
-        throw mapProjectCreateError(error);
+      const args = { ...rpcInput, p_user_id: viewer.profile.id };
+      let data: unknown;
+      if (input.folderId) {
+        const folderId = input.folderId;
+        try {
+          data = await client.database.transaction((state) => {
+            const created = runOperation(
+              state,
+              "create_project_with_canvas_local",
+              args,
+            ) as { project: { id: string } };
+            assignProjectFolder(
+              state,
+              workspace.id,
+              `canvas:${created.project.id}`,
+              folderId,
+              options.defaultModel,
+            );
+            return created;
+          }, projectFolderTables);
+        } catch (error) {
+          if (error instanceof ProjectFolderError) throw error;
+          structuredLogger.error("project_create_failed", { error });
+          throw mapProjectCreateError(error as { code?: string });
+        }
+      } else {
+        const result = await client.operation(
+          "create_project_with_canvas_local",
+          args,
+        );
+        if (result.error) throw mapProjectCreateError(result.error);
+        data = result.data;
       }
 
       const result = data as {
@@ -213,6 +252,71 @@ export function createProjectService(options: {
         project: result.project,
         workspace,
       });
+    },
+    async ensureOpenPencilStandaloneWorkspace(user) {
+      const viewer = await ensureFoundation(
+        options.viewerService,
+        user,
+        "project_create_failed",
+      );
+      const client = options.createUserClient(user.accessToken);
+      const workspace = await resolvePersonalWorkspace(
+        client,
+        viewer.profile.id,
+        "project_create_failed",
+      );
+      return client.database.transaction((state) => {
+        const projects = tableRows(state, "projects");
+        let project = projects.find(
+          (row) =>
+            row.workspace_id === workspace.id &&
+            row.slug === OPEN_PENCIL_STANDALONE_SLUG,
+        );
+        if (project && (project.deleted_at || project.archived_at)) {
+          const prefix = `${OPEN_PENCIL_STANDALONE_SLUG}-archived-${String(project.id).slice(0, 8)}`;
+          project.slug = projects.some(
+            (row) => row.workspace_id === workspace.id && row.slug === prefix,
+          )
+            ? `${prefix}-${randomUUID()}`
+            : prefix;
+          project = undefined;
+        }
+        project ??= insertRecord(state, "projects", {
+          workspace_id: workspace.id,
+          name: OPEN_PENCIL_STANDALONE_NAME,
+          slug: OPEN_PENCIL_STANDALONE_SLUG,
+          created_by: viewer.profile.id,
+        });
+        const projectId = project.id;
+        const candidates = tableRows(state, "canvases").filter(
+          (row) => row.project_id === projectId && !row.deleted_at,
+        );
+        const workflow = candidates.filter(
+          (row) => row.canvas_type === "workflow",
+        );
+        const canvas =
+          workflow.find((row) => row.is_primary) ??
+          workflow[0] ??
+          insertRecord(state, "canvases", {
+            project_id: projectId,
+            name: "Main Canvas",
+            canvas_type: "workflow",
+            content: emptyWorkflowContent,
+            created_by: viewer.profile.id,
+            is_primary: true,
+          });
+        for (const candidate of candidates)
+          if (candidate !== canvas && candidate.is_primary)
+            candidate.is_primary = false;
+        canvas.is_primary = true;
+        pruneProjectFolders(state, workspace.id);
+        return {
+          projectId: String(projectId),
+          canvasId: String(canvas.id),
+          projectName: String(project.name),
+          slug: OPEN_PENCIL_STANDALONE_SLUG,
+        };
+      }, projectFolderTables);
     },
     async listProjects(user) {
       // Skip bootstrap for read-only queries — user is already authenticated,

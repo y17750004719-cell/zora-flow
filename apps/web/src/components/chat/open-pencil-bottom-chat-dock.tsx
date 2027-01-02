@@ -13,7 +13,10 @@ type Editor = Pick<
   | "promoting"
   | "promoteStandaloneToProject"
   | "resolveRemoteConflict"
->;
+> &
+  Partial<
+    Pick<NonNullable<ReturnType<typeof useOpenPencil>>, "resolveRemoteDraft">
+  >;
 
 export function OpenPencilBottomChatDock({
   editor,
@@ -68,6 +71,8 @@ export function OpenPencilBottomChatDock({
 
   const project =
     editor?.session?.kind === "project-document" ? editor.session : undefined;
+  const draft =
+    editor?.session?.kind === "standalone" ? editor.session : undefined;
   const pending = project?.remoteUpdatePending;
   const title = project?.document.title;
   const isolation = eventIsolationProps();
@@ -131,7 +136,7 @@ export function OpenPencilBottomChatDock({
                 v{project.document.revision}
               </span>
             )}
-            {project?.dirty && (
+            {(project?.dirty || draft?.dirty) && (
               <span className="shrink-0 text-muted-foreground">未保存</span>
             )}
             {project?.saving && <output className="shrink-0">保存中…</output>}
@@ -197,6 +202,26 @@ export function OpenPencilBottomChatDock({
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? "收起" : "记录"}
+          </button>
+        </div>
+      )}
+      {draft?.remoteDocumentPending && !draft.remoteDocumentDismissed && (
+        <div className="flex max-w-full flex-wrap items-center gap-1 self-center rounded-xl bg-[var(--chat-canvas)] px-2 py-1 text-xs text-foreground ring-1 ring-foreground/[0.11]">
+          <output>助手新建了「{draft.remoteDocumentPending.title}」</output>
+          <button
+            type="button"
+            className={control}
+            disabled={editor?.promoting}
+            onClick={() => void editor?.resolveRemoteDraft?.("switch")}
+          >
+            切换查看
+          </button>
+          <button
+            type="button"
+            className={control}
+            onClick={() => void editor?.resolveRemoteDraft?.("dismiss")}
+          >
+            暂不切换
           </button>
         </div>
       )}

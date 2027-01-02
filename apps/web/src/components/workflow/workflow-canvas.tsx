@@ -559,6 +559,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       const focus = document.activeElement;
       return {
         ...entry,
+        bindDocument: bind,
         promoteDocument: async (file) => {
           if (nodesRef.current.length >= 500 || creatingDesign.current)
             throw new Error("画布已满或正在添加设计稿。");

@@ -2,8 +2,12 @@ import {
   OPEN_PENCIL_FIG_MIME,
   OPEN_PENCIL_MAX_FIG_BYTES,
   type OpenPencilStatusResponse,
+  designDocumentRenameRequestSchema,
   openPencilCreateDocumentRequestSchema,
   openPencilSaveDocumentRequestSchema,
+  openPencilStandaloneCreateDocRequestSchema,
+  openPencilStandaloneCreateDocResponseSchema,
+  openPencilStandaloneWorkspaceResponseSchema,
   openPencilStatusResponseSchema,
 } from "@zora/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -17,6 +21,15 @@ import {
   OpenPencilDocumentError,
   type OpenPencilDocumentService,
 } from "../features/editors/open-pencil-document-service.js";
+import {
+  PhotoCraftDocumentError,
+  type PhotoCraftDocumentService,
+} from "../features/editors/photocraft-document-service.js";
+import { ProjectFolderError } from "../features/projects/project-folder-service.js";
+import {
+  type ProjectService,
+  ProjectServiceError,
+} from "../features/projects/project-service.js";
 import { isZodError, requireAuth, sendDomainError } from "./route-helpers.js";
 
 const documentParams = z.object({ documentId: z.string().uuid() });
@@ -28,6 +41,9 @@ export function registerOpenPencilRoutes(
   options?: {
     auth: RequestAuthenticator;
     documents: OpenPencilDocumentService;
+    projects?: ProjectService;
+    photoCraftDocuments?: PhotoCraftDocumentService;
+    defaultModel?: string;
   },
 ) {
   app.get("/api/editors/open-pencil/status", async (_request, reply) => {
@@ -50,13 +66,24 @@ export function registerOpenPencilRoutes(
     ) => unknown,
   ) {
     return async (request: FastifyRequest, reply: FastifyReply) => {
+      reply.header("Cache-Control", "no-store");
       const user = await requireAuth(auth, request, reply);
       if (!user) return;
-      reply.header("Cache-Control", "no-store");
       try {
         return await run(request, reply, user);
       } catch (error) {
-        if (error instanceof OpenPencilDocumentError) {
+        if (
+          error instanceof ProjectFolderError ||
+          error instanceof ProjectServiceError
+        )
+          return sendDomainError(reply, error.statusCode, {
+            code: error.code,
+            message: error.message,
+          });
+        if (
+          error instanceof OpenPencilDocumentError ||
+          error instanceof PhotoCraftDocumentError
+        ) {
           return reply.code(error.statusCode).send({
             error: {
               code: error.code,
@@ -82,6 +109,95 @@ export function registerOpenPencilRoutes(
     };
   }
 
+  const projects = options.projects;
+  if (projects) {
+    app.post(
+      "/api/editors/open-pencil/standalone-workspace",
+      authorized(async (_request, reply, user) =>
+        reply.send(
+          openPencilStandaloneWorkspaceResponseSchema.parse(
+            await projects.ensureOpenPencilStandaloneWorkspace(user),
+          ),
+        ),
+      ),
+    );
+    app.post(
+      "/api/editors/open-pencil/standalone-documents",
+      authorized(async (request, reply, user) => {
+        const { title, folderId } =
+          openPencilStandaloneCreateDocRequestSchema.parse(request.body ?? {});
+        const { projectId, canvasId } =
+          await projects.ensureOpenPencilStandaloneWorkspace(user);
+        const document = await documents.createBlankDocument(
+          user.id,
+          projectId,
+          title,
+          {
+            awaitPreview: true,
+            canvas: { canvasId, runId: "standalone-create" },
+            ...(folderId
+              ? {
+                  folder: {
+                    id: folderId,
+                    ...(options.defaultModel
+                      ? { defaultModel: options.defaultModel }
+                      : {}),
+                  },
+                }
+              : {}),
+          },
+        );
+        return reply.code(201).send(
+          openPencilStandaloneCreateDocResponseSchema.parse({
+            document,
+            projectId,
+            canvasId,
+          }),
+        );
+      }),
+    );
+  }
+
+  async function mutateDocument<T>(
+    openPencil: () => Promise<T>,
+    photoCraft: (service: PhotoCraftDocumentService) => Promise<unknown>,
+  ) {
+    try {
+      return await openPencil();
+    } catch (error) {
+      if (
+        !(error instanceof OpenPencilDocumentError) ||
+        error.statusCode !== 404 ||
+        !options?.photoCraftDocuments
+      )
+        throw error;
+      return photoCraft(options.photoCraftDocuments);
+    }
+  }
+  app.patch(
+    "/api/design-documents/:documentId",
+    authorized(async (request, reply, user) => {
+      const { documentId } = documentParams.parse(request.params);
+      const { title } = designDocumentRenameRequestSchema.parse(request.body);
+      const document = await mutateDocument(
+        () => documents.renameDocument(user.id, documentId, title),
+        (service) => service.renameDocument(user.id, documentId, title),
+      );
+      return reply.send(document);
+    }),
+  );
+  app.delete(
+    "/api/design-documents/:documentId",
+    authorized(async (request, reply, user) => {
+      const { documentId } = documentParams.parse(request.params);
+      await mutateDocument(
+        () => documents.deleteDocument(user.id, documentId),
+        (service) => service.deleteDocument(user.id, documentId),
+      );
+      return reply.code(204).send();
+    }),
+  );
+
   app.post(
     "/api/projects/:projectId/design-documents",
     {
@@ -89,13 +205,29 @@ export function registerOpenPencilRoutes(
     },
     authorized(async (request, reply, user) => {
       const { projectId } = projectParams.parse(request.params);
+      const { canvasId } = z
+        .object({ canvasId: z.string().uuid().optional() })
+        .parse(request.query);
+      const save = canvasId
+        ? {
+            awaitPreview: true,
+            canvas: { canvasId, runId: "standalone-promote" },
+          }
+        : undefined;
       if (!request.isMultipart()) {
         const { title } = openPencilCreateDocumentRequestSchema.parse(
           request.body ?? {},
         );
         return reply
           .code(201)
-          .send(await documents.createBlankDocument(user.id, projectId, title));
+          .send(
+            await documents.createBlankDocument(
+              user.id,
+              projectId,
+              title,
+              save,
+            ),
+          );
       }
       const upload = await request.file({
         limits: {
@@ -123,7 +255,13 @@ export function registerOpenPencilRoutes(
       return reply
         .code(201)
         .send(
-          await documents.importFigDocument(user.id, projectId, title, bytes),
+          await documents.importFigDocument(
+            user.id,
+            projectId,
+            title,
+            bytes,
+            save,
+          ),
         );
     }),
   );

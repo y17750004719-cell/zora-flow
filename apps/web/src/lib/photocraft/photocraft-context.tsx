@@ -4,6 +4,7 @@ import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
+import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
 import { fetchJob } from "@/lib/server-api/canvas-jobs";
 import {
   type PhotoCraftDocument,
@@ -51,7 +52,7 @@ export type FillProgress = {
 type FillRun = { controller: AbortController; done: Promise<boolean> };
 
 type Binding = {
-  nodeId: string;
+  nodeId?: string;
   documentId: string;
   persisted: boolean;
   projectId: string;
@@ -62,6 +63,7 @@ type Binding = {
 
 type Entry = {
   nodeId?: string;
+  tree?: { documentId: string; projectId: string; title: string };
   file?: File;
   newDocument?: boolean;
   onReturn?: (() => void) | undefined;
@@ -150,6 +152,7 @@ function usePhotoCraftController() {
     target.bridge?.close();
     if (frame.current) frame.current.src = "about:blank";
     setSession(null);
+    if (target.entry.tree) notifyProjectTreeChanged();
     if (restoreFocus) {
       target.entry.onReturn?.();
       requestAnimationFrame(() =>
@@ -592,6 +595,8 @@ function usePhotoCraftController() {
       if (
         previous?.ready &&
         entry.nodeId === previous.entry.nodeId &&
+        entry.tree?.documentId === previous.entry.tree?.documentId &&
+        entry.tree?.projectId === previous.entry.tree?.projectId &&
         !entry.file &&
         !entry.newDocument
       )
@@ -612,10 +617,19 @@ function usePhotoCraftController() {
       const focus = document.activeElement;
       try {
         if (previous && !(await allowLeave(previous, true))) return;
-        const prepared = await prepareCanvas.current?.(entry.nodeId);
+        const prepared = entry.tree
+          ? undefined
+          : await prepareCanvas.current?.(entry.nodeId);
         if (entry.nodeId && !prepared?.binding)
           throw new Error("画布中的 PhotoCraft 节点已移除。");
-        candidate.binding = prepared?.binding;
+        candidate.binding = entry.tree
+          ? {
+              ...entry.tree,
+              accessToken,
+              persisted: true,
+              onSaved: async () => notifyProjectTreeChanged(),
+            }
+          : prepared?.binding;
         candidate.entry = {
           ...entry,
           onReturn: entry.onReturn ?? prepared?.onReturn,
@@ -643,7 +657,12 @@ function usePhotoCraftController() {
         changing.current = false;
       }
     },
-    [allowLeave, release, releaseOpenPencil, toast, update],
+    [accessToken, allowLeave, release, releaseOpenPencil, toast, update],
+  );
+
+  const openTreeDocument = useCallback(
+    (target: NonNullable<Entry["tree"]>) => open({ tree: target }),
+    [open],
   );
 
   const attach = useCallback(
@@ -820,6 +839,7 @@ function usePhotoCraftController() {
     session,
     dialog,
     open,
+    openTreeDocument,
     close,
     frame,
     hasLiveInstance: !!session?.url,

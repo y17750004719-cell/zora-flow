@@ -38,6 +38,7 @@ export const projectListResponseSchema = z.object({
 });
 
 export const projectCreateRequestSchema = z.object({
+  folderId: z.string().uuid().optional(),
   name: z.string().trim().min(1),
   description: z.string().trim().min(1).optional(),
   canvasType: canvasTypeSchema.optional(),
@@ -67,6 +68,8 @@ export const applicationErrorCodeSchema = z.enum([
   "invalid_avatar_type",
   "invalid_canvas",
   "invalid_canvas_id",
+  "invalid_design_document_request",
+  "invalid_fig",
   "invalid_legacy_memory",
   "invalid_ops",
   "invalid_path",
@@ -107,6 +110,10 @@ export const applicationErrorCodeSchema = z.enum([
   "project_create_failed",
   "project_delete_failed",
   "project_not_found",
+  "folder_not_found",
+  "folder_limit_reached",
+  "folder_update_failed",
+  "design_document_not_found",
   "project_slug_taken",
   "project_update_failed",
   "session_not_found",

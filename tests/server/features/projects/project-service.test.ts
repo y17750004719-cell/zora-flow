@@ -4,6 +4,9 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { buildApp } from "../../../../apps/server/src/app.js";
+import { FileDatabase } from "../../../../apps/server/src/database/file-store.js";
+import { closeSqlite } from "../../../../apps/server/src/database/sqlite-connection.js";
 import type { AuthenticatedUser } from "../../../../apps/server/src/database/user.js";
 import { createProjectService } from "../../../../apps/server/src/features/projects/project-service.js";
 
@@ -388,4 +391,66 @@ describe("project lifecycle", () => {
       missingService.getProject(user, "missing"),
     ).rejects.toMatchObject({ code: "project_not_found" });
   });
+});
+
+it("serializes studio creation, repairs the primary canvas, and frees tombstoned slugs", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zora-project-studio-"));
+  const app = buildApp({ env: { dataRoot: root, providerConnections: [] } });
+  const database = new FileDatabase(root);
+  const ensureStudio = () =>
+    app.inject({
+      method: "POST",
+      url: "/api/editors/open-pencil/standalone-workspace",
+    });
+  try {
+    const responses = await Promise.all(
+      Array.from({ length: 4 }, ensureStudio),
+    );
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      200, 200, 200, 200,
+    ]);
+    const studio = responses[0]?.json();
+    expect(responses.map((response) => response.json())).toEqual(
+      Array(4).fill(studio),
+    );
+    expect(database.rows("projects")).toHaveLength(1);
+    await database.transaction(
+      (state) => {
+        const canvas = state.canvases?.[0];
+        if (!canvas) throw new Error("Missing canvas");
+        canvas.is_primary = false;
+      },
+      ["canvases"],
+    );
+    expect((await ensureStudio()).json()).toEqual(studio);
+    expect(database.rows("canvases")[0]?.is_primary).toBe(true);
+    for (const field of ["deleted_at", "archived_at"]) {
+      const old = (await ensureStudio()).json();
+      await database.transaction(
+        (state) => {
+          const project = state.projects?.find(
+            (row) => row.id === old.projectId,
+          );
+          if (!project) throw new Error("Missing studio");
+          project[field] = new Date().toISOString();
+        },
+        ["projects"],
+      );
+      const replacement = await ensureStudio();
+      expect(replacement.statusCode).toBe(200);
+      expect(replacement.json().projectId).not.toBe(old.projectId);
+      expect(database.rows("projects", [old.projectId])[0]?.slug).toMatch(
+        /^open-pencil-studio-archived-/,
+      );
+    }
+    expect(
+      database.sqlite
+        .prepare("SELECT max(version) AS version FROM schema_migrations")
+        .get(),
+    ).toEqual({ version: 5 });
+  } finally {
+    await app.close();
+    closeSqlite(root);
+    await rm(root, { recursive: true, force: true });
+  }
 });

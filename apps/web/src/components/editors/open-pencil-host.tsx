@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import { ArrowLeft, PanelRightOpen, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { OpenPencilStandaloneChatHost } from "./open-pencil-standalone-chat-host";
+
 const button =
   "inline-flex items-center justify-center size-7 rounded-md text-foreground hover:bg-foreground/[0.08] focus-visible:outline focus-visible:outline-foreground/50";
 
@@ -14,6 +16,11 @@ export function OpenPencilHost() {
   const returnButton = useRef<HTMLButtonElement>(null);
   const status = editor?.status;
   const origin = editor?.origin;
+  const external = editor?.hasExternalChat;
+  const consumePending = editor?.consumePendingTreeOpen;
+  useEffect(() => {
+    if (!external) consumePending?.();
+  }, [external, consumePending]);
   const ready = editor?.frameReady;
   const failed = editor?.frameFailed;
   const mountDocumentFrame = editor?.mountDocumentFrame;
@@ -87,6 +94,9 @@ export function OpenPencilHost() {
       )}
       style={{ right: editor.chatRightInset }}
     >
+      {!external && (status === "loading" || status === "open" || hidden) && (
+        <OpenPencilStandaloneChatHost editor={editor} />
+      )}
       <div className="flex h-8 shrink-0 items-center gap-1 border-b border-foreground/[0.09] bg-background px-2">
         <button
           ref={returnButton}

@@ -16,6 +16,11 @@ import {
 import { insertRecord } from "../../database/records.js";
 import { localAssetPath } from "../../storage/local-assets.js";
 import {
+  projectFolderTables,
+  pruneProjectFolders,
+  updateDesignDocumentCards,
+} from "../projects/project-folder-service.js";
+import {
   designAssetBucket,
   designProjectFor,
   stageDesignAsset,
@@ -85,6 +90,32 @@ export function createPhotoCraftDocumentService(
 
   return {
     getDocument: readDocument,
+    renameDocument(userId: string, id: string, title: string) {
+      return database.transaction((state) => {
+        const row = authorizeDocument(
+          state,
+          tableRows(state, "design_documents").find((item) => item.id === id),
+          userId,
+        );
+        row.title = title;
+        row.updated_at = new Date().toISOString();
+        updateDesignDocumentCards(state, row, title);
+        pruneProjectFolders(state, row.workspace_id);
+        return dto(row);
+      }, projectFolderTables);
+    },
+    deleteDocument(userId: string, id: string) {
+      return database.transaction((state) => {
+        const row = authorizeDocument(
+          state,
+          tableRows(state, "design_documents").find((item) => item.id === id),
+          userId,
+        );
+        row.deleted_at = row.updated_at = new Date().toISOString();
+        updateDesignDocumentCards(state, row);
+        pruneProjectFolders(state, row.workspace_id);
+      }, projectFolderTables);
+    },
     openDocumentSource(userId: string, id: string) {
       return database.withWriteLock(async () => {
         const document = readDocument(userId, id);

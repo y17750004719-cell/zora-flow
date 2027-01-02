@@ -53,3 +53,4 @@ export * from "./contracts/design-apps.js";
 
 export * from "./contracts/photocraft.js";
 export * from "./contracts/system-fonts.js";
+export * from "./contracts/project-folders.js";

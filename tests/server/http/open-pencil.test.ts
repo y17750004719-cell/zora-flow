@@ -12,9 +12,21 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOCAL_USER_ID, OPEN_PENCIL_FIG_MIME } from "@zora/shared";
+import {
+  LOCAL_USER_ID,
+  LOCAL_WORKSPACE_ID,
+  OPEN_PENCIL_FIG_MIME,
+  PHOTOCRAFT_APP_ID,
+  PHOTOCRAFT_EDITOR_VERSION,
+  PHOTOCRAFT_MIME,
+} from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/server/src/app.js";
+import {
+  FileDatabase,
+  tableRows,
+} from "../../../apps/server/src/database/file-store.js";
+import { insertRecord } from "../../../apps/server/src/database/records.js";
 import { closeSqlite } from "../../../apps/server/src/database/sqlite-connection.js";
 import { startOpenPencilStaticServer } from "../../../apps/server/src/features/editors/open-pencil-static-server.js";
 
@@ -422,4 +434,275 @@ it("creates and imports project files, streams exact source and returns conflict
   });
   cleanup.push(() => otherUser.close());
   expect((await otherUser.inject(`${docUrl}/source`)).statusCode).toBe(404);
+});
+
+it("creates standalone cards, assigns them to folders, and rejects a foreign canvas", async () => {
+  const openPencilRoot = fileURLToPath(
+    new URL("../../../integrations/open-pencil/", import.meta.url),
+  );
+  const app = buildApp({
+    env: { dataRoot: root, openPencilRoot, providerConnections: [] },
+  });
+  cleanup.push(() => app.close());
+  const workspaceUrl = "/api/editors/open-pencil/standalone-workspace";
+  const studioResponse = await app.inject({
+    method: "POST",
+    url: workspaceUrl,
+  });
+  expect(studioResponse.statusCode).toBe(200);
+  expect(studioResponse.headers["cache-control"]).toBe("no-store");
+  const studio = studioResponse.json();
+  const folder = (
+    await app.inject({
+      method: "POST",
+      url: "/api/workspace/project-folders",
+      payload: { name: "Design" },
+    })
+  ).json().folder;
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/api/editors/open-pencil/standalone-documents",
+    payload: { folderId: randomUUID() },
+  });
+  expect(invalid.statusCode).toBe(404);
+  const blank = await app.inject({
+    method: "POST",
+    url: "/api/editors/open-pencil/standalone-documents",
+    payload: { title: "Poster", folderId: folder.id },
+  });
+  expect(blank.statusCode, blank.body).toBe(201);
+  const { document } = blank.json();
+  expect(blank.json()).toMatchObject({
+    projectId: studio.projectId,
+    canvasId: studio.canvasId,
+  });
+  const db = new FileDatabase(root);
+  const studioCanvas = () => db.rows("canvases", [studio.canvasId])[0]?.content;
+  expect(studioCanvas()).toMatchObject({
+    nodes: [{ data: { label: "Poster", designDocumentId: document.id } }],
+  });
+  const tree = () => app.inject("/api/workspace/project-tree");
+  expect((await tree()).json().items).toMatchObject([
+    {
+      key: `open-pencil:${document.id}`,
+      folderId: folder.id,
+      origin: "standalone",
+    },
+  ]);
+
+  const regular = (
+    await app.inject({
+      method: "POST",
+      url: "/api/projects",
+      payload: { name: "Regular" },
+    })
+  ).json().project;
+  const route = `/api/projects/${regular.id}/design-documents`;
+  const wrong = await app.inject({
+    method: "POST",
+    url: `${route}?canvasId=${studio.canvasId}`,
+    payload: {},
+  });
+  expect(wrong.statusCode).toBe(400);
+  expect(wrong.json().error.code).toBe("invalid_canvas");
+  expect(db.rows("design_documents")).toHaveLength(1);
+  const embedded = await app.inject({
+    method: "POST",
+    url: `${route}?canvasId=${regular.primaryCanvas.id}`,
+    payload: { title: "Embedded" },
+  });
+  expect(embedded.statusCode).toBe(201);
+  const embeddedKey = `open-pencil:${embedded.json().id}`;
+  expect(
+    (await tree()).json().items.map((item: { key: string }) => item.key),
+  ).not.toContain(embeddedKey);
+  for (const [action, payload] of [
+    ["move", { itemKey: embeddedKey, folderId: folder.id }],
+    ["pin", { itemKey: embeddedKey, pinned: true }],
+  ] as const) {
+    const response = await app.inject({
+      method: "PUT",
+      url: `/api/workspace/project-folders/items/${action}`,
+      payload,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("design_document_not_found");
+  }
+
+  const docUrl = `/api/design-documents/${document.id}`;
+  expect(
+    (
+      await app.inject({
+        method: "PATCH",
+        url: docUrl,
+        payload: { title: "Renamed" },
+      })
+    ).json().title,
+  ).toBe("Renamed");
+  expect(studioCanvas()).toMatchObject({
+    nodes: [{ data: { label: "Renamed" } }],
+  });
+  expect((await app.inject({ method: "DELETE", url: docUrl })).statusCode).toBe(
+    204,
+  );
+  expect(studioCanvas()).toMatchObject({ nodes: [] });
+  expect(db.rows("design_documents", [document.id])[0]?.deleted_at).toEqual(
+    expect.any(String),
+  );
+  expect(db.rows("workspace_settings")[0]?.project_folders).toMatchObject({
+    itemFolderMap: {},
+  });
+  expect((await app.inject(docUrl)).statusCode).toBe(404);
+});
+
+it("returns registered 400 errors for invalid standalone requests, document mutations and uploads", async () => {
+  const app = buildApp({ env: { dataRoot: root, providerConnections: [] } });
+  cleanup.push(() => app.close());
+  const standalone = "/api/editors/open-pencil/standalone-documents";
+  const doc = "/api/design-documents";
+  const projectId = randomUUID();
+  const create = `/api/projects/${projectId}/design-documents`;
+  const invalid = "invalid_design_document_request";
+  const requests = [
+    { method: "POST", url: standalone, payload: { title: "  " } },
+    { method: "POST", url: standalone, payload: { folderId: "invalid" } },
+    { method: "PATCH", url: `${doc}/invalid`, payload: { title: "Title" } },
+    { method: "PATCH", url: `${doc}/${randomUUID()}`, payload: { title: "" } },
+    { method: "DELETE", url: `${doc}/invalid` },
+    { method: "POST", url: `${create}?canvasId=invalid`, payload: {} },
+  ] as const;
+  for (const request of requests) {
+    const response = await app.inject(request);
+    expect(response.statusCode, `${request.method} ${request.url}`).toBe(400);
+    expect(response.json().error.code).toBe(invalid);
+  }
+
+  for (const filename of ["bad.txt", "bad.fig"]) {
+    const response = await app.inject({
+      method: "POST",
+      url: create,
+      headers: { "content-type": "multipart/form-data; boundary=fig-test" },
+      payload: [
+        "--fig-test",
+        `Content-Disposition: form-data; name="file"; filename="${filename}"`,
+        "Content-Type: application/octet-stream",
+        "",
+        "invalid ZIP",
+        "--fig-test--",
+        "",
+      ].join("\r\n"),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("invalid_fig");
+  }
+});
+
+it("renames and soft-deletes a PhotoCraft document and its canvas card only for the owner", async () => {
+  const app = buildApp({ env: { dataRoot: root, providerConnections: [] } });
+  const other = buildApp({
+    auth: {
+      authenticate: async () => ({
+        accessToken: "synthetic",
+        id: randomUUID(),
+        email: "other@example.test",
+        userMetadata: {},
+      }),
+    },
+    env: { dataRoot: root, providerConnections: [] },
+  });
+  cleanup.push(
+    () => app.close(),
+    () => other.close(),
+  );
+  const studio = await app.inject({
+    method: "POST",
+    url: "/api/editors/open-pencil/standalone-workspace",
+  });
+  expect(studio.statusCode).toBe(200);
+  const { projectId, canvasId } = studio.json();
+  const database = new FileDatabase(root);
+  const documentId = randomUUID();
+  await database.transaction(
+    (state) => {
+      const asset = insertRecord(state, "asset_objects", {
+        workspace_id: LOCAL_WORKSPACE_ID,
+        project_id: projectId,
+        bucket: "project-assets",
+        object_path: `fixtures/${documentId}.pcraft`,
+        mime_type: PHOTOCRAFT_MIME,
+      });
+      insertRecord(state, "design_documents", {
+        id: documentId,
+        workspace_id: LOCAL_WORKSPACE_ID,
+        project_id: projectId,
+        app_id: PHOTOCRAFT_APP_ID,
+        created_by: LOCAL_USER_ID,
+        title: "Photo before",
+        source_asset_id: asset.id,
+        editor_version: PHOTOCRAFT_EDITOR_VERSION,
+      });
+      const canvas = tableRows(state, "canvases").find(
+        (row) => row.id === canvasId,
+      );
+      if (!canvas) throw new Error("Missing studio canvas");
+      canvas.content = {
+        ...(canvas.content as object),
+        nodes: [
+          {
+            id: `photocraft-${documentId}`,
+            type: PHOTOCRAFT_APP_ID,
+            position: { x: 0, y: 0 },
+            data: { label: "Photo before", designDocumentId: documentId },
+          },
+        ],
+      };
+    },
+    ["workspaces", "projects", "canvases", "design_documents", "asset_objects"],
+  );
+  const url = `/api/design-documents/${documentId}`;
+  const canvasContent = () => database.rows("canvases", [canvasId])[0]?.content;
+
+  for (const response of [
+    await other.inject({
+      method: "PATCH",
+      url,
+      payload: { title: "Foreign edit" },
+    }),
+    await other.inject({ method: "DELETE", url }),
+  ]) {
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe("design_document_not_found");
+  }
+  expect(database.rows("design_documents", [documentId])[0]).toMatchObject({
+    title: "Photo before",
+    deleted_at: null,
+  });
+  expect(canvasContent()).toMatchObject({
+    nodes: [{ data: { label: "Photo before" } }],
+  });
+
+  const renamed = await app.inject({
+    method: "PATCH",
+    url,
+    payload: { title: "Photo after" },
+  });
+  expect(renamed.statusCode).toBe(200);
+  expect(renamed.json()).toMatchObject({
+    id: documentId,
+    appId: PHOTOCRAFT_APP_ID,
+    title: "Photo after",
+    revision: 1,
+  });
+  expect(canvasContent()).toMatchObject({
+    nodes: [{ data: { label: "Photo after", designDocumentId: documentId } }],
+  });
+  expect((await app.inject({ method: "DELETE", url })).statusCode).toBe(204);
+  expect(canvasContent()).toMatchObject({ nodes: [] });
+  expect(
+    database.rows("design_documents", [documentId])[0]?.deleted_at,
+  ).toEqual(expect.any(String));
+  const tree = (await app.inject("/api/workspace/project-tree")).json();
+  expect(
+    tree.items.some((item: { id: string }) => item.id === documentId),
+  ).toBe(false);
 });

@@ -7,6 +7,7 @@ import {
   OpenPencilProvider,
   useOpenPencil,
 } from "@/lib/open-pencil/open-pencil-context";
+import { ApiApplicationError } from "@/lib/server-api/client";
 import {
   act,
   cleanup,
@@ -18,12 +19,24 @@ import {
 import type { OpenPencilDocument } from "@zora/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { fetchDocument, fetchSource, keep, copy, connect } = vi.hoisted(() => ({
+const {
+  fetchDocument,
+  fetchSource,
+  keep,
+  copy,
+  connect,
+  connectDraft,
+  create,
+  fetchWorkspace,
+} = vi.hoisted(() => ({
   fetchDocument: vi.fn(),
   fetchSource: vi.fn(),
   keep: vi.fn(),
   copy: vi.fn(),
   connect: vi.fn(),
+  connectDraft: vi.fn(),
+  create: vi.fn(),
+  fetchWorkspace: vi.fn(),
 }));
 vi.mock("@/lib/open-pencil/api", async (original) => ({
   ...(await original<typeof import("@/lib/open-pencil/api")>()),
@@ -38,7 +51,13 @@ vi.mock("@/lib/open-pencil/api", async (original) => ({
   fetchOpenPencilSource: fetchSource,
   saveOpenPencilDocument: keep,
   copyOpenPencilDocument: copy,
+  fetchStandaloneOpenPencilWorkspace: fetchWorkspace,
+  createOpenPencilDocument: create,
 }));
+vi.mock("@/components/chat-sidebar-runtime", () => ({
+  ChatSidebar: () => null,
+}));
+vi.mock("@open-pencil/embed", () => ({ connectOpenPencil: connectDraft }));
 vi.mock("@/lib/open-pencil/bridge", async (original) => ({
   ...(await original<typeof import("@/lib/open-pencil/bridge")>()),
   connectOpenPencilDocument: connect,
@@ -113,6 +132,7 @@ const open = () =>
 const iframe = () => screen.getByTitle<HTMLIFrameElement>("OpenPencil");
 
 beforeEach(async () => {
+  fetchWorkspace.mockRejectedValue(new Error("No studio in canvas fixture"));
   fetchDocument.mockResolvedValue(design(1));
   fetchSource.mockResolvedValue({ bytes: new Blob(["initial"]), revision: 1 });
   exportFile.mockResolvedValue(file);
@@ -128,6 +148,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it("exports dirty bytes before sending and reads the saved revision", async () => {
@@ -220,3 +241,259 @@ it("keeps conflicting manual edits and can copy them before loading the newer re
   expect(addCopy).toHaveBeenCalledWith(design(1, "copy"));
   expect(controller.getActiveDesignDocument()).toMatchObject({ revision: 2 });
 });
+
+let draftEdited: (event: { edited: boolean }) => void;
+function stubDraftEditor() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("blank")),
+  );
+  connectDraft.mockResolvedValue({
+    close: vi.fn(),
+    open: vi.fn(),
+    export: exportFile,
+    on: (_event: string, callback: typeof draftEdited) => {
+      draftEdited = callback;
+    },
+  });
+}
+async function openStandaloneDraft() {
+  await act(async () => {
+    await controller.closeOpenPencil();
+  });
+  const workspace = {
+    projectId: "project",
+    canvasId: "studio-canvas",
+    projectName: "OpenPencil 工作台",
+    slug: "open-pencil-studio",
+  };
+  fetchWorkspace.mockResolvedValue(workspace);
+  stubDraftEditor();
+  await act(async () => {
+    await controller.openStandalone();
+  });
+  await waitFor(() => expect(controller.status).toBe("open"));
+  await waitFor(() =>
+    expect(controller.standaloneWorkspace).toMatchObject(workspace),
+  );
+  return workspace;
+}
+
+it("automatically opens a clean empty standalone draft, then reloads its updated revision", async () => {
+  await openStandaloneDraft();
+  const remote = (revision: number, canvasId = "studio-canvas") => {
+    fetchSource.mockResolvedValue({ bytes: new Blob(["remote"]), revision });
+    act(() =>
+      controller.handleRemoteDocumentUpdated(
+        design(revision, "remote"),
+        canvasId,
+      ),
+    );
+  };
+  remote(1, "another-canvas");
+  expect(controller.session?.kind).toBe("standalone");
+  remote(1);
+  await waitFor(() =>
+    expect(controller.session).toMatchObject({
+      kind: "project-document",
+      document: { id: "remote", revision: 1 },
+    }),
+  );
+  await waitFor(() => expect(controller.status).toBe("open"));
+  remote(2);
+  await waitFor(() =>
+    expect(controller.session).toMatchObject({
+      kind: "project-document",
+      document: { id: "remote", revision: 2 },
+    }),
+  );
+  await waitFor(() => expect(controller.status).toBe("open"));
+  expect(
+    controller.getActiveDesignDocument(
+      controller.session?.seq,
+      "another-canvas",
+    ),
+  ).toBeUndefined();
+});
+
+it("keeps unsaved standalone bytes until the user chooses how to switch", async () => {
+  await openStandaloneDraft();
+  act(() => draftEdited({ edited: true }));
+  const originalFrame = iframe();
+  act(() =>
+    controller.handleRemoteDocumentUpdated(
+      design(1, "remote"),
+      "studio-canvas",
+    ),
+  );
+  expect(iframe()).toBe(originalFrame);
+  expect(controller.session).toMatchObject({
+    kind: "standalone",
+    dirty: true,
+    remoteDocumentPending: { id: "remote" },
+  });
+  create.mockResolvedValue(design(1, "saved-sketch"));
+  act(() => {
+    void controller.resolveRemoteDraft("switch");
+  });
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存后继续" }));
+  await waitFor(() =>
+    expect(controller.session).toMatchObject({
+      kind: "project-document",
+      document: { id: "remote" },
+    }),
+  );
+  expect(create).toHaveBeenCalledWith(
+    "local",
+    "project",
+    file,
+    "studio-canvas",
+    expect.any(AbortSignal),
+  );
+});
+
+it("exports before send, waits for the replacement frame, and consumes its promotion once", async () => {
+  await openStandaloneDraft();
+  act(() => draftEdited({ edited: true }));
+  const seq = controller.session?.seq;
+  const originalFrame = iframe();
+  create.mockImplementation(async () => {
+    expect(originalFrame.inert).toBe(true);
+    return design(1, "promoted");
+  });
+  let done: Promise<void> | undefined;
+  act(() => {
+    done = controller.flushDirtyBeforeSend();
+  });
+  await waitFor(() =>
+    expect(controller.session?.kind).toBe("project-document"),
+  );
+  await waitFor(() => expect(controller.status).toBe("open"));
+  if (!done) throw new Error("Send did not start");
+  await done;
+  expect(iframe()).not.toBe(originalFrame);
+  expect(
+    controller.getActiveDesignDocument(seq, "studio-canvas"),
+  ).toMatchObject({ documentId: "promoted", revision: 1 });
+  expect(() =>
+    controller.getActiveDesignDocument(seq, "studio-canvas"),
+  ).toThrow("当前设计稿已切换");
+  expect(
+    controller.getActiveDesignDocument(controller.session?.seq, "wrong-canvas"),
+  ).toBeUndefined();
+});
+
+it("retries a deleted studio once and blocks an old chat from sending to the replacement workspace", async () => {
+  const workspace = await openStandaloneDraft();
+  act(() => draftEdited({ edited: true }));
+  const seq = controller.session?.seq;
+  create
+    .mockRejectedValueOnce(
+      new ApiApplicationError("design_document_not_found", "missing", 404),
+    )
+    .mockResolvedValueOnce({
+      ...design(1, "promoted"),
+      projectId: "replacement",
+    });
+  fetchWorkspace.mockResolvedValue({
+    ...workspace,
+    projectId: "replacement",
+    canvasId: "replacement-canvas",
+  });
+  let done: Promise<void> | undefined;
+  act(() => {
+    done = controller.flushDirtyBeforeSend();
+  });
+  await waitFor(() =>
+    expect(controller.session).toMatchObject({
+      kind: "project-document",
+      binding: { canvasId: "replacement-canvas" },
+    }),
+  );
+  await waitFor(() => expect(controller.status).toBe("open"));
+  if (!done) throw new Error("Send did not start");
+  await done;
+  expect(create.mock.calls.map((call) => [call[1], call[3]])).toEqual([
+    ["project", "studio-canvas"],
+    ["replacement", "replacement-canvas"],
+  ]);
+  expect(() =>
+    controller.getActiveDesignDocument(seq, "studio-canvas"),
+  ).toThrow("助手已切换工作区");
+  expect(
+    controller.getActiveDesignDocument(
+      controller.session?.seq,
+      "replacement-canvas",
+    ),
+  ).toMatchObject({ documentId: "promoted" });
+});
+
+it.each([false, true])(
+  "uses the canvas binding for an assistant-created document (dirty draft: %s)",
+  async (dirty) => {
+    await act(async () => {
+      await controller.closeOpenPencil();
+    });
+    let unregister: (() => void) | undefined;
+    act(() => {
+      unregister = controller.registerExternalChat("canvas", {
+        projectId: "project",
+      });
+    });
+    const bindDocument = vi.fn((nodeId: string, documentId: string) => ({
+      nodeId,
+      documentId,
+      canvasId: "canvas",
+      projectId: "project",
+      accessToken: "canvas-token",
+      onCopy: addCopy,
+      onDocument: updateCard,
+    }));
+    controller.canvasEntry.current = (entry) => ({ ...entry, bindDocument });
+    const changed = vi.fn();
+    window.addEventListener("zora:project-tree", changed);
+    try {
+      stubDraftEditor();
+      await act(async () => {
+        await controller.openStandalone();
+      });
+      await waitFor(() => expect(controller.status).toBe("open"));
+      if (dirty) act(() => draftEdited({ edited: true }));
+      act(() => controller.handleRemoteDocumentUpdated(design(1), "canvas"));
+      if (dirty) {
+        expect(controller.session).toMatchObject({
+          kind: "standalone",
+          dirty: true,
+        });
+        act(() => {
+          void controller.resolveRemoteDraft("switch");
+        });
+        fireEvent.click(
+          await screen.findByRole("button", { name: "放弃草图" }),
+        );
+      }
+      await waitFor(() =>
+        expect(controller.session).toMatchObject({
+          kind: "project-document",
+          binding: { canvasId: "canvas", accessToken: "canvas-token" },
+        }),
+      );
+      await waitFor(() => expect(controller.status).toBe("open"));
+      expect(bindDocument).toHaveBeenCalledWith("open-pencil-draft", "draft");
+      markDirty();
+      keep.mockResolvedValue(design(2));
+      await act(() => controller.flushDirtyBeforeSend());
+      expect(updateCard).toHaveBeenCalledWith(design(2));
+      expect(changed).toHaveBeenCalledTimes(1);
+
+      copy.mockResolvedValue(design(1, "copy"));
+      await act(() => controller.copyDocument());
+      expect(addCopy).toHaveBeenCalledWith(design(1, "copy"));
+      expect(changed).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("zora:project-tree", changed);
+      act(() => unregister?.());
+    }
+  },
+);

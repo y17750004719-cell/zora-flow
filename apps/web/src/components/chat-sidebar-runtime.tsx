@@ -43,6 +43,7 @@ type ChatSidebarProps = {
   addedWebImages?: ReadonlySet<string> | undefined;
   onAddWebImageToCanvas?: AddWebImageToCanvas | undefined;
   canvasId: string;
+  dockOwner?: "external" | "standalone";
   onFocusCanvasNode?: ((id: string) => void) | undefined;
   open: boolean;
   onToggle: () => void;
@@ -72,6 +73,7 @@ export function ChatSidebar({
   addedWebImages,
   onAddWebImageToCanvas,
   canvasId,
+  dockOwner = "external",
   onFocusCanvasNode,
   open,
   onToggle,
@@ -95,7 +97,9 @@ export function ChatSidebar({
   const breakpoint = useBreakpoint();
   const editor = useOpenPencil();
   const hasEditor = Boolean(editor);
-  const docked = editor?.status === "open" || editor?.status === "loading";
+  const docked =
+    (editor?.chatDockOwner ?? "external") === dockOwner &&
+    (editor?.status === "open" || editor?.status === "loading");
   const dockHost = docked ? editor?.chatDockHost : null;
   const [sidebarHost, setSidebarHost] = useState<HTMLDivElement | null>(null);
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
@@ -263,7 +267,7 @@ export function ChatSidebar({
     (event: StreamEvent, sessionId: string) => {
       pendingQuestion.handleEvent(event);
       if (event.type === "design_document.updated")
-        handleRemoteDocumentUpdated?.(event.document);
+        handleRemoteDocumentUpdated?.(event.document, canvasId);
       if (
         event.type === "tool.completed" &&
         [
@@ -289,6 +293,7 @@ export function ChatSidebar({
       applyStatsEvent,
       pendingQuestion.handleEvent,
       handleRemoteDocumentUpdated,
+      canvasId,
     ],
   );
 
@@ -304,8 +309,9 @@ export function ChatSidebar({
   const readDesignDocument = editor?.getActiveDesignDocument;
   const expectedDesignSeq = docked ? editor?.session?.seq : undefined;
   const getActiveDesignDocument = useCallback(
-    () => readDesignDocument?.(expectedDesignSeq),
-    [expectedDesignSeq, readDesignDocument],
+    () =>
+      docked ? readDesignDocument?.(expectedDesignSeq, canvasId) : undefined,
+    [canvasId, docked, expectedDesignSeq, readDesignDocument],
   );
 
   const {

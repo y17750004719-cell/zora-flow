@@ -28,6 +28,12 @@ import {
   writeOpenPencilCanvasCard,
 } from "../canvas/open-pencil-canvas-writer.js";
 import {
+  assignProjectFolder,
+  projectFolderTables,
+  pruneProjectFolders,
+  updateDesignDocumentCards,
+} from "../projects/project-folder-service.js";
+import {
   designAssetBucket as bucket,
   designProjectFor,
   stageDesignAsset,
@@ -37,6 +43,7 @@ type SaveOptions = {
   awaitPreview?: boolean;
   canvas?: OpenPencilCanvasTarget;
   signal?: AbortSignal;
+  folder?: { id: string; defaultModel?: string };
 };
 
 type DocumentWrite = {
@@ -112,6 +119,7 @@ export function createOpenPencilDocumentService(
   async function publish<T>(
     work: (state: FileState, moves: FileMove[], stage: string) => Promise<T>,
     canvas?: OpenPencilCanvasTarget,
+    folder?: SaveOptions["folder"],
   ) {
     const stage = join(database.storageRoot, `.open-pencil-${randomUUID()}`);
     try {
@@ -120,7 +128,11 @@ export function createOpenPencilDocumentService(
           await mkdir(stage, { mode: 0o700, recursive: true });
           return work(state, moves, stage);
         },
-        canvas ? [...tables, "canvases"] : tables,
+        folder
+          ? [...projectFolderTables, "asset_objects"]
+          : canvas
+            ? [...tables, "canvases"]
+            : tables,
       );
     } finally {
       const intent = database.sqlite
@@ -228,36 +240,69 @@ export function createOpenPencilDocumentService(
     const thumbnail = options.awaitPreview
       ? await extractFigThumbnailPng(bytes)
       : null;
-    const saved = await publish(async (state, moves, stage) => {
-      options.signal?.throwIfAborted();
-      const project = designProjectFor(state, userId, projectId, notFound);
-      const source = await stageDesignAsset(
-        database,
-        state,
-        moves,
-        join(stage, randomUUID()),
-        project,
-        userId,
-        bytes,
-        OPEN_PENCIL_FIG_MIME,
-      );
-      const row = insertRecord(state, "design_documents", {
-        project_id: projectId,
-        workspace_id: project.workspace_id,
-        app_id: OPEN_PENCIL_APP_ID,
-        title: openPencilTitleSchema.parse(title),
-        source_asset_id: source.id,
-        editor_version: OPEN_PENCIL_EDITOR_VERSION,
-        created_by: userId,
-      });
-      const size = options.awaitPreview
-        ? await stagePreview(state, moves, stage, row, userId, thumbnail)
-        : undefined;
-      if (options.canvas)
-        writeOpenPencilCanvasCard(state, options.canvas, dto(row), size, true);
-      options.signal?.throwIfAborted();
-      return dto(row);
-    }, options.canvas);
+    const saved = await publish(
+      async (state, moves, stage) => {
+        options.signal?.throwIfAborted();
+        const project = designProjectFor(state, userId, projectId, notFound);
+        if (
+          options.canvas &&
+          !tableRows(state, "canvases").some(
+            (canvas) =>
+              canvas.id === options.canvas?.canvasId &&
+              canvas.project_id === projectId &&
+              canvas.canvas_type === "workflow" &&
+              !canvas.deleted_at,
+          )
+        )
+          throw new OpenPencilDocumentError(
+            400,
+            "invalid_canvas",
+            "画布不属于当前项目或已删除。",
+          );
+        const source = await stageDesignAsset(
+          database,
+          state,
+          moves,
+          join(stage, randomUUID()),
+          project,
+          userId,
+          bytes,
+          OPEN_PENCIL_FIG_MIME,
+        );
+        const row = insertRecord(state, "design_documents", {
+          project_id: projectId,
+          workspace_id: project.workspace_id,
+          app_id: OPEN_PENCIL_APP_ID,
+          title: openPencilTitleSchema.parse(title),
+          source_asset_id: source.id,
+          editor_version: OPEN_PENCIL_EDITOR_VERSION,
+          created_by: userId,
+        });
+        const size = options.awaitPreview
+          ? await stagePreview(state, moves, stage, row, userId, thumbnail)
+          : undefined;
+        if (options.canvas)
+          writeOpenPencilCanvasCard(
+            state,
+            options.canvas,
+            dto(row),
+            size,
+            true,
+          );
+        if (options.folder)
+          assignProjectFolder(
+            state,
+            project.workspace_id,
+            `open-pencil:${row.id}`,
+            options.folder.id,
+            options.folder.defaultModel,
+          );
+        options.signal?.throwIfAborted();
+        return dto(row);
+      },
+      options.canvas,
+      options.folder,
+    );
     return options.awaitPreview ? saved : preview(userId, saved, bytes);
   }
 
@@ -347,6 +392,24 @@ export function createOpenPencilDocumentService(
         template = bytes;
       }
       return importFigDocument(userId, projectId, title, template, options);
+    },
+    renameDocument(userId: string, id: string, title: string) {
+      return database.transaction((state) => {
+        const row = documentFor(state, userId, id);
+        row.title = openPencilTitleSchema.parse(title);
+        row.updated_at = new Date().toISOString();
+        updateDesignDocumentCards(state, row, String(row.title));
+        pruneProjectFolders(state, row.workspace_id);
+        return dto(row);
+      }, projectFolderTables);
+    },
+    deleteDocument(userId: string, id: string) {
+      return database.transaction((state) => {
+        const row = documentFor(state, userId, id);
+        row.deleted_at = row.updated_at = new Date().toISOString();
+        updateDesignDocumentCards(state, row);
+        pruneProjectFolders(state, row.workspace_id);
+      }, projectFolderTables);
     },
     importFigDocument,
     getDocument(userId: string, id: string) {

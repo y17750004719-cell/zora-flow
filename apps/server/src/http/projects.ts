@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 
 import type { RequestAuthenticator } from "../database/user.js";
+import { ProjectFolderError } from "../features/projects/project-folder-service.js";
 import {
   type ProjectService,
   ProjectServiceError,
@@ -79,6 +80,7 @@ export async function registerProjectRoutes(
   });
 
   app.post("/api/projects", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
     try {
       const user = await requireAuth(options.auth, request, reply);
       if (!user) return reply;
@@ -173,7 +175,10 @@ function sendProjectError(
     return reply
       .code(400)
       .send({ message: "Invalid request", issues: error.issues });
-  if (error instanceof ProjectServiceError) {
+  if (
+    error instanceof ProjectServiceError ||
+    error instanceof ProjectFolderError
+  ) {
     return sendDomainError(reply, error.statusCode, {
       code: error.code,
       message: error.message,

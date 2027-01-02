@@ -8,9 +8,12 @@ import {
 import {
   OPEN_PENCIL_FIG_MIME,
   type OpenPencilSaveDocumentRequest,
+  type OpenPencilStandaloneWorkspace,
   openPencilConflictErrorSchema,
   openPencilDocumentSchema,
   openPencilRevisionSchema,
+  openPencilStandaloneCreateDocResponseSchema,
+  openPencilStandaloneWorkspaceResponseSchema,
   openPencilStatusResponseSchema,
 } from "@zora/shared";
 
@@ -64,16 +67,20 @@ export async function createOpenPencilDocument(
   accessToken: string,
   projectId: string,
   file?: File,
+  canvasId?: string,
+  signal?: AbortSignal,
 ) {
+  const query = canvasId ? `?${new URLSearchParams({ canvasId })}` : "";
   const form = file ? new FormData() : null;
   if (form && file) form.set("file", file);
   return parseDocument(
     await apiResponse(
-      `/api/projects/${encodeURIComponent(projectId)}/design-documents`,
+      `/api/projects/${encodeURIComponent(projectId)}/design-documents${query}`,
       {
         method: "POST",
         headers: form ? authHeaders(accessToken) : authJsonHeaders(accessToken),
         body: form ?? "{}",
+        ...(signal ? { signal } : {}),
       },
     ),
   );
@@ -162,5 +169,42 @@ export async function copyOpenPencilDocument(
       body: file,
       signal,
     }),
+  );
+}
+
+export async function fetchStandaloneOpenPencilWorkspace(
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<OpenPencilStandaloneWorkspace> {
+  const response = await apiResponse(
+    "/api/editors/open-pencil/standalone-workspace",
+    {
+      method: "POST",
+      headers: authHeaders(accessToken),
+      cache: "no-store",
+      signal,
+    },
+  );
+  return openPencilStandaloneWorkspaceResponseSchema.parse(
+    await response.json(),
+  );
+}
+
+export async function createStandaloneOpenPencilDocument(
+  accessToken: string,
+  input: { title?: string; folderId?: string } = {},
+  signal?: AbortSignal,
+) {
+  const response = await apiResponse(
+    "/api/editors/open-pencil/standalone-documents",
+    {
+      method: "POST",
+      headers: authJsonHeaders(accessToken),
+      body: JSON.stringify(input),
+      ...(signal ? { signal } : {}),
+    },
+  );
+  return openPencilStandaloneCreateDocResponseSchema.parse(
+    await response.json(),
   );
 }

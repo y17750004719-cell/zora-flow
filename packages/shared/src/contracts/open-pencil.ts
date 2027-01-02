@@ -59,3 +59,26 @@ export type OpenPencilDocument = z.infer<typeof openPencilDocumentSchema>;
 export type OpenPencilSaveDocumentRequest = z.infer<
   typeof openPencilSaveDocumentRequestSchema
 >;
+
+export const OPEN_PENCIL_STANDALONE_SLUG = "open-pencil-studio";
+export const OPEN_PENCIL_STANDALONE_NAME = "OpenPencil 工作台";
+export const openPencilStandaloneWorkspaceResponseSchema = z.object({
+  projectId: z.string().uuid(),
+  canvasId: z.string().uuid(),
+  projectName: z.string(),
+  slug: z.literal(OPEN_PENCIL_STANDALONE_SLUG),
+});
+export const openPencilStandaloneCreateDocRequestSchema =
+  openPencilCreateDocumentRequestSchema.extend({
+    folderId: z.string().uuid().optional(),
+  });
+export const openPencilStandaloneCreateDocResponseSchema =
+  openPencilStandaloneWorkspaceResponseSchema
+    .pick({ projectId: true, canvasId: true })
+    .extend({ document: openPencilDocumentSchema });
+export const designDocumentRenameRequestSchema = z.object({
+  title: openPencilTitleSchema,
+});
+export type OpenPencilStandaloneWorkspace = z.infer<
+  typeof openPencilStandaloneWorkspaceResponseSchema
+>;

@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -33,6 +34,7 @@ import {
   midjourneyRequest,
 } from "@/lib/midjourney-api";
 import { subscribeModelDirectoryChanges } from "@/lib/model-directory-sync";
+import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import {
   type ImageModelInfo,
   type VideoModelInfo,
@@ -65,8 +67,9 @@ function WorkflowPageContent() {
   const beforeLeaveRef = useContext(BeforeLeaveContext) ?? localBeforeLeaveRef;
   const { session, loading: authLoading } = useAuth();
   const accessToken = session?.access_token;
-  const getToken = useCallback(() => accessToken ?? null, [accessToken]);
-  const ws = useWebSocket(getToken);
+  const editor = useOpenPencil();
+  const registerExternalChat = editor?.registerExternalChat;
+  const canConnectExternalChat = editor?.canConnectExternalChat;
   const [canvas, setCanvas] = useState<WorkflowCanvasDetail | null>(null);
   const [projectName, setProjectName] = useState("");
   const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
@@ -94,6 +97,29 @@ function WorkflowPageContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadVersion, setLoadVersion] = useState(0);
+  const externalCanvasId = error ? null : canvasId;
+  const externalProjectId =
+    canvas?.id === externalCanvasId ? canvas?.projectId : undefined;
+  const leaveForTree = useCallback(async () => {
+    await beforeLeaveRef.current?.();
+    router.push("/projects");
+  }, [beforeLeaveRef, router]);
+  useLayoutEffect(() => {
+    if (externalCanvasId)
+      return registerExternalChat?.(externalCanvasId, {
+        projectId: externalProjectId,
+        leaveForTree,
+      });
+  }, [externalCanvasId, externalProjectId, leaveForTree, registerExternalChat]);
+
+  const getToken = useCallback(
+    () =>
+      externalCanvasId && (canConnectExternalChat?.() ?? true)
+        ? (accessToken ?? null)
+        : null,
+    [accessToken, canConnectExternalChat, externalCanvasId],
+  );
+  const ws = useWebSocket(getToken);
 
   const refreshMidjourneyConnections = useCallback(
     (token: string, sequence: number, cancelled?: () => boolean) => {

@@ -2,8 +2,15 @@
 
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useAuth } from "@/lib/auth-context";
+import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
+import { ApiApplicationError } from "@/lib/server-api/client";
 import { type OpenPencilEditor, connectOpenPencil } from "@open-pencil/embed";
-import type { OpenPencilDocument, RunCreateRequest } from "@zora/shared";
+import type {
+  OpenPencilDocument,
+  OpenPencilStandaloneWorkspace,
+  RunCreateRequest,
+} from "@zora/shared";
 import {
   type ReactNode,
   createContext,
@@ -16,9 +23,11 @@ import {
 import {
   OpenPencilConflictError,
   copyOpenPencilDocument,
+  createOpenPencilDocument,
   fetchOpenPencilDocument,
   fetchOpenPencilSource,
   fetchOpenPencilStatus,
+  fetchStandaloneOpenPencilWorkspace,
   saveOpenPencilDocument,
 } from "./api";
 import {
@@ -36,16 +45,23 @@ import {
 } from "./session";
 
 type Entry = {
-  source: "sidebar" | "node";
+  source: "sidebar" | "node" | "tree" | "resume";
   nodeId?: string;
   documentId?: string | undefined;
   beforeEnter?: () => void | Promise<void>;
-  onAfterReturn?: () => void;
+  onAfterReturn?: (() => void) | undefined;
   resolveDocument?: () => Promise<OpenPencilBinding>;
+  bindDocument?: (nodeId: string, documentId: string) => OpenPencilBinding;
   promoteDocument?: (file: File) => Promise<{
     binding: OpenPencilBinding;
     document: OpenPencilDocument;
   }>;
+};
+type TreeDocument = { documentId: string; projectId: string; canvasId: string };
+type ExternalChat = {
+  canvasId: string;
+  projectId?: string | undefined;
+  leaveForTree?: (() => Promise<void>) | undefined;
 };
 type Stage = {
   status: "idle" | "loading" | "open" | "hidden-alive" | "error";
@@ -83,9 +99,98 @@ function useOpenPencilController() {
   const { confirm, confirmWithAlternate, dialog } = useConfirmDialog();
   const reportError = useToast(true)?.error;
 
+  const accessToken = useAuth().session.access_token;
+  const externalChats = useRef(new Map<symbol, ExternalChat>());
+  const [hasExternalChat, setHasExternalChat] = useState(false);
+  const standaloneSocketActive = useRef(false);
+  const pendingTreeOpenRef = useRef<TreeDocument | null>(null);
+  const workspaceRequest =
+    useRef<Promise<OpenPencilStandaloneWorkspace> | null>(null);
+  const workspaceRef = useRef<OpenPencilStandaloneWorkspace | null>(null);
+  const [standaloneWorkspace, setStandaloneWorkspace] =
+    useState<OpenPencilStandaloneWorkspace | null>(null);
+  const promotedSeqMap = useRef(new Map<number, number>());
+  const readyWaiter = useRef<{
+    seq: number;
+    settle: (error?: Error) => void;
+  } | null>(null);
+
+  const currentExternalChat = useCallback(
+    () => [...externalChats.current.values()].at(-1),
+    [],
+  );
+  const registerExternalChat = useCallback(
+    (canvasId: string, context?: Omit<ExternalChat, "canvasId">) => {
+      const key = Symbol();
+      externalChats.current.set(key, { canvasId, ...context });
+      setHasExternalChat(true);
+      return () => {
+        externalChats.current.delete(key);
+        setHasExternalChat(externalChats.current.size > 0);
+      };
+    },
+    [],
+  );
+  const canConnectExternalChat = useCallback(
+    () => !standaloneSocketActive.current,
+    [],
+  );
+  const canConnectStandaloneChat = useCallback(
+    () => externalChats.current.size === 0,
+    [],
+  );
+  const resolveStandaloneWorkspace = useCallback(
+    (refresh = false) => {
+      if (workspaceRequest.current) return workspaceRequest.current;
+      if (!refresh && workspaceRef.current)
+        return Promise.resolve(workspaceRef.current);
+      const pending = fetchStandaloneOpenPencilWorkspace(
+        accessToken,
+        AbortSignal.timeout(15000),
+      )
+        .then((workspace) => {
+          if (workspaceRequest.current === pending) {
+            workspaceRef.current = workspace;
+            setStandaloneWorkspace(workspace);
+          }
+          return workspace;
+        })
+        .finally(() => {
+          if (workspaceRequest.current === pending)
+            workspaceRequest.current = null;
+        });
+      workspaceRequest.current = pending;
+      return pending;
+    },
+    [accessToken],
+  );
+  const bindStandalone = useCallback(
+    (target: TreeDocument): OpenPencilBinding => ({
+      ...target,
+      standalone: true,
+      accessToken,
+      onDocument: notifyProjectTreeChanged,
+      onCopy: notifyProjectTreeChanged,
+    }),
+    [accessToken],
+  );
+
   const update = useCallback((next: Stage) => {
     current.current = next;
     setStage(next);
+    const waiting = readyWaiter.current;
+    if (waiting) {
+      if (
+        next.session?.seq !== waiting.seq ||
+        next.status === "error" ||
+        next.status === "idle"
+      )
+        waiting.settle(new Error(next.error ?? unsafeOpenPencilSave));
+      else if (next.status === "open") waiting.settle();
+    }
+    for (const [previous, nextSeq] of promotedSeqMap.current)
+      if (next.session?.seq !== nextSeq)
+        promotedSeqMap.current.delete(previous);
   }, []);
   const projectSession = useCallback((seq?: number) => {
     const session = current.current.session;
@@ -113,6 +218,7 @@ function useOpenPencilController() {
     const pending = previews.current;
     return () => {
       request.current?.abort();
+      readyWaiter.current?.settle(new Error(unsafeOpenPencilSave));
       disconnect();
       for (const controller of pending.values()) controller.abort();
       pending.clear();
@@ -165,12 +271,19 @@ function useOpenPencilController() {
   const reloadDocument = useCallback(
     (binding: OpenPencilBinding, document: OpenPencilDocument) => {
       disconnect();
+      retryEntry.current = {
+        source: "resume",
+        documentId: document.id,
+        resolveDocument: async () => binding,
+        onAfterReturn: returnToCanvas.current,
+      };
+      const seq = ++sequence.current;
       update({
         ...current.current,
         status: "loading",
         session: {
           kind: "project-document",
-          seq: ++sequence.current,
+          seq,
           binding,
           document,
           expectedFileName: `${document.id}.fig`,
@@ -181,22 +294,125 @@ function useOpenPencilController() {
           reloading: true,
         },
       });
+      return seq;
     },
     [disconnect, update],
   );
 
+  const openRemoteDraft = useCallback(
+    (
+      document: OpenPencilDocument,
+      canvasId: string,
+      draftCanvasId?: string,
+    ) => {
+      const target = {
+        documentId: document.id,
+        projectId: document.projectId,
+        canvasId,
+      };
+      const external = currentExternalChat();
+      if (!draftCanvasId) {
+        if (
+          external ||
+          workspaceRef.current?.projectId !== document.projectId ||
+          workspaceRef.current.canvasId !== canvasId
+        )
+          throw new Error(unsafeOpenPencilSave);
+        return reloadDocument(bindStandalone(target), document);
+      }
+
+      // The document event can arrive before the canvas graph contains the new card.
+      // Bind the known document identity without asking the canvas to create a draft.
+      if (
+        external?.canvasId !== draftCanvasId ||
+        canvasId !== draftCanvasId ||
+        external.projectId !== document.projectId
+      )
+        throw new Error(unsafeOpenPencilSave);
+      const binding = canvasEntry
+        .current?.({ source: "sidebar" })
+        .bindDocument?.(`open-pencil-${document.id}`, document.id);
+      if (
+        !binding ||
+        binding.canvasId !== target.canvasId ||
+        binding.projectId !== target.projectId ||
+        binding.documentId !== target.documentId
+      )
+        throw new Error(unsafeOpenPencilSave);
+      return reloadDocument(
+        {
+          ...binding,
+          onDocument: (updated) => {
+            binding.onDocument(updated);
+            notifyProjectTreeChanged();
+          },
+          onCopy: async (copy) => {
+            await binding.onCopy(copy);
+            notifyProjectTreeChanged();
+          },
+        },
+        document,
+      );
+    },
+    [bindStandalone, currentExternalChat, reloadDocument],
+  );
+
   const handleRemoteDocumentUpdated = useCallback(
-    (document: OpenPencilDocument) => {
+    (document: OpenPencilDocument, canvasId?: string) => {
+      const state = current.current;
+      if (state.status === "idle" || state.status === "error") return;
+      const draft = state.session;
+      if (draft?.kind === "standalone") {
+        const external = currentExternalChat();
+        const workspace = draft.canvasId ? external : workspaceRef.current;
+        if (
+          !workspace?.canvasId ||
+          workspace.canvasId !== canvasId ||
+          (draft.canvasId && draft.canvasId !== canvasId) ||
+          workspace.projectId !== document.projectId
+        )
+          return;
+        const pending = draft.remoteDocumentPending;
+        if (
+          pending?.id === document.id &&
+          pending.revision >= document.revision
+        )
+          return;
+        if (!draft.canvasId) notifyProjectTreeChanged();
+        if (state.status === "open" && !draft.dirty && !transitioning.current) {
+          try {
+            openRemoteDraft(document, canvasId, draft.canvasId);
+            return;
+          } catch (error) {
+            reportError?.(messageFrom(error, "无法切换到助手的新稿。"));
+          }
+        }
+        update({
+          ...state,
+          session: {
+            ...draft,
+            remoteDocumentPending: document,
+            remoteDocumentDismissed: false,
+          },
+        });
+        return;
+      }
       const session = projectSession();
       if (
+        canvasId &&
+        workspaceRef.current?.canvasId === canvasId &&
+        workspaceRef.current?.projectId === document.projectId
+      )
+        notifyProjectTreeChanged();
+      if (
         !session ||
+        (canvasId !== undefined && canvasId !== session.binding.canvasId) ||
         document.id !== session.binding.documentId ||
         document.projectId !== session.binding.projectId ||
         document.revision <=
           (session.remoteUpdatePending?.revision ?? session.document.revision)
       )
         return;
-      // The agent has already written the card. canvas.sync adopts that canvas version.
       previews.current.get(document.id)?.abort();
       previews.current.delete(document.id);
       if (
@@ -212,7 +428,128 @@ function useOpenPencilController() {
         reloadDocument(session.binding, document);
       }
     },
-    [patch, projectSession, reloadDocument],
+    [
+      currentExternalChat,
+      openRemoteDraft,
+      patch,
+      projectSession,
+      reloadDocument,
+      reportError,
+      update,
+    ],
+  );
+
+  const persistDraft = useCallback(
+    async (file: File, signal: AbortSignal, canvasId?: string) => {
+      if (canvasId) {
+        if (currentExternalChat()?.canvasId !== canvasId)
+          throw new Error(unsafeOpenPencilSave);
+        const promote = canvasEntry.current?.({
+          source: "sidebar",
+        }).promoteDocument;
+        if (!promote) throw new Error("当前画布无法保存设计稿。");
+        const result = await promote(file);
+        if (result.binding.canvasId !== canvasId)
+          throw new Error(unsafeOpenPencilSave);
+        return result;
+      }
+      if (currentExternalChat())
+        throw new Error("请返回独立工作台保存当前草图。");
+      let workspace = await resolveStandaloneWorkspace();
+      const create = () => {
+        signal.throwIfAborted();
+        if (currentExternalChat()) throw new Error(unsafeOpenPencilSave);
+        return createOpenPencilDocument(
+          accessToken,
+          workspace.projectId,
+          file,
+          workspace.canvasId,
+          signal,
+        );
+      };
+      let document: OpenPencilDocument;
+      try {
+        document = await create();
+      } catch (error) {
+        if (
+          !(error instanceof ApiApplicationError) ||
+          (error.status !== 404 && error.code !== "invalid_canvas") ||
+          signal.aborted
+        )
+          throw error;
+        workspace = await resolveStandaloneWorkspace(true);
+        document = await create();
+      }
+      return {
+        document,
+        binding: bindStandalone({
+          canvasId: workspace.canvasId,
+          projectId: workspace.projectId,
+          documentId: document.id,
+        }),
+      };
+    },
+    [
+      accessToken,
+      bindStandalone,
+      currentExternalChat,
+      resolveStandaloneWorkspace,
+    ],
+  );
+
+  const waitForSessionReady = useCallback(
+    (seq: number, signal: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason);
+        const state = current.current;
+        if (state.session?.seq !== seq)
+          return reject(new Error(state.error ?? unsafeOpenPencilSave));
+        if (state.status === "open") return resolve();
+        const abort = () => settle(new Error("等待设计稿打开超时。"));
+        function settle(error?: Error) {
+          signal.removeEventListener("abort", abort);
+          if (readyWaiter.current?.settle === settle)
+            readyWaiter.current = null;
+          if (error) reject(error);
+          else resolve();
+        }
+        signal.addEventListener("abort", abort, { once: true });
+        readyWaiter.current = { seq, settle };
+      }),
+    [],
+  );
+
+  const exportDraft = useCallback(
+    async (seq: number, signal: AbortSignal) => {
+      const draft = current.current.session;
+      const editor = handle.current;
+      const iframe = frame.current;
+      if (
+        draft?.kind !== "standalone" ||
+        draft.seq !== seq ||
+        !editor ||
+        !iframe
+      )
+        throw new Error(unsafeOpenPencilSave);
+      iframe.inert = true;
+      setPromoting(true);
+      try {
+        const file = await editor.export();
+        signal.throwIfAborted();
+        if (current.current.session?.seq !== seq)
+          throw new Error(unsafeOpenPencilSave);
+        const saved = await persistDraft(file, signal, draft.canvasId);
+        publishDocument(saved.binding, saved.document);
+        signal.throwIfAborted();
+        if (current.current.session?.seq !== seq)
+          throw new Error(unsafeOpenPencilSave);
+        return saved;
+      } finally {
+        iframe.inert = false;
+        setPromoting(false);
+      }
+    },
+    [persistDraft, publishDocument],
   );
 
   const assertTarget = useCallback(
@@ -303,6 +640,20 @@ function useOpenPencilController() {
     if (current.current.status === "loading" || transitioning.current)
       throw new Error("设计稿正在加载，请稍候再发送。");
     if (current.current.status !== "open") return;
+    const draft = current.current.session;
+    if (draft?.kind === "standalone" && draft.dirty) {
+      transitioning.current = true;
+      const signal = AbortSignal.timeout(90000);
+      try {
+        const { binding, document } = await exportDraft(draft.seq, signal);
+        const nextSeq = reloadDocument(binding, document);
+        await waitForSessionReady(nextSeq, signal);
+        promotedSeqMap.current.set(draft.seq, nextSeq);
+      } finally {
+        transitioning.current = false;
+      }
+      return;
+    }
     const active = projectSession();
     if (!active) return;
     if (active.circuitOpenReason) throw new Error(active.circuitOpenReason);
@@ -344,22 +695,48 @@ function useOpenPencilController() {
     } finally {
       iframe.inert = false;
     }
-  }, [handleRemoteDocumentUpdated, keep, patch, projectSession, reportError]);
+  }, [
+    exportDraft,
+    handleRemoteDocumentUpdated,
+    keep,
+    patch,
+    projectSession,
+    reloadDocument,
+    reportError,
+    waitForSessionReady,
+  ]);
 
   const getActiveDesignDocument = useCallback(
-    (expectedSeq?: number): RunCreateRequest["activeDesignDocument"] => {
-      if (current.current.status === "loading" || transitioning.current)
+    (
+      expectedSeq?: number,
+      expectedCanvasId?: string,
+    ): RunCreateRequest["activeDesignDocument"] => {
+      const { status, session } = current.current;
+      const promoted =
+        expectedSeq === undefined
+          ? undefined
+          : promotedSeqMap.current.get(expectedSeq);
+      if (expectedSeq === undefined && status !== "open") return;
+      if (status === "loading" || transitioning.current)
         throw new Error("设计稿正在切换，请稍候再发送。");
       if (
         expectedSeq !== undefined &&
-        (current.current.status !== "open" ||
-          current.current.session?.seq !== expectedSeq)
+        (status !== "open" ||
+          (session?.seq !== expectedSeq && session?.seq !== promoted))
       )
         throw new Error("当前设计稿已切换，请确认后再发送。");
-      if (current.current.status !== "open") return;
-      const session = current.current.session;
-      if (session?.kind === "standalone") return { mode: "standalone" };
       if (!session) return;
+      if (session.kind === "standalone") {
+        const canvasId = session.canvasId ?? workspaceRef.current?.canvasId;
+        if (expectedCanvasId && canvasId !== expectedCanvasId) return;
+        if (session.dirty) throw new Error("当前草图尚未保存。");
+        return { mode: "standalone" };
+      }
+      if (expectedCanvasId && session.binding.canvasId !== expectedCanvasId) {
+        if (promoted !== undefined)
+          throw new Error("助手已切换工作区，请重试发送。");
+        return;
+      }
       if (
         session.dirty ||
         session.saving ||
@@ -367,6 +744,8 @@ function useOpenPencilController() {
         session.circuitOpenReason
       )
         throw new Error("设计稿有待保存或处理的修改，请确认后再发送。");
+      if (expectedSeq !== undefined && promoted !== undefined)
+        promotedSeqMap.current.delete(expectedSeq);
       const { id, title, revision } = session.document;
       return { mode: "project-document", documentId: id, title, revision };
     },
@@ -379,6 +758,25 @@ function useOpenPencilController() {
       if (session?.saving) {
         reportError?.("设计稿正在保存，请稍候。");
         return false;
+      }
+      const draft = current.current.session;
+      if (draft?.kind === "standalone" && draft.dirty) {
+        const decision = await confirmWithAlternate({
+          title: "草图有未保存的修改",
+          description,
+          confirmLabel: "放弃草图",
+          alternateLabel: "保存后继续",
+          neutral: true,
+        });
+        if (current.current.session?.seq !== draft.seq) return false;
+        if (decision !== "alternate") return decision === true;
+        try {
+          await exportDraft(draft.seq, AbortSignal.timeout(90000));
+          return true;
+        } catch (error) {
+          reportError?.(messageFrom(error, "保存草图失败，请重试。"));
+          return false;
+        }
       }
       if (!session?.dirty) return true;
       const decision = await confirmWithAlternate({
@@ -417,7 +815,15 @@ function useOpenPencilController() {
       const active = projectSession(session.seq);
       return decision === true && !!active && !active.saving;
     },
-    [confirmWithAlternate, keep, patch, projectSession, reportError, update],
+    [
+      confirmWithAlternate,
+      exportDraft,
+      keep,
+      patch,
+      projectSession,
+      reportError,
+      update,
+    ],
   );
 
   const leave = useCallback(
@@ -426,10 +832,14 @@ function useOpenPencilController() {
         request.current?.abort();
         disconnect();
         if (frame.current) frame.current.src = "about:blank";
+        workspaceRef.current = null;
+        workspaceRequest.current = null;
+        setStandaloneWorkspace(null);
         update({ status: "idle" });
       } else {
         update({ ...current.current, status: "hidden-alive" });
       }
+      notifyProjectTreeChanged();
       const restore = returnToCanvas.current;
       returnToCanvas.current = undefined;
       restore?.();
@@ -459,13 +869,19 @@ function useOpenPencilController() {
         if (beforeEditorEnter.current && !(await beforeEditorEnter.current()))
           return;
         const previous = current.current;
-        const entry = canvasEntry.current?.(input) ?? input;
+        const entry =
+          input.source === "tree" || input.source === "resume"
+            ? input
+            : (canvasEntry.current?.(input) ?? input);
         const sameSession =
           previous.session?.kind === "standalone"
-            ? input.source === "sidebar"
+            ? input.source === "sidebar" &&
+              previous.session.canvasId === currentExternalChat()?.canvasId
             : previous.session?.kind === "project-document" &&
-              input.documentId !== undefined &&
-              input.documentId === previous.session.binding.documentId;
+              (input.documentId === previous.session.binding.documentId ||
+                (input.source === "sidebar" &&
+                  previous.session.binding.standalone &&
+                  !currentExternalChat()));
         if (
           sameSession &&
           (previous.status === "hidden-alive" || previous.status === "open")
@@ -476,7 +892,28 @@ function useOpenPencilController() {
             const active = projectSession();
             if (active?.remoteUpdatePending && !active.dirty && !active.saving)
               reloadDocument(active.binding, active.remoteUpdatePending);
-            else update({ ...current.current, status: "open" });
+            else {
+              update({ ...current.current, status: "open" });
+              const draft = previous.session;
+              if (
+                draft?.kind === "standalone" &&
+                !draft.dirty &&
+                draft.remoteDocumentPending
+              ) {
+                const canvasId =
+                  draft.canvasId ?? workspaceRef.current?.canvasId;
+                if (canvasId) {
+                  const document = draft.remoteDocumentPending;
+                  update({
+                    ...current.current,
+                    session: { ...draft, remoteDocumentPending: undefined },
+                  });
+                  queueMicrotask(() =>
+                    handleRemoteDocumentUpdated(document, canvasId),
+                  );
+                }
+              }
+            }
           }
           return;
         }
@@ -487,6 +924,7 @@ function useOpenPencilController() {
         if (
           input.source === "node" &&
           previous.session?.kind === "standalone" &&
+          !previous.session.dirty &&
           (previous.status === "open" || previous.status === "hidden-alive") &&
           !(await confirmStandaloneClose())
         )
@@ -521,11 +959,11 @@ function useOpenPencilController() {
         let session: OpenPencilSession = {
           kind: "standalone",
           seq,
-          workspaceDraft: Boolean(
-            entry.promoteDocument && supportsOpenPencilDocuments(status),
-          ),
+          workspaceDraft: supportsOpenPencilDocuments(status),
+          canvasId: currentExternalChat()?.canvasId,
+          dirty: false,
         };
-        if (input.source === "node") {
+        if (input.source !== "sidebar") {
           if (supportsOpenPencilDocuments(status)) {
             if (!entry.resolveDocument)
               throw new Error("当前画布无法访问项目设计稿。");
@@ -549,6 +987,8 @@ function useOpenPencilController() {
               cleanSignal: 0,
             };
             publishDocument(binding, document);
+          } else if (input.source === "tree" || input.source === "resume") {
+            throw new Error("此 OpenPencil 版本无法打开已保存的设计稿。");
           } else {
             reportError?.("此 OpenPencil 版本仅支持独立模式。");
           }
@@ -588,6 +1028,8 @@ function useOpenPencilController() {
     [
       allowLeave,
       confirmStandaloneClose,
+      currentExternalChat,
+      handleRemoteDocumentUpdated,
       disconnect,
       projectSession,
       publishDocument,
@@ -612,6 +1054,52 @@ function useOpenPencilController() {
     [openOpenPencil],
   );
 
+  const openTreeDocument = useCallback(
+    async (target: TreeDocument) => {
+      const external = currentExternalChat();
+      if (external?.leaveForTree) {
+        pendingTreeOpenRef.current = target;
+        try {
+          await external.leaveForTree();
+        } catch (error) {
+          if (pendingTreeOpenRef.current === target)
+            pendingTreeOpenRef.current = null;
+          throw error;
+        }
+        return;
+      }
+      if (external) throw new Error("请先返回项目页再打开独立设计稿。");
+      await openOpenPencil({
+        source: "tree",
+        documentId: target.documentId,
+        resolveDocument: async () => {
+          const cached = workspaceRef.current;
+          if (
+            cached &&
+            (cached.canvasId !== target.canvasId ||
+              cached.projectId !== target.projectId)
+          )
+            await resolveStandaloneWorkspace(true);
+          return bindStandalone(target);
+        },
+      });
+    },
+    [
+      bindStandalone,
+      currentExternalChat,
+      openOpenPencil,
+      resolveStandaloneWorkspace,
+    ],
+  );
+  const consumePendingTreeOpen = useCallback(() => {
+    if (currentExternalChat() || !pendingTreeOpenRef.current) return;
+    const target = pendingTreeOpenRef.current;
+    pendingTreeOpenRef.current = null;
+    void openTreeDocument(target).catch((error) =>
+      reportError?.(messageFrom(error, "无法打开独立设计稿。")),
+    );
+  }, [currentExternalChat, openTreeDocument, reportError]);
+
   const hideOpenPencil = useCallback(() => leave(true), [leave]);
   const closeOpenPencil = useCallback(async () => {
     if (transitioning.current) return false;
@@ -622,9 +1110,10 @@ function useOpenPencilController() {
     }
     transitioning.current = true;
     try {
-      const accepted = projectSession()
-        ? await allowLeave("保存设计稿后关闭，或放弃修改并关闭编辑器。")
-        : await confirmStandaloneClose();
+      const accepted =
+        projectSession() || current.current.session?.dirty
+          ? await allowLeave("保存设计稿后关闭，或放弃修改并关闭编辑器。")
+          : await confirmStandaloneClose();
       if (accepted) leave(false);
       return accepted;
     } finally {
@@ -641,7 +1130,7 @@ function useOpenPencilController() {
     }
     transitioning.current = true;
     try {
-      const accepted = projectSession()?.dirty
+      const accepted = current.current.session?.dirty
         ? await allowLeave("保存或放弃修改后切换到 PhotoCraft。")
         : !projectSession()?.saving &&
           (await confirm({
@@ -658,7 +1147,13 @@ function useOpenPencilController() {
   }, [allowLeave, confirm, leave, projectSession]);
 
   const guardBeforeLeave = useCallback(async () => {
-    if (!projectSession() && current.current.status !== "loading") return;
+    const active = current.current.session;
+    if (
+      !projectSession() &&
+      current.current.status !== "loading" &&
+      !active?.dirty
+    )
+      return;
     if (transitioning.current)
       throw new Error("正在切换 OpenPencil 会话，请稍候。");
     transitioning.current = true;
@@ -674,7 +1169,7 @@ function useOpenPencilController() {
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => {
       const session = projectSession();
-      if (session?.dirty || session?.saving) {
+      if (current.current.session?.dirty || session?.saving) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -785,7 +1280,37 @@ function useOpenPencilController() {
           if (current.current.session?.seq !== seq)
             throw new Error(unsafeOpenPencilSave);
           handle.current = editor;
-          update({ ...current.current, status: "open" });
+          editor.on("edited", ({ edited }) => {
+            const state = current.current;
+            if (
+              state.session?.kind === "standalone" &&
+              state.session.seq === seq
+            )
+              update({
+                ...state,
+                session: { ...state.session, dirty: edited },
+              });
+          });
+          const state = current.current;
+          const draft = state.session;
+          update({ ...state, status: "open" });
+          if (
+            draft?.kind === "standalone" &&
+            !draft.dirty &&
+            draft.remoteDocumentPending
+          ) {
+            const canvasId = draft.canvasId ?? workspaceRef.current?.canvasId;
+            if (canvasId) {
+              update({
+                ...current.current,
+                session: { ...draft, remoteDocumentPending: undefined },
+              });
+              handleRemoteDocumentUpdated(
+                draft.remoteDocumentPending,
+                canvasId,
+              );
+            }
+          }
         } catch (error) {
           editor?.close();
           if (!controller.signal.aborted)
@@ -799,7 +1324,7 @@ function useOpenPencilController() {
         if (connection.current === controller) disconnect();
       };
     },
-    [disconnect, frameFailed, update],
+    [disconnect, frameFailed, handleRemoteDocumentUpdated, update],
   );
 
   const copyDocument = useCallback(async () => {
@@ -905,50 +1430,85 @@ function useOpenPencilController() {
   );
 
   const promoteStandaloneToProject = useCallback(async () => {
-    const session = current.current.session;
-    const iframe = frame.current;
-    const promote = canvasEntry.current?.({
-      source: "sidebar",
-    }).promoteDocument;
+    const draft = current.current.session;
     if (
       transitioning.current ||
       current.current.status !== "open" ||
-      session?.kind !== "standalone" ||
-      !iframe ||
-      !promote
+      draft?.kind !== "standalone"
     )
       return;
-    const editor = handle.current;
-    if (!editor) {
-      reportError?.("当前独立会话无法自动导出，请保存 .fig 后导入画布。");
-      return;
-    }
     transitioning.current = true;
-    setPromoting(true);
-    iframe.inert = true;
-    const controller = new AbortController();
-    request.current = controller;
     try {
-      const file = await editor.export();
-      const { binding, document } = await promote(file);
-      controller.signal.throwIfAborted();
-      if (current.current.session?.seq !== session.seq)
-        throw new Error(unsafeOpenPencilSave);
-      publishDocument(binding, document);
+      const { binding, document } = await exportDraft(
+        draft.seq,
+        AbortSignal.timeout(90000),
+      );
       reloadDocument(binding, document);
     } catch (error) {
-      if (!controller.signal.aborted)
-        reportError?.(messageFrom(error, "无法将草图保存为项目设计稿。"));
+      reportError?.(messageFrom(error, "无法将草图保存为项目设计稿。"));
     } finally {
-      iframe.inert = false;
-      if (request.current === controller) request.current = null;
       transitioning.current = false;
-      setPromoting(false);
     }
-  }, [publishDocument, reloadDocument, reportError]);
+  }, [exportDraft, reloadDocument, reportError]);
+
+  const resolveRemoteDraft = useCallback(
+    async (action: "switch" | "dismiss") => {
+      const state = current.current;
+      const draft = state.session;
+      if (
+        state.status !== "open" ||
+        draft?.kind !== "standalone" ||
+        !draft.remoteDocumentPending ||
+        transitioning.current
+      )
+        return;
+      if (action === "dismiss") {
+        update({
+          ...state,
+          session: { ...draft, remoteDocumentDismissed: true },
+        });
+        return;
+      }
+      transitioning.current = true;
+      try {
+        if (
+          !(await allowLeave(
+            "保存当前草图后切换，或放弃草图并查看助手的新稿。",
+          ))
+        )
+          return;
+        const latest = current.current.session;
+        const canvasId = draft.canvasId ?? workspaceRef.current?.canvasId;
+        const remote =
+          latest?.kind === "standalone" && latest.seq === draft.seq
+            ? latest.remoteDocumentPending
+            : undefined;
+        if (!remote || !canvasId) throw new Error(unsafeOpenPencilSave);
+        openRemoteDraft(remote, canvasId, draft.canvasId);
+      } catch (error) {
+        reportError?.(messageFrom(error, "无法切换到助手的新稿。"));
+      } finally {
+        transitioning.current = false;
+      }
+    },
+    [allowLeave, openRemoteDraft, reportError, update],
+  );
 
   return {
     ...stage,
+    hasExternalChat,
+    chatDockOwner: hasExternalChat
+      ? ("external" as const)
+      : ("standalone" as const),
+    registerExternalChat,
+    standaloneSocketActive,
+    canConnectExternalChat,
+    canConnectStandaloneChat,
+    standaloneWorkspace,
+    resolveStandaloneWorkspace,
+    resolveRemoteDraft,
+    openTreeDocument,
+    consumePendingTreeOpen,
     bundleError,
     chatRightInset,
     chatResizing,

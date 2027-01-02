@@ -103,6 +103,7 @@ import {
   type JobService,
   createJobService,
 } from "./features/jobs/job-service.js";
+import { createProjectFolderService } from "./features/projects/project-folder-service.js";
 import {
   type ProjectService,
   createProjectService,
@@ -132,6 +133,7 @@ import { registerLayerDecompositionRoutes } from "./http/layer-decomposition.js"
 import { registerLayerFrameRoutes } from "./http/layer-frames.js";
 import { registerModelRoutes } from "./http/models.js";
 import { registerOpenPencilRoutes } from "./http/open-pencil.js";
+import { registerProjectFolderRoutes } from "./http/project-folders.js";
 import { registerProjectRoutes } from "./http/projects.js";
 import { registerProviderSettingsRoutes } from "./http/provider-settings.js";
 import { registerRunRoutes } from "./http/runs.js";
@@ -232,6 +234,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options.projectService ??
     createProjectService({
       createUserClient,
+      defaultModel: env.agentModel,
       viewerService,
       ...(localMode
         ? {
@@ -436,8 +439,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       ),
     invalidateCodexProbe: () => codexRunner?.invalidateAccountProbe?.(),
   });
+  const mediaDatabase = createMediaDatabase(env);
   const openPencilDocuments = createOpenPencilDocumentService(
-    createMediaDatabase(env),
+    mediaDatabase,
     env.openPencilRoot,
     (error, message) => app.log.warn({ err: error }, message),
   );
@@ -553,16 +557,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
     app.addHook("onClose", () => manager.close());
   }
+  const photoCraftDocuments = createPhotoCraftDocumentService(
+    mediaDatabase,
+    (error, message) => app.log.warn({ err: error }, message),
+  );
   registerPhotoCraftRoutes(
     app,
     manager
       ? () => manager.status("photocraft")
       : (options.photoCraftStatus ?? unavailablePhotoCraft()),
     auth,
-    createPhotoCraftDocumentService(
-      createMediaDatabase(env),
-      (error, message) => app.log.warn({ err: error }, message),
-    ),
+    photoCraftDocuments,
   );
   const photoCraftFill = createPhotoCraftFillService({
     env,
@@ -589,6 +594,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     {
       auth,
       documents: openPencilDocuments,
+      projects: projectService,
+      photoCraftDocuments,
+      defaultModel: env.agentModel,
     },
   );
   void registerAdminCleanupRoutes(app, {
@@ -648,6 +656,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     createUserClient,
     viewerService,
   });
+  registerProjectFolderRoutes(
+    app,
+    auth,
+    createProjectFolderService(mediaDatabase, env.agentModel),
+  );
   void registerProjectRoutes(app, {
     auth,
     projectService,
