@@ -20,6 +20,11 @@ import { localMediaUrl } from "@/lib/local-media-url";
 import { createOpenPencilDocument } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
+import {
+  notifyProjectTreeChanged,
+  registerDesignAttachment,
+  subscribeDesignDocumentChanges,
+} from "@/lib/project-tree-sync";
 import { authHeaders } from "@/lib/server-api/client";
 import {
   type Edge,
@@ -305,6 +310,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     },
     [cancelTextGeneration],
   );
+  const designChanges = useRef(new Map<string, string | undefined>()).current;
   const {
     persistNow,
     agentSyncNodeIds,
@@ -324,6 +330,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     history.layerHistoryAssetIds,
     onAgentNodesAdded,
     agentBusy,
+    designChanges,
   );
 
   const guardBeforeLeave = editor?.guardBeforeLeave;
@@ -519,6 +526,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
         canvas.projectId,
         file,
       );
+      notifyProjectTreeChanged();
       await addDesignNode(document, at);
     } catch (error) {
       reportDesignError?.(
@@ -529,6 +537,102 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
     }
   };
   const setNodes = graph.setNodes;
+  const deletedDesign = useCallback(
+    (id: string) =>
+      designChanges.has(id) && designChanges.get(id) === undefined,
+    [designChanges],
+  );
+  const clearDeletedDesignNodes = useCallback(() => {
+    const links = nodesRef.current.filter(
+      (node) =>
+        node.data.designDocumentId && deletedDesign(node.data.designDocumentId),
+    );
+    if (!links.length) return;
+    const ids = new Set(links.map((node) => node.id));
+    const nextNodes = nodesRef.current.filter((node) => !ids.has(node.id));
+    const nextEdges = edgesRef.current.filter(
+      (edge) => !ids.has(edge.source) && !ids.has(edge.target),
+    );
+    nodesRef.current = nextNodes;
+    edgesRef.current = nextEdges;
+    setNodes(nextNodes);
+    setEdges(nextEdges);
+  }, [nodesRef, edgesRef, setNodes, setEdges, deletedDesign]);
+  useEffect(
+    () =>
+      subscribeDesignDocumentChanges(({ id, title }) => {
+        if (deletedDesign(id)) return;
+        designChanges.set(id, title);
+        if (title === undefined) {
+          clearDeletedDesignNodes();
+        } else {
+          for (const node of nodesRef.current)
+            if (node.data.designDocumentId === id)
+              updateNodeData(node.id, { label: title });
+        }
+      }),
+    [
+      clearDeletedDesignNodes,
+      deletedDesign,
+      designChanges,
+      nodesRef,
+      updateNodeData,
+    ],
+  );
+  useEffect(() => {
+    if (
+      nodes.some(
+        (node) =>
+          node.data.designDocumentId &&
+          deletedDesign(node.data.designDocumentId),
+      )
+    )
+      clearDeletedDesignNodes();
+  }, [nodes, clearDeletedDesignNodes, deletedDesign]);
+
+  useEffect(
+    () =>
+      registerDesignAttachment(canvas.id, async (item) => {
+        if (deletedDesign(item.id)) throw new Error("设计稿已删除。");
+        const existing = nodesRef.current.find(
+          (node) => node.data.designDocumentId === item.id,
+        );
+        let nodeId = existing?.id;
+        if (!nodeId) {
+          const rect = canvasPasteTargetRef.current?.getBoundingClientRect();
+          if (!rect) throw new Error("当前画布尚未就绪。");
+          const position = screenToFlowPosition({
+            x: rect.left + (rect.width - rightInsetRef.current) / 2,
+            y: rect.top + rect.height / 2,
+          });
+          nodeId =
+            addNode(item.kind, position, {
+              label: item.title,
+              appId: item.kind,
+              editorMode: "document",
+              designDocumentId: item.id,
+              sourceRevision: item.revision,
+            }) ?? undefined;
+          if (!nodeId) throw new Error("画布已满，无法添加设计稿节点。");
+          await flush();
+        }
+        setNodes((current) =>
+          current.map((node) => ({ ...node, selected: node.id === nodeId })),
+        );
+        if (existing) focusNode(existing);
+      }),
+    [
+      canvas.id,
+      addNode,
+      deletedDesign,
+      flush,
+      focusNode,
+      nodesRef,
+      screenToFlowPosition,
+      setNodes,
+    ],
+  );
+
   useEffect(() => {
     if (!canvasEntry) return;
     const bind = (nodeId: string, documentId: string) => ({
@@ -538,6 +642,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
       nodeId,
       documentId,
       onCopy: async (document: OpenPencilDocument) => {
+        notifyProjectTreeChanged();
         await addDesignNode(document);
       },
       onDocument: (document: OpenPencilDocument) => {
@@ -570,6 +675,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
               canvas.projectId,
               file,
             );
+            notifyProjectTreeChanged();
             const nodeId = await addDesignNode(document);
             return { document, binding: bind(nodeId, document.id) };
           } finally {
@@ -592,6 +698,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
               !nodesRef.current.some((item) => item.id === node.id)
             )
               throw new Error("设计稿节点已移除。");
+            notifyProjectTreeChanged();
             documentId = blank.id;
             updateNodeData(node.id, designNodeData(blank));
             await flush();
@@ -1084,6 +1191,7 @@ function WorkflowCanvasEditor(props: WorkflowCanvasProps) {
             isValidConnection={isValidConnection}
             deleteKeyCode={openPencilOpen ? null : ["Backspace", "Delete"]}
             onBeforeDelete={async ({ nodes, edges }) => {
+              history.commit();
               const frameId = frameDnd.editingFrameId;
               if (!nodes.some(({ id }) => id === frameId)) return true;
               const remaining = nodes.filter(({ id }) => id !== frameId);

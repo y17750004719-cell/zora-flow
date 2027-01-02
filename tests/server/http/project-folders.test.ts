@@ -117,11 +117,30 @@ it("serves the folder endpoints and creates a canvas with folder assignment atom
         })
       ).json().unfiledCollapsed,
     ).toBe(true);
+    const adopt = (group: string) =>
+      app.inject({
+        method: "POST",
+        url: `${folders}/adopt-unfiled`,
+        payload: { group, name: "Inbox", pinned: true },
+      });
+    expect(await adopt("design")).toMatchObject({ statusCode: 200 });
+    const adopted = await adopt("canvas");
+    expect(adopted.statusCode).toBe(201);
+    expect(adopted.headers["cache-control"]).toBe("no-store");
+    expect(adopted.json()).toMatchObject({
+      adoptedCount: 1,
+      folder: { name: "Inbox", pinned: true },
+      tree: { unfiledCollapsed: false },
+    });
+    expect((await adopt("canvas")).json()).toMatchObject({
+      adoptedCount: 0,
+      folder: null,
+    });
     expect(
       (
         await app.inject({ method: "DELETE", url: `${folders}/${folder.id}` })
       ).json().folders,
-    ).toEqual([]);
+    ).toHaveLength(1);
     expect(
       (await app.inject({ method: "DELETE", url: projectUrl })).statusCode,
     ).toBe(204);

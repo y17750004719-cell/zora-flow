@@ -93,6 +93,8 @@ it("moves and pins only visible items, and deletion returns their references to 
     `canvas:${project}`,
     `open-pencil:${fig}`,
     `photocraft:${photo}`,
+    `open-pencil:${embeddedFig}`,
+    `photocraft:${embeddedPhoto}`,
   ];
   const { items } = await service.getTree(user);
   expect(items.map((item) => item.key).sort()).toEqual(keys.sort());
@@ -116,8 +118,8 @@ it("moves and pins only visible items, and deletion returns their references to 
     (await service.pin(user, `open-pencil:${fig}`, true)).items[0],
   ).toMatchObject({ key: `open-pencil:${fig}`, pinned: true });
   for (const key of [
-    `open-pencil:${embeddedFig}`,
-    `photocraft:${embeddedPhoto}`,
+    `open-pencil:${randomUUID()}`,
+    `photocraft:${randomUUID()}`,
   ]) {
     const error = { code: "design_document_not_found", statusCode: 400 };
     await expect(service.move(user, key, folder.id)).rejects.toMatchObject(
@@ -127,13 +129,13 @@ it("moves and pins only visible items, and deletion returns their references to 
   }
   expect(
     (await service.getTree(user)).items.map((item) => item.folderId),
-  ).toEqual(Array(3).fill(folder.id));
+  ).toEqual(Array(5).fill(folder.id));
   const before = ["projects", "canvases", "design_documents"].map((table) =>
     database.rows(table),
   );
   expect(
     (await service.remove(user, folder.id)).items.map((item) => item.folderId),
-  ).toEqual([null, null, null]);
+  ).toEqual(Array(5).fill(null));
   expect(
     ["projects", "canvases", "design_documents"].map((table) =>
       database.rows(table),
@@ -190,6 +192,31 @@ it("accepts 100 folders and rejects the next creation without changing stored se
     code: "folder_limit_reached",
     statusCode: 409,
   });
+  await expect(
+    service.adoptUnfiled(user, "canvas", "Inbox", false),
+  ).rejects.toMatchObject({ statusCode: 409 });
   expect((await service.getTree(user)).folders).toHaveLength(100);
   expect(database.rows("workspace_settings")).toEqual(before);
+});
+
+it("adopts only the selected inbox atomically and leaves the other collapse preference alone", async () => {
+  await service.setUnfiled(user, true);
+  await service.setUnfiled(user, true, "design");
+  const [first, second] = await Promise.all([
+    service.adoptUnfiled(user, "design", "Designs", true),
+    service.adoptUnfiled(user, "design", "Another folder", false),
+  ]);
+  expect(first).toMatchObject({
+    adoptedCount: 4,
+    folder: { name: "Designs", pinned: true },
+    tree: { unfiledCollapsed: true, designUnfiledCollapsed: false },
+  });
+  expect(
+    first.tree.items.filter((item) => item.folderId === first.folder?.id),
+  ).toHaveLength(4);
+  expect(
+    first.tree.items.find((item) => item.kind === "canvas")?.folderId,
+  ).toBeNull();
+  expect(second).toMatchObject({ adoptedCount: 0, folder: null });
+  expect(second.tree.folders).toHaveLength(1);
 });

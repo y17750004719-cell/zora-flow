@@ -2,10 +2,14 @@
 
 import { useToast } from "@/components/toast";
 import { useCreateProject } from "@/hooks/use-create-project";
+import { useDesignApps } from "@/lib/design-apps/design-apps-context";
 import { createStandaloneOpenPencilDocument } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
+import { createStandalonePhotoCraftDocument } from "@/lib/photocraft/api";
 import { usePhotoCraft } from "@/lib/photocraft/photocraft-context";
+import { attachDesignDocument } from "@/lib/project-tree-sync";
 import {
+  adoptUnfiled,
   createProjectFolder,
   deleteDesignDocument,
   deleteProject,
@@ -27,7 +31,6 @@ import {
   PointerSensor,
   pointerWithin,
   rectIntersection,
-  useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -37,39 +40,30 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type {
-  ProjectFolder,
-  ProjectTreeItem,
-  ProjectTreeResponse,
-} from "@zora/shared";
 import {
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Plus,
-  Search,
-} from "lucide-react";
+  type ProjectFolder,
+  type ProjectTreeItem,
+  type ProjectTreeResponse,
+  unfiledGroupForKey,
+} from "@zora/shared";
+import { ChevronsDownUp, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { sidebarControl, type useSidebar } from "./sidebar-context";
-import {
-  SidebarFolderRow,
-  dropHighlight,
-  rowButton,
-} from "./sidebar-folder-row";
+import { SidebarFolderRow } from "./sidebar-folder-row";
 import {
   type SidebarDialogAction,
   SidebarNameDialog,
 } from "./sidebar-name-dialog";
 import { SidebarTreeItemRow } from "./sidebar-tree-item-row";
 
-const unfiled = "unfiled";
-const filters = [
-  { kind: "all", label: "全部" },
-  { kind: "canvas", label: "画布" },
-  { kind: "open-pencil", label: ".fig" },
-  { kind: "photocraft", label: ".pcraft" },
-] as const;
+import { SidebarUnfiledRow, unfiledLabels } from "./sidebar-unfiled-row";
+
+const groups = ["canvas", "design"] as const;
+const collapsedKeys = {
+  canvas: "unfiledCollapsed",
+  design: "designUnfiledCollapsed",
+} as const;
 
 const byFolderOrder = (a: ProjectFolder, b: ProjectFolder) =>
   Number(b.pinned) - Number(a.pinned) || a.order - b.order;
@@ -85,7 +79,8 @@ function dropAction(
   const folder = tree.folders.find((folder) => folder.id === to);
   const item = tree.items.find((item) => item.key === from);
   if (item) {
-    if (!folder && to !== unfiled) return null;
+    if (!folder && to !== `unfiled:${unfiledGroupForKey(item.key)}`)
+      return null;
     const folderId = folder?.id ?? null;
     return item.folderId === folderId
       ? null
@@ -106,41 +101,6 @@ function dropAction(
 const detectDrop: CollisionDetection = (args) =>
   args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args);
 
-function UnfiledRow({
-  collapsed,
-  highlighted,
-  disabled,
-  toggle,
-}: {
-  collapsed: boolean;
-  highlighted: boolean;
-  disabled: boolean;
-  toggle: () => void;
-}) {
-  const { setNodeRef } = useDroppable({ id: unfiled, disabled });
-  return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      data-folder-id={unfiled}
-      aria-expanded={!collapsed}
-      disabled={disabled}
-      onClick={toggle}
-      className={cn(
-        sidebarControl,
-        rowButton,
-        "w-full pl-5",
-        highlighted && dropHighlight,
-      )}
-    >
-      <ChevronRight
-        className={cn("size-3 shrink-0", !collapsed && "rotate-90")}
-      />
-      未归档
-    </button>
-  );
-}
-
 export function SidebarProjectTree({
   sidebar,
 }: { sidebar: NonNullable<ReturnType<typeof useSidebar>> }) {
@@ -148,12 +108,12 @@ export function SidebarProjectTree({
   const toast = useToast(true);
   const pencil = useOpenPencil();
   const photo = usePhotoCraft();
+  const apps = useDesignApps();
   const path = usePathname();
   const params = useSearchParams();
   const canvasId = path === "/workflow" ? params.get("id") : null;
   const { create: createCanvas, creating } = useCreateProject();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<(typeof filters)[number]["kind"]>("all");
   const [dialog, setDialog] = useState<SidebarDialogAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -180,9 +140,8 @@ export function SidebarProjectTree({
   const folders = [...(tree?.folders ?? [])].sort(byFolderOrder);
   const phrase = query.trim().toLocaleLowerCase();
   const matches = (title: string) => title.toLocaleLowerCase().includes(phrase);
-  const items = (tree?.items ?? [])
-    .filter((item) => filter === "all" || filter === item.kind)
-    .sort(byItemOrder);
+  const items = [...(tree?.items ?? [])].sort(byItemOrder);
+  const unfiledItems = items.filter((item) => item.folderId === null);
   const matchingItems = (folderId: string | null, matchAll = false) =>
     items.filter(
       (item) => item.folderId === folderId && (matchAll || matches(item.title)),
@@ -244,7 +203,13 @@ export function SidebarProjectTree({
   };
 
   const allCollapsed =
-    !!tree?.unfiledCollapsed && folders.every((folder) => folder.collapsed);
+    !!tree &&
+    folders.every((folder) => folder.collapsed) &&
+    groups.every(
+      (group) =>
+        !unfiledItems.some((item) => unfiledGroupForKey(item.key) === group) ||
+        tree[collapsedKeys[group]],
+    );
   const toggleAll = () => {
     if (!tree) return;
     const collapsed = !allCollapsed;
@@ -258,13 +223,27 @@ export function SidebarProjectTree({
                 collapsed,
               });
           }
-          if (tree.unfiledCollapsed !== collapsed)
-            snapshot = await setUnfiledCollapsed(token, collapsed);
+          for (const group of groups) {
+            if (
+              unfiledItems.some(
+                (item) => unfiledGroupForKey(item.key) === group,
+              ) &&
+              tree[collapsedKeys[group]] !== collapsed
+            )
+              snapshot = await setUnfiledCollapsed(token, collapsed, group);
+          }
           return snapshot;
         },
         (previous) => ({
           ...previous,
-          unfiledCollapsed: collapsed,
+          unfiledCollapsed: unfiledItems.some((item) => item.kind === "canvas")
+            ? collapsed
+            : previous.unfiledCollapsed,
+          designUnfiledCollapsed: unfiledItems.some(
+            (item) => item.kind !== "canvas",
+          )
+            ? collapsed
+            : previous.designUnfiledCollapsed,
           folders: previous.folders.map((folder) => ({ ...folder, collapsed })),
         }),
       ),
@@ -309,6 +288,11 @@ export function SidebarProjectTree({
             : item.id === photoId
       }
       open={() => void run(() => openItem(item))}
+      attach={
+        canvasId && item.kind !== "canvas"
+          ? () => void run(() => attachDesignDocument(canvasId, item))
+          : undefined
+      }
       move={(folderId) => move(item, folderId)}
       pin={() =>
         void run(() =>
@@ -395,7 +379,46 @@ export function SidebarProjectTree({
   const visibleFolders = folders.filter(
     (folder) => matches(folder.name) || matchingItems(folder.id).length > 0,
   );
-  const visibleUnfiled = matchingItems(null);
+  const createCanvasIn = (folderId?: string) =>
+    void createCanvas({ ...(folderId && { folderId }), sameTab: true });
+  const createPencilIn = (folderId?: string) =>
+    void run(async () => {
+      if (!pencil) throw new Error("OpenPencil 暂不可用。");
+      await mutate(async (token) => {
+        const { document, projectId, canvasId } =
+          await createStandaloneOpenPencilDocument(token, {
+            ...(folderId && { folderId }),
+          });
+        await pencil.openTreeDocument({
+          documentId: document.id,
+          projectId,
+          canvasId,
+        });
+        return undefined;
+      });
+    });
+  const createPhotoIn = (folderId?: string) =>
+    void run(async () => {
+      if (!photo) throw new Error("PhotoCraft 暂不可用。");
+      await mutate(async (token) => {
+        const { document, projectId } =
+          await createStandalonePhotoCraftDocument(token, folderId);
+        await photo.openTreeDocument({
+          documentId: document.id,
+          projectId,
+          title: document.title,
+        });
+        return undefined;
+      });
+    });
+  const designActions = (folderId?: string) => ({
+    ...(apps?.isEnabled("open-pencil") !== false && {
+      createDesign: () => createPencilIn(folderId),
+    }),
+    ...(apps?.isEnabled("photocraft") !== false && {
+      createPhotoCraft: () => createPhotoIn(folderId),
+    }),
+  });
   const highlight = !!tree && !!dragged && !!dropAction(tree, dragged, over);
 
   return (
@@ -452,23 +475,6 @@ export function SidebarProjectTree({
             className="w-full min-w-0 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>
-        <fieldset aria-label="项目类型" className="flex gap-1">
-          {filters.map(({ kind, label }) => (
-            <button
-              type="button"
-              key={kind}
-              aria-pressed={filter === kind}
-              onClick={() => setFilter(kind)}
-              className={cn(
-                sidebarControl,
-                "rounded-full px-2 py-1 text-[11px]",
-                filter === kind && "bg-foreground/[0.08] text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
       </div>
       {(loadError || error) && (
         <div
@@ -528,29 +534,8 @@ export function SidebarProjectTree({
                           patchFolder(folder, { collapsed: !folder.collapsed }),
                         )
                       }
-                      createCanvas={() =>
-                        void createCanvas({
-                          folderId: folder.id,
-                          sameTab: true,
-                        })
-                      }
-                      createDesign={() =>
-                        void run(async () => {
-                          if (!pencil) throw new Error("OpenPencil 暂不可用。");
-                          await mutate(async (token) => {
-                            const { document, projectId, canvasId } =
-                              await createStandaloneOpenPencilDocument(token, {
-                                folderId: folder.id,
-                              });
-                            await pencil.openTreeDocument({
-                              documentId: document.id,
-                              projectId,
-                              canvasId,
-                            });
-                            return undefined;
-                          });
-                        })
-                      }
+                      createCanvas={() => createCanvasIn(folder.id)}
+                      {...designActions(folder.id)}
                       rename={() =>
                         setDialog({
                           title: "重命名文件夹",
@@ -595,32 +580,72 @@ export function SidebarProjectTree({
                 );
               })}
             </SortableContext>
-            <UnfiledRow
-              disabled={disabled}
-              highlighted={highlight && over === unfiled}
-              collapsed={
-                tree.unfiledCollapsed && !(phrase && visibleUnfiled.length)
-              }
-              toggle={() =>
-                void run(() =>
-                  mutate(
-                    (token) =>
-                      setUnfiledCollapsed(token, !tree.unfiledCollapsed),
-                    (previous) => ({
-                      ...previous,
-                      unfiledCollapsed: !previous.unfiledCollapsed,
-                    }),
-                  ),
+            {groups.map((group) => {
+              const entries = unfiledItems.filter(
+                (item) => unfiledGroupForKey(item.key) === group,
+              );
+              if (
+                !entries.length &&
+                !(
+                  dragged &&
+                  items.some(
+                    (item) =>
+                      item.key === dragged &&
+                      unfiledGroupForKey(item.key) === group,
+                  )
                 )
-              }
-            />
-            {(!tree.unfiledCollapsed || phrase) &&
-              visibleUnfiled.map(renderItem)}
-            {!visibleUnfiled.length && !visibleFolders.length && (
-              <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                {phrase || filter !== "all" ? "没有匹配的项目" : "还没有项目"}
-              </p>
-            )}
+              )
+                return null;
+              const shown = entries.filter((item) => matches(item.title));
+              const field = collapsedKeys[group];
+              const title = unfiledLabels[group];
+              const adopt = (name: string, pinned: boolean) =>
+                mutate((token) => adoptUnfiled(token, group, name, pinned));
+              return (
+                <SidebarUnfiledRow
+                  key={group}
+                  group={group}
+                  count={entries.length}
+                  disabled={disabled}
+                  highlighted={highlight && over === `unfiled:${group}`}
+                  collapsed={tree[field] && !(phrase && shown.length)}
+                  toggle={() =>
+                    void run(() =>
+                      mutate(
+                        (token) =>
+                          setUnfiledCollapsed(token, !tree[field], group),
+                        (previous) => ({
+                          ...previous,
+                          [field]: !previous[field],
+                        }),
+                      ),
+                    )
+                  }
+                  rename={() =>
+                    setDialog({
+                      title: `重命名${title}`,
+                      name: title,
+                      maxLength: 60,
+                      submit: (name) => adopt(name, false),
+                    })
+                  }
+                  pin={() => void run(() => adopt(title, true))}
+                  actions={
+                    group === "canvas"
+                      ? { createCanvas: () => createCanvasIn() }
+                      : designActions()
+                  }
+                >
+                  {shown.map(renderItem)}
+                </SidebarUnfiledRow>
+              );
+            })}
+            {!unfiledItems.some((item) => matches(item.title)) &&
+              !visibleFolders.length && (
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                  {phrase ? "没有匹配的项目" : "还没有项目"}
+                </p>
+              )}
           </div>
         </DndContext>
       )}

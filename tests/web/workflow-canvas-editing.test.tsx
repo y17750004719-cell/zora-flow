@@ -7,6 +7,7 @@ import { nodeRect } from "@/components/workflow/layer-frame/layer-frame-geometry
 import { LayerFramePanel } from "@/components/workflow/layer-frame/layer-frame-panel";
 import type { WorkflowNode } from "@/components/workflow/types";
 import { duplicateSelection } from "@/components/workflow/utils/history";
+import { notifyDesignDocumentChanged } from "@/lib/project-tree-sync";
 import {
   act,
   fireEvent,
@@ -1348,6 +1349,75 @@ describe("workflow editing and persistence", () => {
     } finally {
       write.mockRestore();
     }
+  });
+
+  it("rebases a sidebar deletion without saving a deleted design card", async () => {
+    const detail = canvas();
+    const documentId = "00000000-0000-4000-8000-000000000010";
+    const design = {
+      id: "deleted-design",
+      type: "open-pencil" as const,
+      position: { x: 0, y: 0 },
+      data: { label: "Design", designDocumentId: documentId },
+    };
+    detail.content.nodes.push(design);
+    const save = api.saveWorkflowCanvas;
+    save.mockRejectedValueOnce(
+      Object.assign(new Error("Conflict"), { code: "canvas_version_conflict" }),
+    );
+    api.fetchWorkflowCanvas.mockResolvedValue({
+      canvas: {
+        ...detail,
+        version: detail.version + 1,
+        content: {
+          ...detail.content,
+          nodes: detail.content.nodes.filter((node) => node !== design),
+        },
+      },
+    });
+    show(detail);
+    act(() =>
+      flow.props.onNodesChange?.([
+        { type: "position", id: "generator", position: { x: 30, y: 40 } },
+      ]),
+    );
+    act(() => notifyDesignDocumentChanged({ id: documentId }));
+    fireEvent.click(screen.getByRole("button", { name: "保存画布" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    for (const call of save.mock.calls) {
+      expect(call[2].nodes).not.toContainEqual(
+        expect.objectContaining({ id: design.id }),
+      );
+      expect(call[2].nodes).toContainEqual(
+        expect.objectContaining({
+          id: "generator",
+          position: { x: 30, y: 40 },
+        }),
+      );
+    }
+  });
+
+  it("undoes immediate removal of a newly linked design card", async () => {
+    show(emptyCanvas());
+    const node: WorkflowNode = {
+      id: "new-design-card",
+      type: "open-pencil",
+      position: { x: 30, y: 40 },
+      data: {
+        label: "Design",
+        designDocumentId: "00000000-0000-4000-8000-000000000010",
+      },
+    };
+    act(() => flow.props.onNodesChange?.([{ type: "add", item: node }]));
+    expect(
+      await flow.props.onBeforeDelete?.({ nodes: [node], edges: [] }),
+    ).toBe(true);
+    act(() => flow.props.onNodesChange?.([{ type: "remove", id: node.id }]));
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    expect(
+      flow.props.nodes?.find((item) => item.id === node.id)?.data
+        .designDocumentId,
+    ).toBe(node.data.designDocumentId);
   });
 
   it("undoes and redoes edits, clears redo on a new edit and leaves text-field shortcuts alone", async () => {

@@ -1,4 +1,5 @@
 import {
+  projectFolderAdoptUnfiledRequestSchema,
   projectFolderCreateRequestSchema,
   projectFolderMoveItemRequestSchema,
   projectFolderPinItemRequestSchema,
@@ -23,9 +24,9 @@ export function registerProjectFolderRoutes(
   auth: RequestAuthenticator,
   service: ProjectFolderService,
 ) {
-  function handler(
-    run: (request: FastifyRequest, userId: string) => Promise<unknown>,
-    status = 200,
+  function handler<T>(
+    run: (request: FastifyRequest, userId: string) => Promise<T>,
+    status: number | ((result: T) => number) = 200,
   ) {
     return async (
       request: FastifyRequest,
@@ -35,7 +36,10 @@ export function registerProjectFolderRoutes(
       const user = await requireAuth(auth, request, reply);
       if (!user) return;
       try {
-        return reply.code(status).send(await run(request, user.id));
+        const result = await run(request, user.id);
+        return reply
+          .code(typeof status === "function" ? status(result) : status)
+          .send(result);
       } catch (error) {
         if (error instanceof ProjectFolderError)
           return sendDomainError(reply, error.statusCode, {
@@ -112,11 +116,22 @@ export function registerProjectFolderRoutes(
   );
   app.patch(
     `${base}/unfiled`,
-    handler((request, userId) =>
-      service.setUnfiled(
-        userId,
-        projectFolderUnfiledRequestSchema.parse(request.body).collapsed,
-      ),
+    handler((request, userId) => {
+      const { group, collapsed } = projectFolderUnfiledRequestSchema.parse(
+        request.body,
+      );
+      return service.setUnfiled(userId, collapsed, group);
+    }),
+  );
+  app.post(
+    `${base}/adopt-unfiled`,
+    handler(
+      (request, userId) => {
+        const { group, name, pinned } =
+          projectFolderAdoptUnfiledRequestSchema.parse(request.body);
+        return service.adoptUnfiled(userId, group, name, pinned);
+      },
+      (result) => (result.adoptedCount ? 201 : 200),
     ),
   );
 }

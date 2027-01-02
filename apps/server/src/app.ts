@@ -560,6 +560,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const photoCraftDocuments = createPhotoCraftDocumentService(
     mediaDatabase,
     (error, message) => app.log.warn({ err: error }, message),
+    env.photoCraftRoot,
   );
   registerPhotoCraftRoutes(
     app,

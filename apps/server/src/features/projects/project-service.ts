@@ -1,12 +1,9 @@
-import { randomUUID } from "node:crypto";
-import {
-  type CanvasType,
-  OPEN_PENCIL_STANDALONE_NAME,
-  OPEN_PENCIL_STANDALONE_SLUG,
-  type OpenPencilStandaloneWorkspace,
-  type ProjectCreateRequest,
-  type ProjectSummary,
-  type ProjectUpdateRequest,
+import type {
+  CanvasType,
+  OpenPencilStandaloneWorkspace,
+  ProjectCreateRequest,
+  ProjectSummary,
+  ProjectUpdateRequest,
 } from "@zora/shared";
 
 import { tableRows } from "../../database/file-store.js";
@@ -28,8 +25,8 @@ import {
 import {
   ProjectFolderError,
   assignProjectFolder,
+  ensureDesignStudio,
   projectFolderTables,
-  pruneProjectFolders,
 } from "./project-folder-service.js";
 
 const THUMBNAIL_BUCKET = "project-assets";
@@ -266,56 +263,7 @@ export function createProjectService(options: {
         "project_create_failed",
       );
       return client.database.transaction((state) => {
-        const projects = tableRows(state, "projects");
-        let project = projects.find(
-          (row) =>
-            row.workspace_id === workspace.id &&
-            row.slug === OPEN_PENCIL_STANDALONE_SLUG,
-        );
-        if (project && (project.deleted_at || project.archived_at)) {
-          const prefix = `${OPEN_PENCIL_STANDALONE_SLUG}-archived-${String(project.id).slice(0, 8)}`;
-          project.slug = projects.some(
-            (row) => row.workspace_id === workspace.id && row.slug === prefix,
-          )
-            ? `${prefix}-${randomUUID()}`
-            : prefix;
-          project = undefined;
-        }
-        project ??= insertRecord(state, "projects", {
-          workspace_id: workspace.id,
-          name: OPEN_PENCIL_STANDALONE_NAME,
-          slug: OPEN_PENCIL_STANDALONE_SLUG,
-          created_by: viewer.profile.id,
-        });
-        const projectId = project.id;
-        const candidates = tableRows(state, "canvases").filter(
-          (row) => row.project_id === projectId && !row.deleted_at,
-        );
-        const workflow = candidates.filter(
-          (row) => row.canvas_type === "workflow",
-        );
-        const canvas =
-          workflow.find((row) => row.is_primary) ??
-          workflow[0] ??
-          insertRecord(state, "canvases", {
-            project_id: projectId,
-            name: "Main Canvas",
-            canvas_type: "workflow",
-            content: emptyWorkflowContent,
-            created_by: viewer.profile.id,
-            is_primary: true,
-          });
-        for (const candidate of candidates)
-          if (candidate !== canvas && candidate.is_primary)
-            candidate.is_primary = false;
-        canvas.is_primary = true;
-        pruneProjectFolders(state, workspace.id);
-        return {
-          projectId: String(projectId),
-          canvasId: String(canvas.id),
-          projectName: String(project.name),
-          slug: OPEN_PENCIL_STANDALONE_SLUG,
-        };
+        return ensureDesignStudio(state, workspace.id, viewer.profile.id);
       }, projectFolderTables);
     },
     async listProjects(user) {

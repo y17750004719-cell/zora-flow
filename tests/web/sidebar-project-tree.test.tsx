@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/sidebar/sidebar-context";
-import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
+import {
+  notifyProjectTreeChanged,
+  registerDesignAttachment,
+} from "@/lib/project-tree-sync";
 import type { DragEndEvent } from "@dnd-kit/core";
 import {
   act,
@@ -162,6 +165,7 @@ beforeEach(() => {
     ],
     items: [canvas, fig, photo],
     unfiledCollapsed: false,
+    designUnfiledCollapsed: false,
   };
   vi.stubGlobal(
     "fetch",
@@ -179,6 +183,28 @@ beforeEach(() => {
       }
       if (method === "GET" && path === "/api/workspace/project-tree")
         return Response.json(tree);
+      if (method === "POST" && path === `${base}/adopt-unfiled`) {
+        const created = folder(
+          11 + tree.folders.length,
+          body.name,
+          0,
+          body.pinned,
+        );
+        const matches = tree.items.filter(
+          (item) =>
+            item.folderId === null &&
+            (item.kind === "canvas" ? "canvas" : "design") === body.group,
+        );
+        tree.folders.push(created);
+        tree.items = tree.items.map((item) =>
+          matches.includes(item) ? { ...item, folderId: created.id } : item,
+        );
+        return Response.json({
+          folder: created,
+          adoptedCount: matches.length,
+          tree,
+        });
+      }
       if (method === "POST" && path === base) {
         const created = folder(11, body.name);
         tree.folders.push(created);
@@ -192,8 +218,11 @@ beforeEach(() => {
         );
       } else if (method === "PATCH" && path.startsWith(base)) {
         const target = path.split("/").at(-1);
-        if (target === "unfiled") tree.unfiledCollapsed = body.collapsed;
-        else
+        if (target === "unfiled") {
+          if (body.group === "design")
+            tree.designUnfiledCollapsed = body.collapsed;
+          else tree.unfiledCollapsed = body.collapsed;
+        } else
           tree.folders = tree.folders.map((entry) =>
             entry.id === target ? { ...entry, ...body } : entry,
           );
@@ -225,6 +254,18 @@ beforeEach(() => {
               : item,
           );
         return new Response(null, { status: 204 });
+      } else if (path === "/api/editors/photocraft/standalone-documents") {
+        return Response.json({
+          projectId: photo.projectId,
+          document: {
+            ...photo,
+            appId: "photocraft",
+            sourceAssetId: id(13),
+            previewAssetId: null,
+            previewRevision: null,
+            editorVersion: "v0.20.2",
+          },
+        });
       } else if (path === "/api/editors/open-pencil/standalone-documents") {
         return Response.json({
           projectId: fig.projectId,
@@ -288,15 +329,32 @@ describe("global sidebar project tree", () => {
   it("persists the width preference and refreshes on tree notifications", async () => {
     const { user, ui, mounted } = sidebar();
     await ui.findByText(canvas.title);
-    await user.click(ui.getByRole("button", { name: "收起侧栏" }));
+    const collapse = ui.getByRole("button", { name: "收起侧栏" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await user.click(collapse);
     expect(localStorage.getItem("zora.sidebar.expanded")).toBe("0");
     expect(ui.queryByRole("region", { name: "项目树" })).toBeNull();
     mounted.unmount();
     const restored = sidebar();
-    await restored.user.click(
-      await restored.ui.findByRole("button", { name: "展开侧栏" }),
+    const avatar = await restored.ui.findByRole("button", { name: "展开侧栏" });
+    expect(avatar).toHaveAttribute("title", "展开侧栏");
+    expect(avatar).toHaveAttribute("aria-expanded", "false");
+    expect(avatar.querySelector("svg")).toHaveAttribute(
+      "viewBox",
+      "0 0 100 100",
     );
+    expect(avatar.parentElement?.children).toHaveLength(1);
+    expect(restored.ui.queryByRole("link", { name: "Zora" })).toBeNull();
+
+    await restored.user.click(avatar);
     expect(localStorage.getItem("zora.sidebar.expanded")).toBe("1");
+    expect(restored.ui.getByRole("link", { name: "Zora" })).toHaveAttribute(
+      "href",
+      "/home",
+    );
+    expect(
+      restored.ui.getByRole("button", { name: "收起侧栏" }),
+    ).toHaveAttribute("aria-expanded", "true");
     tree.items = tree.items.map((item) =>
       item.id === canvas.id ? { ...item, title: "External name" } : item,
     );
@@ -341,9 +399,9 @@ describe("global sidebar project tree", () => {
     );
     await menu(user, "Renamed 的文件夹操作", "删除文件夹");
     await user.click(screen.getByRole("button", { name: "删除文件夹" }));
-    await waitFor(() =>
-      expect(row(canvas.key)?.parentElement).toContainElement(row(fig.key)),
-    );
+    await ui.findByText("未归档画布");
+    await ui.findByText("未归档设计稿");
+    expect(row(fig.key)).toBeInTheDocument();
     expect(
       requests
         .filter(({ method }) => method === "DELETE")
@@ -352,20 +410,19 @@ describe("global sidebar project tree", () => {
     expect(tree.items.filter((item) => item.folderId === null)).toHaveLength(3);
   });
 
-  it("searches collapsed folders, filters item types, and opens the proper resource", async () => {
+  it("searches collapsed folders without type filters and opens both editors", async () => {
     const { user, ui } = sidebar();
     const link = await ui.findByRole("link", { name: canvas.title });
     expect(link).toHaveAttribute("href", `/workflow?id=${canvas.canvasId}`);
     await user.click(ui.getByRole("button", { name: "Source" }));
     await waitFor(() => expect(ui.queryByText(fig.title)).toBeNull());
     await user.type(ui.getByRole("searchbox"), "draft");
-    await user.click(ui.getByRole("button", { name: ".fig" }));
-    expect(ui.queryByText(canvas.title)).toBeNull();
+    expect(ui.queryByRole("group", { name: "项目类型" })).toBeNull();
+    expect(ui.getByText(canvas.title)).toBeInTheDocument();
     await user.click(ui.getByRole("button", { name: fig.title }));
     expect(mocks.openPencil).toHaveBeenCalledWith(
       expect.objectContaining({ documentId: fig.id, canvasId: fig.canvasId }),
     );
-    await user.click(ui.getByRole("button", { name: ".pcraft" }));
     await user.click(ui.getByRole("button", { name: photo.title }));
     expect(mocks.openPhoto).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -417,7 +474,8 @@ describe("global sidebar project tree", () => {
     drop(id(1), canvas.key);
     drop(canvas.key, id(1));
     drop(canvas.key, null);
-    drop(photo.key, "unfiled");
+    drop(photo.key, "unfiled:canvas");
+    drop(canvas.key, "unfiled:design");
     expect(requests).toEqual([]);
 
     drop(id(1), id(2));
@@ -434,7 +492,7 @@ describe("global sidebar project tree", () => {
     expect(requests[1]?.body).toEqual({ itemKey: canvas.key, folderId: id(2) });
 
     rejectWrite = true;
-    drop(canvas.key, "unfiled");
+    drop(canvas.key, "unfiled:canvas");
     await ui.findByRole("alert");
     await waitFor(() => expect(group(id(2))).toContainElement(row(canvas.key)));
   });
@@ -482,4 +540,60 @@ describe("global sidebar project tree", () => {
     );
     expect(mocks.closePencil).toHaveBeenCalledTimes(2);
   });
+});
+
+it("adopts each inbox independently and hides it after moving its items", async () => {
+  tree.items = [{ ...canvas, folderId: null }, fig, photo];
+  const { user, ui } = sidebar();
+  await ui.findByText("未归档画布");
+  await menu(user, "未归档画布 的操作", "重命名");
+  await submitName(user, "Canvas archive");
+  await ui.findByText("Canvas archive");
+  expect(ui.queryByText("未归档画布")).toBeNull();
+  await menu(user, "未归档设计稿 的操作", "置顶");
+  await waitFor(() =>
+    expect(
+      ui.queryByRole("button", { name: "未归档设计稿 的操作" }),
+    ).toBeNull(),
+  );
+  expect(requests).toEqual([
+    {
+      method: "POST",
+      path: `${base}/adopt-unfiled`,
+      body: { group: "canvas", name: "Canvas archive", pinned: false },
+    },
+    {
+      method: "POST",
+      path: `${base}/adopt-unfiled`,
+      body: { group: "design", name: "未归档设计稿", pinned: true },
+    },
+  ]);
+});
+
+it("creates PhotoCraft in mixed folders and delegates attachment to the active canvas", async () => {
+  mocks.path = "/workflow";
+  mocks.canvasId = canvas.canvasId;
+  const attach = vi.fn(async () => {});
+  const unregister = registerDesignAttachment(canvas.canvasId, attach);
+  try {
+    const { user, ui } = sidebar();
+    await ui.findByText(fig.title);
+    await menu(user, "在 Source 中新建", "新建 PhotoCraft 稿");
+    await waitFor(() =>
+      expect(mocks.openPhoto).toHaveBeenCalledWith({
+        documentId: photo.id,
+        projectId: photo.projectId,
+        title: photo.title,
+      }),
+    );
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: "/api/editors/photocraft/standalone-documents",
+      body: { folderId: id(1) },
+    });
+    await menu(user, `${fig.title} 的项目操作`, "添加到当前画布");
+    expect(attach).toHaveBeenCalledWith(fig);
+  } finally {
+    unregister();
+  }
 });

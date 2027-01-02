@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import {
+  OPEN_PENCIL_STANDALONE_NAME,
   OPEN_PENCIL_STANDALONE_SLUG,
+  type OpenPencilStandaloneWorkspace,
   type ProjectFolder,
   type ProjectFoldersSettings,
   type ProjectTreeItem,
   type ProjectTreeResponse,
+  type UnfiledGroup,
   projectFoldersSettingsSchema,
   projectTreeItemSchema,
+  unfiledGroupForKey,
   workflowCanvasContentSchema,
 } from "@zora/shared";
 import { DEFAULT_AGENT_MODEL } from "../../config/env.js";
@@ -17,6 +21,7 @@ import {
   tableRows,
 } from "../../database/file-store.js";
 import { insertRecord } from "../../database/records.js";
+import { emptyWorkflowContent } from "../canvas/workflow-canvas-service.js";
 
 export const projectFolderTables = [
   "workspaces",
@@ -41,7 +46,61 @@ export class ProjectFolderError extends Error {
   }
 }
 
-function personalWorkspace(state: FileState, userId: string) {
+export function ensureDesignStudio(
+  state: FileState,
+  workspaceId: unknown,
+  userId: string,
+): OpenPencilStandaloneWorkspace {
+  const projects = tableRows(state, "projects");
+  let project = projects.find(
+    (row) =>
+      row.workspace_id === workspaceId &&
+      row.slug === OPEN_PENCIL_STANDALONE_SLUG,
+  );
+  if (project && (project.deleted_at || project.archived_at)) {
+    const prefix = `${OPEN_PENCIL_STANDALONE_SLUG}-archived-${String(project.id).slice(0, 8)}`;
+    project.slug = projects.some(
+      (row) => row.workspace_id === workspaceId && row.slug === prefix,
+    )
+      ? `${prefix}-${randomUUID()}`
+      : prefix;
+    project = undefined;
+  }
+  project ??= insertRecord(state, "projects", {
+    workspace_id: workspaceId,
+    name: OPEN_PENCIL_STANDALONE_NAME,
+    slug: OPEN_PENCIL_STANDALONE_SLUG,
+    created_by: userId,
+  });
+  const projectId = project.id;
+  const candidates = tableRows(state, "canvases").filter(
+    (row) => row.project_id === projectId && !row.deleted_at,
+  );
+  const workflow = candidates.filter((row) => row.canvas_type === "workflow");
+  const canvas =
+    workflow.find((row) => row.is_primary) ??
+    workflow[0] ??
+    insertRecord(state, "canvases", {
+      project_id: projectId,
+      name: "Main Canvas",
+      canvas_type: "workflow",
+      content: emptyWorkflowContent,
+      created_by: userId,
+      is_primary: true,
+    });
+  for (const candidate of candidates)
+    if (candidate !== canvas && candidate.is_primary)
+      candidate.is_primary = false;
+  canvas.is_primary = true;
+  return {
+    projectId: String(projectId),
+    canvasId: String(canvas.id),
+    projectName: String(project.name),
+    slug: OPEN_PENCIL_STANDALONE_SLUG,
+  };
+}
+
+export function personalWorkspace(state: FileState, userId: string) {
   return tableRows(state, "workspaces")
     .filter(
       (row) =>
@@ -70,6 +129,9 @@ function visibleItems(
       )
       .map((row) => [row.project_id, row]),
   );
+  const studio = projects.find(
+    (project) => project.slug === OPEN_PENCIL_STANDALONE_SLUG,
+  );
   const items: ProjectTreeItem[] = [];
   for (const project of projects) {
     const canvas = primary.get(project.id);
@@ -90,7 +152,6 @@ function visibleItems(
             pinned: false,
           }),
         );
-      continue;
     }
     for (const doc of tableRows(state, "design_documents")) {
       if (
@@ -99,18 +160,17 @@ function visibleItems(
         doc.deleted_at
       )
         continue;
-      if (
-        doc.app_id !== "photocraft" &&
-        (doc.app_id !== "open-pencil" || !canvas)
-      )
-        continue;
+      if (doc.app_id !== "photocraft" && doc.app_id !== "open-pencil") continue;
       items.push(
         projectTreeItemSchema.parse({
           key: `${doc.app_id}:${doc.id}`,
           id: doc.id,
           kind: doc.app_id,
           projectId: project.id,
-          canvasId: canvas?.id,
+          canvasId:
+            doc.app_id === "open-pencil"
+              ? (primary.get(studio?.id)?.id ?? null)
+              : undefined,
           title: doc.title,
           updatedAt: doc.updated_at,
           revision: doc.revision,
@@ -136,6 +196,7 @@ function folderState(state: FileState, workspaceId: unknown) {
           itemFolderMap: {},
           pinnedItems: [],
           unfiledCollapsed: false,
+          designUnfiledCollapsed: false,
         }
       : projectFoldersSettingsSchema.parse(row.project_folders);
   const items = visibleItems(state, workspaceId);
@@ -208,9 +269,17 @@ export function updateDesignDocumentCards(
   document: RecordData,
   title?: string,
 ) {
+  const projects = new Set(
+    tableRows(state, "projects")
+      .filter(
+        (project) =>
+          project.workspace_id === document.workspace_id && !project.deleted_at,
+      )
+      .map((project) => project.id),
+  );
   for (const canvas of tableRows(state, "canvases")) {
     if (
-      canvas.project_id !== document.project_id ||
+      !projects.has(canvas.project_id) ||
       canvas.deleted_at ||
       canvas.canvas_type !== "workflow"
     )
@@ -255,6 +324,7 @@ function tree(
   return {
     version: settings.version,
     unfiledCollapsed: settings.unfiledCollapsed,
+    designUnfiledCollapsed: settings.designUnfiledCollapsed,
     folders: sorted(settings.folders),
     items: items
       .map((item) => ({
@@ -402,12 +472,71 @@ export function createProjectFolderService(
         settings.pinnedItems = [...keys];
       });
     },
-    setUnfiled(userId: string, collapsed: boolean) {
+    setUnfiled(
+      userId: string,
+      collapsed: boolean,
+      group: UnfiledGroup = "canvas",
+    ) {
       return read(userId, (settings) => {
-        settings.unfiledCollapsed = collapsed;
+        settings[collapsedKey(group)] = collapsed;
       });
     },
+    async adoptUnfiled(
+      userId: string,
+      group: UnfiledGroup,
+      name: string,
+      pinned: boolean,
+    ) {
+      return database.transaction((state) => {
+        const workspace = personalWorkspace(state, userId);
+        if (!workspace)
+          throw new ProjectFolderError(
+            "folder_update_failed",
+            "工作区尚未初始化。",
+            404,
+          );
+        const snapshot = folderState(state, workspace.id);
+        const { settings, items } = snapshot;
+        if (settings.folders.length >= 100)
+          throw new ProjectFolderError(
+            "folder_limit_reached",
+            "文件夹已达上限。",
+            409,
+          );
+        const unfiled = items.filter(
+          (item) =>
+            !settings.itemFolderMap[item.key] &&
+            unfiledGroupForKey(item.key) === group,
+        );
+        if (!unfiled.length)
+          return { folder: null, adoptedCount: 0, tree: tree(settings, items) };
+        const now = new Date().toISOString();
+        const folder: ProjectFolder = {
+          id: randomUUID(),
+          name,
+          pinned,
+          collapsed: false,
+          order: nextOrder(settings, pinned),
+          createdAt: now,
+          updatedAt: now,
+        };
+        settings.folders.push(folder);
+        for (const item of unfiled)
+          settings.itemFolderMap[item.key] = folder.id;
+        settings[collapsedKey(group)] = false;
+        save(state, workspace.id, snapshot, defaultModel);
+        return {
+          folder,
+          adoptedCount: unfiled.length,
+          tree: tree(settings, items),
+        };
+      }, projectFolderTables);
+    },
   };
+}
+
+function collapsedKey(group: UnfiledGroup) {
+  return group === "canvas" ? "unfiledCollapsed" : "designUnfiledCollapsed";
 }
 
 function nextOrder(settings: ProjectFoldersSettings, pinned: boolean) {

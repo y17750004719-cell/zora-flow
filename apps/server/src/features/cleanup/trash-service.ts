@@ -9,6 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { OPEN_PENCIL_STANDALONE_SLUG } from "@zora/shared";
 import { collectCheckpointBlobs } from "../../agent/persistence/checkpoint-codec.js";
 import {
   type FileMove,
@@ -24,6 +25,8 @@ import {
   DELETION_GRACE_MS,
   synchronizeAssetReferences,
 } from "../uploads/asset-reference-service.js";
+
+import { ensureDesignStudio } from "../projects/project-folder-service.js";
 
 export const DELETABLE_TABLES = [
   "projects",
@@ -496,6 +499,37 @@ export function createTrashService(client: LocalClient) {
         if (!permanent && row.deleted_at) return;
         if (!row.deleted_at && !isVisibleRecord(state, table, row))
           throw new DeletionError("Data not found.", 404);
+        if (table === "projects" && row.slug === OPEN_PENCIL_STANDALONE_SLUG)
+          throw new DeletionError("设计应用工作区不能删除。", 409);
+        if (table === "projects") {
+          const documents = tableRows(state, "design_documents").filter(
+            (document) =>
+              document.project_id === row.id &&
+              document.workspace_id === row.workspace_id &&
+              !document.deleted_at,
+          );
+          if (documents.length) {
+            const studio = ensureDesignStudio(
+              state,
+              row.workspace_id,
+              String(row.created_by),
+            );
+            const assetIds = new Set(
+              documents.flatMap((document) => [
+                document.source_asset_id,
+                document.preview_asset_id,
+              ]),
+            );
+            for (const document of documents)
+              document.project_id = studio.projectId;
+            for (const asset of tableRows(state, "asset_objects"))
+              if (
+                asset.workspace_id === row.workspace_id &&
+                assetIds.has(asset.id)
+              )
+                asset.project_id = studio.projectId;
+          }
+        }
         const selected = scope(state, table, row);
         assertIdle(selected);
         for (const project of tableRows(selected, "projects"))

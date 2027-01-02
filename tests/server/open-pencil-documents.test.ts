@@ -160,10 +160,14 @@ it("caps the sum of uncompressed entry sizes", async () => {
 });
 
 it("serializes revisions, replays the last commit, protects project ownership and keeps source bytes", async () => {
-  const { service, projectId, source, warn } = await fixture();
+  const { client, service, projectId, source, warn } = await fixture();
   const doc = await service.createBlankDocument(LOCAL_USER_ID, projectId);
+  const studio = client.database
+    .rows("projects")
+    .find((project) => project.slug === "open-pencil-studio");
+  expect(studio?.id).not.toBe(projectId);
   expect(doc).toMatchObject({
-    projectId,
+    projectId: studio?.id,
     revision: 1,
     previewAssetId: null,
     previewRevision: 1,
@@ -201,7 +205,7 @@ it("serializes revisions, replays the last commit, protects project ownership an
     fig("Copy"),
   );
   expect(copied).toMatchObject({
-    projectId,
+    projectId: doc.projectId,
     revision: 1,
     previewAssetId: null,
     title: "未命名设计稿（副本）",
@@ -266,19 +270,14 @@ it("keeps only the same-revision preview and protects both current assets throug
   expect(await readFile(preview)).toEqual(blue);
   await expect(trash.deleteAsset(latest.sourceAssetId)).rejects.toThrow();
   await trash.delete("projects", projectId);
-  expect(() => service.getDocument(LOCAL_USER_ID, doc.id)).toThrow("找不到");
+  expect(service.getDocument(LOCAL_USER_ID, doc.id)).toEqual(latest);
   await trash.restore("projects", projectId);
   expect(await source(doc.id)).toEqual(currentBytes);
   expect(await readFile(preview)).toEqual(blue);
   await trash.delete("projects", projectId, true);
-  expect(client.database.rows("design_documents", [doc.id])).toEqual([]);
-  expect(
-    client.database.rows("asset_objects", [
-      latest.sourceAssetId,
-      latest.previewAssetId ?? "",
-    ]),
-  ).toEqual([]);
-  await expect(readFile(preview)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(service.getDocument(LOCAL_USER_ID, doc.id)).toEqual(latest);
+  expect(await source(doc.id)).toEqual(currentBytes);
+  expect(await readFile(preview)).toEqual(blue);
 });
 
 it("keeps disabled OpenPencil source and preview endpoints readable through cleanup", async () => {

@@ -9,6 +9,7 @@ import {
   type OpenPencilSaveDocumentRequest,
   openPencilDocumentSchema,
   openPencilTitleSchema,
+  workflowCanvasContentSchema,
 } from "@zora/shared";
 import sharp from "sharp";
 import {
@@ -29,6 +30,7 @@ import {
 } from "../canvas/open-pencil-canvas-writer.js";
 import {
   assignProjectFolder,
+  ensureDesignStudio,
   projectFolderTables,
   pruneProjectFolders,
   updateDesignDocumentCards,
@@ -120,6 +122,7 @@ export function createOpenPencilDocumentService(
     work: (state: FileState, moves: FileMove[], stage: string) => Promise<T>,
     canvas?: OpenPencilCanvasTarget,
     folder?: SaveOptions["folder"],
+    createsDocument = false,
   ) {
     const stage = join(database.storageRoot, `.open-pencil-${randomUUID()}`);
     try {
@@ -130,7 +133,7 @@ export function createOpenPencilDocumentService(
         },
         folder
           ? [...projectFolderTables, "asset_objects"]
-          : canvas
+          : canvas || createsDocument
             ? [...tables, "canvases"]
             : tables,
       );
@@ -243,13 +246,18 @@ export function createOpenPencilDocumentService(
     const saved = await publish(
       async (state, moves, stage) => {
         options.signal?.throwIfAborted();
-        const project = designProjectFor(state, userId, projectId, notFound);
+        const requested = designProjectFor(state, userId, projectId, notFound);
         if (
           options.canvas &&
           !tableRows(state, "canvases").some(
             (canvas) =>
               canvas.id === options.canvas?.canvasId &&
-              canvas.project_id === projectId &&
+              tableRows(state, "projects").some(
+                (project) =>
+                  project.id === canvas.project_id &&
+                  !project.deleted_at &&
+                  project.workspace_id === requested.workspace_id,
+              ) &&
               canvas.canvas_type === "workflow" &&
               !canvas.deleted_at,
           )
@@ -257,8 +265,19 @@ export function createOpenPencilDocumentService(
           throw new OpenPencilDocumentError(
             400,
             "invalid_canvas",
-            "画布不属于当前项目或已删除。",
+            "画布不属于当前工作区或已删除。",
           );
+        const studio = ensureDesignStudio(
+          state,
+          requested.workspace_id,
+          userId,
+        );
+        const project = designProjectFor(
+          state,
+          userId,
+          studio.projectId,
+          notFound,
+        );
         const source = await stageDesignAsset(
           database,
           state,
@@ -270,7 +289,7 @@ export function createOpenPencilDocumentService(
           OPEN_PENCIL_FIG_MIME,
         );
         const row = insertRecord(state, "design_documents", {
-          project_id: projectId,
+          project_id: project.id,
           workspace_id: project.workspace_id,
           app_id: OPEN_PENCIL_APP_ID,
           title: openPencilTitleSchema.parse(title),
@@ -302,6 +321,7 @@ export function createOpenPencilDocumentService(
       },
       options.canvas,
       options.folder,
+      true,
     );
     return options.awaitPreview ? saved : preview(userId, saved, bytes);
   }
@@ -453,26 +473,63 @@ export function createOpenPencilDocumentService(
       );
       return projectId;
     },
-    listProjectDocuments(userId: string, projectId: string) {
-      const projects = database.rows("projects", [projectId]);
-      const workspaceId = String(projects[0]?.workspace_id);
+    getCanvasDocument(
+      userId: string,
+      canvasProjectId: string,
+      documentId: string,
+    ) {
+      const row = documentFor(readState(documentId), userId, documentId);
+      const canvasProject = database.rows("projects", [canvasProjectId])[0];
+      if (
+        !canvasProject ||
+        canvasProject.deleted_at ||
+        canvasProject.workspace_id !== row.workspace_id
+      )
+        notFound();
+      return dto(row);
+    },
+    listCanvasDocuments(userId: string, projectId: string, canvasId: string) {
+      const canvas = openPencilCanvasFor(
+        { canvases: database.rows("canvases", [canvasId]) },
+        canvasId,
+      );
+      if (canvas.project_id !== projectId) notFound();
+      const projects = database.rows("projects");
+      const workspaceId = projects.find(
+        (project) => project.id === projectId,
+      )?.workspace_id;
       designProjectFor(
         {
           projects,
-          workspaces: database.rows("workspaces", [workspaceId]),
+          workspaces: database.rows("workspaces", [String(workspaceId)]),
         },
         userId,
         projectId,
         notFound,
       );
+      const referenced = new Set(
+        workflowCanvasContentSchema
+          .parse(canvas.content)
+          .nodes.filter((node) => node.type === "open-pencil")
+          .map((node) => node.data.designDocumentId),
+      );
+      const visibleProjects = new Set(
+        projects
+          .filter(
+            (project) =>
+              project.workspace_id === workspaceId && !project.deleted_at,
+          )
+          .map((project) => project.id),
+      );
       return database
         .rows("design_documents")
         .filter(
           (row) =>
-            row.project_id === projectId &&
             row.workspace_id === workspaceId &&
             row.app_id === OPEN_PENCIL_APP_ID &&
-            !row.deleted_at,
+            !row.deleted_at &&
+            visibleProjects.has(row.project_id) &&
+            (row.project_id === projectId || referenced.has(String(row.id))),
         )
         .map(dto);
     },

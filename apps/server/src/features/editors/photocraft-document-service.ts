@@ -1,5 +1,7 @@
-import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   PHOTOCRAFT_APP_ID,
   PHOTOCRAFT_EDITOR_VERSION,
@@ -16,6 +18,9 @@ import {
 import { insertRecord } from "../../database/records.js";
 import { localAssetPath } from "../../storage/local-assets.js";
 import {
+  assignProjectFolder,
+  ensureDesignStudio,
+  personalWorkspace,
   projectFolderTables,
   pruneProjectFolders,
   updateDesignDocumentCards,
@@ -27,7 +32,14 @@ import {
 } from "./design-document-assets.js";
 import { validatePhotoCraftPackage } from "./pcraft-package.js";
 
-const tables = ["projects", "workspaces", "design_documents", "asset_objects"];
+const tables = [...projectFolderTables, "asset_objects"];
+const defaultIntegrationRoot = fileURLToPath(
+  new URL("../../../../../integrations/photocraft/", import.meta.url),
+);
+const blankTemplateHashes = {
+  pcraft: "6a989693150f66df36dca72ecfcf473bb8bb6c019338a215d7e2ec609910f66c",
+  png: "59d18ca87ea73c36341a64a2e9d5f9d1aeae99dcf0d6a19fd8077db9db858d55",
+};
 
 export class PhotoCraftDocumentError extends Error {
   constructor(
@@ -77,6 +89,7 @@ function authorizeDocument(
 export function createPhotoCraftDocumentService(
   database: FileDatabase,
   warn: (error: unknown, message: string) => void,
+  integrationRoot = defaultIntegrationRoot,
 ) {
   function readDocument(userId: string, id: string) {
     const row = database.rows("design_documents", [id])[0];
@@ -86,6 +99,139 @@ export function createPhotoCraftDocumentService(
       workspaces: database.rows("workspaces", [String(row.workspace_id)]),
     };
     return dto(authorizeDocument(state, row, userId));
+  }
+
+  async function saveDocumentSnapshot(
+    userId: string,
+    id: string,
+    request: Omit<PhotoCraftSaveDocumentRequest, "projectId"> & {
+      projectId?: string;
+    },
+    bytes: Buffer,
+    preview: Buffer,
+    folderId?: string,
+  ) {
+    let stage: string | undefined;
+    try {
+      return await database.transaction(async (state, moves) => {
+        const requested = request.projectId
+          ? designProjectFor(state, userId, request.projectId, notFound)
+          : undefined;
+        const existing = tableRows(state, "design_documents").find(
+          (item) => item.id === id,
+        );
+        const row = existing
+          ? authorizeDocument(state, existing, userId)
+          : undefined;
+        if (row && row.workspace_id !== requested?.workspace_id) notFound();
+        if (row?.last_commit_id === request.commitId) return dto(row);
+        const revision = row ? Number(row.revision) : 0;
+        if (request.baseRevision !== revision) {
+          throw new PhotoCraftDocumentError(
+            409,
+            "revision_conflict",
+            "设计稿已有新版本，当前编辑仍保留。",
+            revision,
+          );
+        }
+        await validatePhotoCraftPackage(bytes, preview);
+        await mkdir(database.storageRoot, { recursive: true, mode: 0o700 });
+        stage = await mkdtemp(join(database.storageRoot, ".photocraft-"));
+        const workspaceId =
+          requested?.workspace_id ?? personalWorkspace(state, userId)?.id;
+        if (!workspaceId) notFound();
+        const owner = row ?? {
+          id: ensureDesignStudio(state, workspaceId, userId).projectId,
+          workspace_id: workspaceId,
+        };
+        const source = await stageDesignAsset(
+          database,
+          state,
+          moves,
+          join(stage, "source"),
+          owner,
+          userId,
+          bytes,
+          PHOTOCRAFT_MIME,
+        );
+        const cover = await stageDesignAsset(
+          database,
+          state,
+          moves,
+          join(stage, "preview"),
+          owner,
+          userId,
+          preview,
+          "image/png",
+        );
+        const fields = {
+          source_asset_id: source.id,
+          preview_asset_id: cover.id,
+          preview_revision: revision + 1,
+          revision: revision + 1,
+          editor_version: PHOTOCRAFT_EDITOR_VERSION,
+          last_commit_id: request.commitId,
+          title: request.title,
+          updated_at: new Date().toISOString(),
+        };
+        const document = row
+          ? Object.assign(row, fields)
+          : insertRecord(state, "design_documents", {
+              ...fields,
+              id,
+              project_id: owner.id,
+              workspace_id: workspaceId,
+              app_id: PHOTOCRAFT_APP_ID,
+              created_by: userId,
+            });
+        if (folderId)
+          assignProjectFolder(state, workspaceId, `photocraft:${id}`, folderId);
+        return dto(document);
+      }, tables);
+    } finally {
+      if (stage) {
+        const intent = database.sqlite
+          .prepare("SELECT data FROM file_commits WHERE id=1")
+          .get() as { data: string } | undefined;
+        if (!intent?.data.includes(stage))
+          await rm(stage, { force: true, recursive: true }).catch(
+            (error: unknown) =>
+              warn(error, "Could not remove PhotoCraft staging directory"),
+          );
+      }
+    }
+  }
+  let template: Promise<[Buffer, Buffer]> | undefined;
+  function blankTemplate() {
+    const load = async (ext: keyof typeof blankTemplateHashes) => {
+      const file = join(
+        "templates",
+        `blank-${PHOTOCRAFT_EDITOR_VERSION}.${ext}`,
+      );
+      const bytes = await readFile(join(integrationRoot, file)).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (
+            error.code !== "ENOENT" ||
+            integrationRoot === defaultIntegrationRoot
+          )
+            throw error;
+          return readFile(join(defaultIntegrationRoot, file));
+        },
+      );
+      if (
+        createHash("sha256").update(bytes).digest("hex") !==
+        blankTemplateHashes[ext]
+      )
+        throw new Error("PhotoCraft 空白模板校验失败。");
+      return bytes;
+    };
+    template ??= Promise.all([load("pcraft"), load("png")]).catch(
+      (error: unknown) => {
+        template = undefined;
+        throw error;
+      },
+    );
+    return template;
   }
 
   return {
@@ -139,98 +285,26 @@ export function createPhotoCraftDocumentService(
         return { document, stream: file.createReadStream() };
       });
     },
-    async saveDocumentSnapshot(
+    saveDocumentSnapshot,
+    async createBlankDocument(
       userId: string,
-      id: string,
-      request: PhotoCraftSaveDocumentRequest,
-      bytes: Buffer,
-      preview: Buffer,
+      title = "未命名设计稿",
+      folderId?: string,
     ) {
-      let stage: string | undefined;
-      try {
-        return await database.transaction(async (state, moves) => {
-          const project = designProjectFor(
-            state,
-            userId,
-            request.projectId,
-            notFound,
-          );
-          const existing = tableRows(state, "design_documents").find(
-            (item) => item.id === id,
-          );
-          const row = existing
-            ? authorizeDocument(state, existing, userId)
-            : undefined;
-          if (row && row.project_id !== project.id) notFound();
-          if (row?.last_commit_id === request.commitId) return dto(row);
-          const revision = row ? Number(row.revision) : 0;
-          if (request.baseRevision !== revision) {
-            throw new PhotoCraftDocumentError(
-              409,
-              "revision_conflict",
-              "设计稿已有新版本，当前编辑仍保留。",
-              revision,
-            );
-          }
-          await validatePhotoCraftPackage(bytes, preview);
-          await mkdir(database.storageRoot, { recursive: true, mode: 0o700 });
-          stage = await mkdtemp(join(database.storageRoot, ".photocraft-"));
-          const owner = row ?? project;
-          const source = await stageDesignAsset(
-            database,
-            state,
-            moves,
-            join(stage, "source"),
-            owner,
-            userId,
-            bytes,
-            PHOTOCRAFT_MIME,
-          );
-          const cover = await stageDesignAsset(
-            database,
-            state,
-            moves,
-            join(stage, "preview"),
-            owner,
-            userId,
-            preview,
-            "image/png",
-          );
-          const fields = {
-            source_asset_id: source.id,
-            preview_asset_id: cover.id,
-            preview_revision: revision + 1,
-            revision: revision + 1,
-            editor_version: PHOTOCRAFT_EDITOR_VERSION,
-            last_commit_id: request.commitId,
-            title: request.title,
-            updated_at: new Date().toISOString(),
-          };
-          return dto(
-            row
-              ? Object.assign(row, fields)
-              : insertRecord(state, "design_documents", {
-                  ...fields,
-                  id,
-                  project_id: project.id,
-                  workspace_id: project.workspace_id,
-                  app_id: PHOTOCRAFT_APP_ID,
-                  created_by: userId,
-                }),
-          );
-        }, tables);
-      } finally {
-        if (stage) {
-          const intent = database.sqlite
-            .prepare("SELECT data FROM file_commits WHERE id=1")
-            .get() as { data: string } | undefined;
-          if (!intent?.data.includes(stage))
-            await rm(stage, { force: true, recursive: true }).catch(
-              (error: unknown) =>
-                warn(error, "Could not remove PhotoCraft staging directory"),
-            );
-        }
-      }
+      const [bytes, preview] = await blankTemplate();
+      const document = await saveDocumentSnapshot(
+        userId,
+        randomUUID(),
+        {
+          title,
+          baseRevision: 0,
+          commitId: randomUUID(),
+        },
+        bytes,
+        preview,
+        folderId,
+      );
+      return { document, projectId: document.projectId };
     },
   };
 }

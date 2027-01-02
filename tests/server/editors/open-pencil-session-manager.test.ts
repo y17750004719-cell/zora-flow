@@ -141,9 +141,13 @@ it("coalesces writes, preserves dirty drafts for conflict copies, and rolls back
     });
     expect(service.getDocument(LOCAL_USER_ID, other.id).revision).toBe(1);
 
+    expect(read.listDocuments().map((document) => document.id)).toEqual(
+      expect.arrayContaining([first.id, other.id]),
+    );
     const copy = await read.duplicateDocument(first.id, "冲突副本", true);
     expect(copy).toMatchObject({
       title: "冲突副本",
+      projectId: first.projectId,
       revision: 1,
       previewAssetId: expect.any(String),
     });

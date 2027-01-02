@@ -65,10 +65,7 @@ export class OpenPencilSessionManager {
   }
 
   private scoped(id: string) {
-    const document = this.documents.getDocument(this.userId, id);
-    if (document.projectId !== this.project())
-      throw new Error("设计稿不属于当前画布的项目。");
-    return document;
+    return this.documents.getCanvasDocument(this.userId, this.project(), id);
   }
 
   private async readSource(id: string) {
@@ -115,7 +112,11 @@ export class OpenPencilSessionManager {
   }
 
   listDocuments() {
-    return this.documents.listProjectDocuments(this.userId, this.project());
+    return this.documents.listCanvasDocuments(
+      this.userId,
+      this.project(),
+      this.canvas.canvasId,
+    );
   }
 
   listLocalFonts(query: {

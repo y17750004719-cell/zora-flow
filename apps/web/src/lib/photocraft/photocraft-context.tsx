@@ -3,6 +3,7 @@
 import { useToast } from "@/components/toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/lib/auth-context";
+import { fetchStandaloneOpenPencilWorkspace } from "@/lib/open-pencil/api";
 import { useOpenPencil } from "@/lib/open-pencil/open-pencil-context";
 import { notifyProjectTreeChanged } from "@/lib/project-tree-sync";
 import { fetchJob } from "@/lib/server-api/canvas-jobs";
@@ -100,6 +101,7 @@ type Session = {
   loadingFontIds: Set<string>;
   fontMessage?: string | undefined;
   commit?: { revision: number; id: string };
+  pendingStandaloneId?: string;
 };
 
 function message(error: unknown) {
@@ -223,39 +225,62 @@ function usePhotoCraftController() {
           target.circuitOpen
         )
           throw new Error("无法获取同版 PhotoCraft 源稿与封面。");
-        const { binding } = target;
-        if (binding) {
-          const commit =
-            target.commit?.revision === status.revision
-              ? target.commit
-              : { revision: status.revision, id: crypto.randomUUID() };
-          target.commit = commit;
-          const document = await savePhotoCraftSnapshot(
-            binding.accessToken,
-            binding.documentId,
-            {
-              projectId: binding.projectId,
-              title: binding.title,
-              baseRevision: target.document?.revision ?? 0,
-              commitId: commit.id,
-            },
-            snapshot.project,
-            snapshot.image,
-            AbortSignal.any([
-              target.controller.signal,
-              AbortSignal.timeout(60_000),
-            ]),
-          );
-          target.controller.signal.throwIfAborted();
-          update(target, { document });
-          await binding.onSaved(document, `${status.width}:${status.height}`);
-        } else {
-          downloadPhotoCraft(
-            snapshot.project,
-            `${status.name.replace(/\.[^.]+$/, "") || "PhotoCraft"}.pcraft`,
-            "application/x-photocraft-project",
-          );
-        }
+        const binding = target.binding;
+        const signal = AbortSignal.any([
+          target.controller.signal,
+          AbortSignal.timeout(60_000),
+        ]);
+        const token = binding?.accessToken ?? accessToken;
+        const projectId =
+          binding?.projectId ??
+          (await fetchStandaloneOpenPencilWorkspace(token, signal)).projectId;
+        if (!binding) target.pendingStandaloneId ??= crypto.randomUUID();
+        const documentId = binding?.documentId ?? target.pendingStandaloneId;
+        if (!documentId) throw new Error("PhotoCraft 未分配设计稿编号。");
+        const title =
+          binding?.title ??
+          (status.name
+            .replace(/\.(pcraft|psd|png|jpe?g|webp)$/i, "")
+            .trim()
+            .slice(0, 200) ||
+            "PhotoCraft");
+        const commit =
+          target.commit?.revision === status.revision
+            ? target.commit
+            : { revision: status.revision, id: crypto.randomUUID() };
+        target.commit = commit;
+        const document = await savePhotoCraftSnapshot(
+          token,
+          documentId,
+          {
+            projectId,
+            title,
+            baseRevision: target.document?.revision ?? 0,
+            commitId: commit.id,
+          },
+          snapshot.project,
+          snapshot.image,
+          signal,
+        );
+        target.controller.signal.throwIfAborted();
+        const savedTarget = {
+          documentId: document.id,
+          projectId: document.projectId,
+          title: document.title,
+        };
+        update(target, {
+          document,
+          binding: {
+            accessToken: token,
+            onSaved: async () => notifyProjectTreeChanged(),
+            ...binding,
+            ...savedTarget,
+            persisted: true,
+          },
+          ...(!binding && { entry: { ...target.entry, tree: savedTarget } }),
+        });
+        if (!binding?.persisted) notifyProjectTreeChanged();
+        await binding?.onSaved(document, `${status.width}:${status.height}`);
         const { meta } = await bridge.request("saved", {
           documentId: status.documentId,
           revision: status.revision,
@@ -279,7 +304,7 @@ function usePhotoCraftController() {
         update(target, { saving: false });
       }
     },
-    [observe, toast, update],
+    [accessToken, observe, toast, update],
   );
 
   const fillSelection = useCallback(
@@ -678,7 +703,6 @@ function usePhotoCraftController() {
           const result = await fetchPhotoCraftSource(
             binding.accessToken,
             binding.documentId,
-            binding.projectId,
             target.controller.signal,
           );
           const { meta } = await bridge.request(
@@ -686,7 +710,10 @@ function usePhotoCraftController() {
             { name: `${binding.title}.pcraft` },
             result.bytes,
           );
-          update(target, { document: result.document });
+          update(target, {
+            document: result.document,
+            binding: { ...binding, projectId: result.document.projectId },
+          });
           observe(target, meta);
         } else if (entry.file) {
           const { meta } = await bridge.request(

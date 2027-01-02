@@ -1,5 +1,8 @@
+import { notifyDesignDocumentChanged } from "@/lib/project-tree-sync";
 import {
   type ProjectFolder,
+  type UnfiledGroup,
+  projectFolderAdoptUnfiledResponseSchema,
   projectFolderCreateResponseSchema,
   projectTreeResponseSchema,
 } from "@zora/shared";
@@ -75,20 +78,43 @@ export function pinProjectTreeItem(
   );
 }
 
-export function setUnfiledCollapsed(token: string, collapsed: boolean) {
-  return changeTree(`${folders}/unfiled`, json(token, "PATCH", { collapsed }));
-}
-
-export function renameDesignDocument(token: string, id: string, title: string) {
-  return apiVoid(
-    `/api/design-documents/${id}`,
-    json(token, "PATCH", { title }),
+export function setUnfiledCollapsed(
+  token: string,
+  collapsed: boolean,
+  group: UnfiledGroup = "canvas",
+) {
+  return changeTree(
+    `${folders}/unfiled`,
+    json(token, "PATCH", { group, collapsed }),
   );
 }
 
-export function deleteDesignDocument(token: string, id: string) {
-  return apiVoid(`/api/design-documents/${id}`, {
+export async function adoptUnfiled(
+  token: string,
+  group: UnfiledGroup,
+  name: string,
+  pinned: boolean,
+) {
+  const result = await apiRequest(
+    `${folders}/adopt-unfiled`,
+    json(token, "POST", { group, name, pinned }),
+  );
+  return projectFolderAdoptUnfiledResponseSchema.parse(result).tree;
+}
+
+export async function renameDesignDocument(
+  token: string,
+  id: string,
+  title: string,
+) {
+  await apiVoid(`/api/design-documents/${id}`, json(token, "PATCH", { title }));
+  notifyDesignDocumentChanged({ id, title });
+}
+
+export async function deleteDesignDocument(token: string, id: string) {
+  await apiVoid(`/api/design-documents/${id}`, {
     method: "DELETE",
     headers: authHeaders(token),
   });
+  notifyDesignDocumentChanged({ id });
 }

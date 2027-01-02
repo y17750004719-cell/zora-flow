@@ -1,9 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { PhotoCraftHost } from "@/components/editors/photocraft-host";
+import * as bridgeModule from "@/lib/photocraft/bridge";
 import {
   type PhotoCraftBridge,
   connectPhotoCraft,
 } from "@/lib/photocraft/bridge";
+import * as photoCraftContext from "@/lib/photocraft/photocraft-context";
 import {
   PhotoCraftProvider,
   usePhotoCraft,
@@ -17,6 +19,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 const {
@@ -26,6 +29,9 @@ const {
   fetchFillResult,
   cancelJob,
   fetchJob,
+  saveSnapshot,
+  standaloneWorkspace,
+  fetchSource,
 } = vi.hoisted(() => ({
   releaseOpenPencil: vi.fn(async () => true),
   fetchStatus: vi.fn(async () => new URL("http://127.0.0.1:45133/")),
@@ -33,12 +39,20 @@ const {
   fetchFillResult: vi.fn(),
   cancelJob: vi.fn(),
   fetchJob: vi.fn(),
+  saveSnapshot: vi.fn(),
+  standaloneWorkspace: vi.fn(),
+  fetchSource: vi.fn(),
 }));
 vi.mock("@/lib/open-pencil/open-pencil-context", () => ({
   useOpenPencil: () => ({ releaseForEditorSwitch: releaseOpenPencil }),
 }));
+vi.mock("@/lib/open-pencil/api", () => ({
+  fetchStandaloneOpenPencilWorkspace: standaloneWorkspace,
+}));
 vi.mock("@/lib/photocraft/api", () => ({
   fetchPhotoCraftStatus: fetchStatus,
+  fetchPhotoCraftSource: fetchSource,
+  savePhotoCraftSnapshot: saveSnapshot,
   submitPhotoCraftFill: submitFill,
   fetchPhotoCraftFillResult: fetchFillResult,
   cancelPhotoCraftFill: cancelJob,
@@ -53,7 +67,15 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  for (const mock of [submitFill, fetchJob, fetchFillResult, cancelJob])
+  for (const mock of [
+    submitFill,
+    fetchJob,
+    fetchFillResult,
+    cancelJob,
+    saveSnapshot,
+    standaloneWorkspace,
+    fetchSource,
+  ])
     mock.mockReset();
 });
 
@@ -88,6 +110,68 @@ it("opens through the single-editor gate and blanks the session on return", asyn
   fireEvent.click(screen.getByRole("button", { name: "返回画布" }));
   await waitFor(() => expect(container.querySelector("iframe")).toBeNull());
   expect(frame.src).toBe("about:blank");
+});
+
+it("exports a saved title with exactly one .pcraft extension", async () => {
+  const title = "Poster.pcraft";
+  const project = new ArrayBuffer(4);
+  fetchSource.mockResolvedValue({
+    document: { title, projectId: "studio", revision: 1 },
+    bytes: project,
+  });
+  vi.spyOn(bridgeModule, "connectPhotoCraft").mockReturnValue({
+    connect: vi.fn(async () => {}),
+    close: vi.fn(),
+    request: vi.fn(async (action) =>
+      action === "menus"
+        ? { meta: { menus: [{ id: "file", label: "文件" }] } }
+        : { meta: fillStatus, project },
+    ),
+  });
+  const download = vi
+    .spyOn(photoCraftContext, "downloadPhotoCraft")
+    .mockImplementation(() => {});
+  function Fixture() {
+    const editor = usePhotoCraft();
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            void editor?.openTreeDocument({
+              title,
+              documentId: "poster",
+              projectId: "studio",
+            })
+          }
+        >
+          Open poster
+        </button>
+        <PhotoCraftHost />
+      </>
+    );
+  }
+  render(
+    <PhotoCraftProvider>
+      <Fixture />
+    </PhotoCraftProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Open poster" }));
+  const menu = await screen.findByRole("button", { name: "PhotoCraft 菜单" });
+  await waitFor(() => expect(menu).toBeEnabled());
+  await user.click(menu);
+  const file = await screen.findByRole("menuitem", { name: "文件" });
+  file.focus();
+  await user.keyboard("{ArrowRight}");
+  await user.click(
+    await screen.findByRole("menuitem", { name: "导出 .pcraft" }),
+  );
+  expect(download).toHaveBeenCalledWith(
+    project,
+    title,
+    "application/x-photocraft-project",
+  );
 });
 
 it("ignores wrong origin, source and session messages", async () => {
@@ -419,3 +503,33 @@ it.each(["cancel", "switch"] as const)(
     }
   },
 );
+
+it("promotes a standalone save only after persistence and reuses its ID when retrying", async () => {
+  const { result, request } = await mountFill();
+  standaloneWorkspace.mockResolvedValue({ projectId: "studio" });
+  const image = new ArrayBuffer(4);
+  const project = new ArrayBuffer(8);
+  request.mockResolvedValue({ meta: fillStatus, image, project });
+  saveSnapshot.mockRejectedValueOnce(new Error("offline"));
+  saveSnapshot.mockImplementation(async (_token, id, data) => ({
+    id,
+    projectId: "studio",
+    title: data.title,
+    revision: data.baseRevision + 1,
+  }));
+  expect(result.current?.session?.binding).toBeUndefined();
+  expect(saveSnapshot).not.toHaveBeenCalled();
+  await act(async () => expect(await result.current?.save()).toBe(false));
+  expect(result.current?.session?.binding).toBeUndefined();
+  await act(async () => expect(await result.current?.save()).toBe(true));
+  const [first, retry] = saveSnapshot.mock.calls;
+  expect(first?.[1]).toBe(retry?.[1]);
+  expect(first?.[2]).toEqual(retry?.[2]);
+  expect(result.current?.session?.entry.tree).toMatchObject({
+    documentId: retry?.[1],
+    projectId: "studio",
+  });
+  await act(async () => expect(await result.current?.save()).toBe(true));
+  expect(saveSnapshot.mock.calls[2]?.[2].baseRevision).toBe(1);
+  expect(result.current?.session?.document?.revision).toBe(2);
+});

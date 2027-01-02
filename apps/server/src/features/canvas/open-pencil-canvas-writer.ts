@@ -29,8 +29,15 @@ export function writeOpenPencilCanvasCard(
   create: boolean,
 ) {
   const canvas = openPencilCanvasFor(state, target.canvasId);
-  if (canvas.project_id !== document.projectId)
-    throw new Error("设计稿不属于当前画布的项目。");
+  const projects = tableRows(state, "projects");
+  const project = projects.find(
+    (row) => row.id === canvas.project_id && !row.deleted_at,
+  );
+  const owner = projects.find(
+    (row) => row.id === document.projectId && !row.deleted_at,
+  );
+  if (!project || !owner || project.workspace_id !== owner.workspace_id)
+    throw new Error("设计稿不属于当前画布的工作区。");
   const content = workflowCanvasContentSchema.parse(canvas.content);
   const data = {
     label: document.title,

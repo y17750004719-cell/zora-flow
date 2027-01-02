@@ -11,7 +11,11 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LOCAL_USER_ID, LOCAL_WORKSPACE_ID } from "@zora/shared";
+import {
+  LOCAL_USER_ID,
+  LOCAL_WORKSPACE_ID,
+  OPEN_PENCIL_STANDALONE_SLUG,
+} from "@zora/shared";
 import { afterEach, expect, it } from "vitest";
 import { tableRows } from "../../../../apps/server/src/database/file-store.js";
 import { insertRecord } from "../../../../apps/server/src/database/records.js";
@@ -623,3 +627,45 @@ it("keeps bot project data during recovery and removes it on permanent purge", a
     code: "ENOENT",
   });
 });
+
+it.each([false, true])(
+  "moves legacy design documents and their assets before deleting a project (permanent: %s)",
+  async (permanent) => {
+    const { client, project, media, trash, now } = await fixture();
+    const { project: canvasProject } = await project();
+    const source = await media(canvasProject.id, "legacy.fig");
+    const preview = await media(canvasProject.id, "legacy.png");
+    const docId = await client.database.transaction(
+      (state) =>
+        insertRecord(state, "design_documents", {
+          workspace_id: LOCAL_WORKSPACE_ID,
+          project_id: canvasProject.id,
+          app_id: "open-pencil",
+          title: "Legacy design",
+          editor_version: "v0.19.0",
+          source_asset_id: source.id,
+          preview_asset_id: preview.id,
+          created_by: LOCAL_USER_ID,
+        }).id,
+    );
+    await trash.delete("projects", canvasProject.id, permanent, now);
+    const studio = client.database
+      .rows("projects")
+      .find((row) => row.slug === OPEN_PENCIL_STANDALONE_SLUG);
+    assert(studio);
+    expect(
+      client.database.rows("design_documents", [String(docId)])[0]?.project_id,
+    ).toBe(studio.id);
+    for (const asset of [source, preview]) {
+      expect(
+        client.database.rows("asset_objects", [asset.id])[0]?.project_id,
+      ).toBe(studio.id);
+      expect(await readFile(asset.file, "utf8")).toBe(
+        asset.file.split("/").at(-1),
+      );
+    }
+    await expect(
+      trash.delete("projects", String(studio.id), true),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  },
+);

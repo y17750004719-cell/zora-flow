@@ -2,6 +2,7 @@ import { getServerBaseUrl } from "@/lib/env";
 import {
   apiResponse,
   authHeaders,
+  authJsonHeaders,
   handleErrorResponse,
 } from "@/lib/server-api/client";
 import {
@@ -11,6 +12,7 @@ import {
   photoCraftFillResponseSchema,
   photocraftConflictErrorSchema,
   photocraftDocumentSchema,
+  photocraftStandaloneCreateDocResponseSchema,
   photocraftStatusResponseSchema,
 } from "@zora/shared";
 
@@ -48,7 +50,6 @@ export async function fetchPhotoCraftStatus(signal: AbortSignal) {
 export async function fetchPhotoCraftSource(
   accessToken: string,
   id: string,
-  projectId: string,
   signal: AbortSignal,
 ) {
   const options = {
@@ -59,8 +60,6 @@ export async function fetchPhotoCraftSource(
   const document = photocraftDocumentSchema.parse(
     await (await apiResponse(path(id), options)).json(),
   );
-  if (document.projectId !== projectId)
-    throw new Error("PhotoCraft 设计稿不属于当前项目。");
   const response = await apiResponse(`${path(id)}/source`, options);
   if (
     Number(response.headers.get("X-Zora-Document-Revision")) !==
@@ -68,6 +67,20 @@ export async function fetchPhotoCraftSource(
   )
     throw new Error("PhotoCraft 设计稿已更新，请重新打开。");
   return { document, bytes: await response.arrayBuffer() };
+}
+
+export async function createStandalonePhotoCraftDocument(
+  token: string,
+  folderId?: string,
+) {
+  const response = await apiResponse(`${prefix}/standalone-documents`, {
+    method: "POST",
+    headers: authJsonHeaders(token),
+    body: JSON.stringify({ folderId }),
+  });
+  return photocraftStandaloneCreateDocResponseSchema.parse(
+    await response.json(),
+  );
 }
 
 export class PhotoCraftConflictError extends Error {}

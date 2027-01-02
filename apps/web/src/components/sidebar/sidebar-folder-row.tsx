@@ -62,29 +62,71 @@ export function SidebarRowMenu({
   );
 }
 
+type CreateActions = {
+  createCanvas?: () => void;
+  createDesign?: () => void;
+  createPhotoCraft?: () => void;
+};
+
+export function SidebarCreateMenu({
+  label,
+  disabled,
+  createCanvas,
+  createDesign,
+  createPhotoCraft,
+}: CreateActions & { label: string; disabled: boolean }) {
+  if (!createCanvas && !createDesign && !createPhotoCraft) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        disabled={disabled}
+        className={cn(sidebarControl, "grid size-6 place-items-center")}
+      >
+        <Plus className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="right"
+        className={cn(sidebarNeutral, "w-auto min-w-36")}
+      >
+        {createCanvas && (
+          <DropdownMenuItem onClick={createCanvas}>新建画布</DropdownMenuItem>
+        )}
+        {createDesign && (
+          <DropdownMenuItem onClick={createDesign}>
+            新建 OpenPencil 稿
+          </DropdownMenuItem>
+        )}
+        {createPhotoCraft && (
+          <DropdownMenuItem onClick={createPhotoCraft}>
+            新建 PhotoCraft 稿
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function SidebarFolderRow({
   folder,
   collapsed,
   highlighted,
   disabled,
   toggle,
-  createCanvas,
-  createDesign,
   rename,
   pin,
   remove,
+  ...actions
 }: {
   folder: ProjectFolder;
   collapsed: boolean;
   highlighted: boolean;
   disabled: boolean;
   toggle: () => void;
-  createCanvas: () => void;
-  createDesign: () => void;
   rename: () => void;
   pin: () => void;
   remove: () => void;
-}) {
+} & CreateActions) {
   const [menu, setMenu] = useState(false);
   const drag = useSortable({ id: folder.id, disabled });
   const contextMenu = (event: MouseEvent) => {
@@ -146,24 +188,11 @@ export function SidebarFolderRow({
           />
         )}
       </button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={`在 ${folder.name} 中新建`}
-          disabled={disabled}
-          className={cn(sidebarControl, "grid size-6 place-items-center")}
-        >
-          <Plus className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="right"
-          className={cn(sidebarNeutral, "w-auto min-w-36")}
-        >
-          <DropdownMenuItem onClick={createCanvas}>新建画布</DropdownMenuItem>
-          <DropdownMenuItem onClick={createDesign}>
-            新建 OpenPencil 稿
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <SidebarCreateMenu
+        label={`在 ${folder.name} 中新建`}
+        disabled={disabled}
+        {...actions}
+      />
       <SidebarRowMenu
         label={`${folder.name} 的文件夹操作`}
         open={menu}

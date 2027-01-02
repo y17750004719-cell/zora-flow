@@ -361,8 +361,15 @@ it("creates and imports project files, streams exact source and returns conflict
     payload: {},
   });
   expect(blank.statusCode).toBe(201);
+  const studio = (
+    await app.inject({
+      method: "POST",
+      url: "/api/editors/open-pencil/standalone-workspace",
+    })
+  ).json();
+  expect(studio.projectId).not.toBe(projectId);
   expect(blank.json()).toMatchObject({
-    projectId,
+    projectId: studio.projectId,
     revision: 1,
     previewAssetId: null,
   });
@@ -393,7 +400,7 @@ it("creates and imports project files, streams exact source and returns conflict
   expect(imported.json()).toMatchObject({
     title: "Brand",
     revision: 1,
-    projectId,
+    projectId: studio.projectId,
   });
   const headers = { "content-type": OPEN_PENCIL_FIG_MIME };
   const save = await app.inject({
@@ -436,7 +443,7 @@ it("creates and imports project files, streams exact source and returns conflict
   expect((await otherUser.inject(`${docUrl}/source`)).statusCode).toBe(404);
 });
 
-it("creates standalone cards, assigns them to folders, and rejects a foreign canvas", async () => {
+it("creates standalone cards, assigns them to folders and links another canvas in the same workspace", async () => {
   const openPencilRoot = fileURLToPath(
     new URL("../../../integrations/open-pencil/", import.meta.url),
   );
@@ -500,7 +507,7 @@ it("creates standalone cards, assigns them to folders, and rejects a foreign can
   const route = `/api/projects/${regular.id}/design-documents`;
   const wrong = await app.inject({
     method: "POST",
-    url: `${route}?canvasId=${studio.canvasId}`,
+    url: `${route}?canvasId=${randomUUID()}`,
     payload: {},
   });
   expect(wrong.statusCode).toBe(400);
@@ -515,7 +522,7 @@ it("creates standalone cards, assigns them to folders, and rejects a foreign can
   const embeddedKey = `open-pencil:${embedded.json().id}`;
   expect(
     (await tree()).json().items.map((item: { key: string }) => item.key),
-  ).not.toContain(embeddedKey);
+  ).toContain(embeddedKey);
   for (const [action, payload] of [
     ["move", { itemKey: embeddedKey, folderId: folder.id }],
     ["pin", { itemKey: embeddedKey, pinned: true }],
@@ -525,8 +532,7 @@ it("creates standalone cards, assigns them to folders, and rejects a foreign can
       url: `/api/workspace/project-folders/items/${action}`,
       payload,
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe("design_document_not_found");
+    expect(response.statusCode).toBe(200);
   }
 
   const docUrl = `/api/design-documents/${document.id}`;

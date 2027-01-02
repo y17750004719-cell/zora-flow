@@ -276,7 +276,16 @@ export function AppSidebar() {
   const pathname = usePathname();
   const sidebar = useSidebar();
   const expanded = sidebar?.expanded ?? false;
-  const toggleLabel = expanded ? "收起侧栏" : "展开侧栏";
+  const logo = (
+    <motion.span
+      className="block"
+      whileHover={{ scale: 1.1, rotate: 8 }}
+      whileTap={{ scale: 0.9 }}
+      transition={{ type: "spring", stiffness: 400, damping: 17 }}
+    >
+      <ZoraLogo className="size-7 text-foreground" />
+    </motion.span>
+  );
 
   const isActive = (href: string) =>
     pathname === href ||
@@ -298,29 +307,36 @@ export function AppSidebar() {
         <div
           className={cn(
             "mb-2 flex w-full shrink-0 items-center",
-            expanded ? "justify-between" : "flex-col",
+            expanded ? "justify-between" : "justify-center",
           )}
         >
-          <Link
-            href="/home"
-            title="Zora"
-            aria-label="Zora"
-            className={cn(navRow, sidebarControl)}
-          >
-            <motion.div
-              whileHover={{ scale: 1.1, rotate: 8 }}
-              whileTap={{ scale: 0.9 }}
-              transition={{ type: "spring", stiffness: 400, damping: 17 }}
-            >
-              <ZoraLogo className="size-7 text-foreground" />
-            </motion.div>
-          </Link>
-          {sidebar && (
+          {sidebar && !expanded ? (
             <button
               type="button"
-              title={toggleLabel}
-              aria-label={toggleLabel}
-              aria-expanded={expanded}
+              title="展开侧栏"
+              aria-label="展开侧栏"
+              aria-expanded={false}
+              className={cn(navRow, sidebarControl)}
+              onClick={sidebar.toggle}
+            >
+              {logo}
+            </button>
+          ) : (
+            <Link
+              href="/home"
+              title="Zora"
+              aria-label="Zora"
+              className={cn(navRow, sidebarControl)}
+            >
+              {logo}
+            </Link>
+          )}
+          {sidebar && expanded && (
+            <button
+              type="button"
+              title="收起侧栏"
+              aria-label="收起侧栏"
+              aria-expanded={true}
               className={cn(navRow, sidebarControl)}
               onClick={sidebar.toggle}
             >
@@ -330,14 +346,10 @@ export function AppSidebar() {
                 className="h-3.5 w-[18px]"
                 fill="none"
               >
-                {expanded ? (
-                  <path
-                    d="M5 2h2.5v12H5a3.5 3.5 0 0 1-3.5-3.5v-5A3.5 3.5 0 0 1 5 2Z"
-                    fill="currentColor"
-                  />
-                ) : (
-                  <path d="M7.5 2v12" stroke="currentColor" strokeWidth="1.6" />
-                )}
+                <path
+                  d="M5 2h2.5v12H5a3.5 3.5 0 0 1-3.5-3.5v-5A3.5 3.5 0 0 1 5 2Z"
+                  fill="currentColor"
+                />
                 <rect
                   x="1.5"
                   y="2"

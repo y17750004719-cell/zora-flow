@@ -165,6 +165,17 @@ function PhotoCraftFrame({
     });
   }, [dark, report, session?.ready, filling]);
 
+  async function exportProject() {
+    if (session?.filling) return;
+    const reply = await bridge.current?.request("snapshot");
+    if (!reply?.project) throw new Error("无法导出 PhotoCraft 工程。");
+    downloadPhotoCraft(
+      reply.project,
+      `${(session?.document?.title ?? session?.binding?.title ?? "PhotoCraft").replace(/\.[^.]+$/, "")}.pcraft`,
+      "application/x-photocraft-project",
+    );
+  }
+
   async function exportPsd() {
     if (session?.filling) return;
     const reply = await bridge.current?.request("psd");
@@ -280,12 +291,20 @@ function PhotoCraftFrame({
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-[70vh] overflow-y-auto">
                   {item.label === "文件" && (
-                    <DropdownMenuItem
-                      className={itemClass}
-                      onClick={() => void exportPsd().catch(reportError)}
-                    >
-                      导出 PSD
-                    </DropdownMenuItem>
+                    <>
+                      <DropdownMenuItem
+                        className={itemClass}
+                        onClick={() => void exportProject().catch(reportError)}
+                      >
+                        导出 .pcraft
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={itemClass}
+                        onClick={() => void exportPsd().catch(reportError)}
+                      >
+                        导出 PSD
+                      </DropdownMenuItem>
+                    </>
                   )}
                   {menuItems(item.children ?? [])}
                 </DropdownMenuSubContent>

@@ -103,7 +103,12 @@ function useOpenPencilController() {
   const externalChats = useRef(new Map<symbol, ExternalChat>());
   const [hasExternalChat, setHasExternalChat] = useState(false);
   const standaloneSocketActive = useRef(false);
-  const pendingTreeOpenRef = useRef<TreeDocument | null>(null);
+  const pendingTreeOpenRef = useRef<
+    | (Omit<TreeDocument, "canvasId"> & {
+        canvasId?: string | null | undefined;
+      })
+    | null
+  >(null);
   const workspaceRequest =
     useRef<Promise<OpenPencilStandaloneWorkspace> | null>(null);
   const workspaceRef = useRef<OpenPencilStandaloneWorkspace | null>(null);
@@ -323,11 +328,7 @@ function useOpenPencilController() {
 
       // The document event can arrive before the canvas graph contains the new card.
       // Bind the known document identity without asking the canvas to create a draft.
-      if (
-        external?.canvasId !== draftCanvasId ||
-        canvasId !== draftCanvasId ||
-        external.projectId !== document.projectId
-      )
+      if (external?.canvasId !== draftCanvasId || canvasId !== draftCanvasId)
         throw new Error(unsafeOpenPencilSave);
       const binding = canvasEntry
         .current?.({ source: "sidebar" })
@@ -335,13 +336,13 @@ function useOpenPencilController() {
       if (
         !binding ||
         binding.canvasId !== target.canvasId ||
-        binding.projectId !== target.projectId ||
         binding.documentId !== target.documentId
       )
         throw new Error(unsafeOpenPencilSave);
       return reloadDocument(
         {
           ...binding,
+          projectId: document.projectId,
           onDocument: (updated) => {
             binding.onDocument(updated);
             notifyProjectTreeChanged();
@@ -369,7 +370,7 @@ function useOpenPencilController() {
           !workspace?.canvasId ||
           workspace.canvasId !== canvasId ||
           (draft.canvasId && draft.canvasId !== canvasId) ||
-          workspace.projectId !== document.projectId
+          (!draft.canvasId && workspace.projectId !== document.projectId)
         )
           return;
         const pending = draft.remoteDocumentPending;
@@ -973,8 +974,7 @@ function useOpenPencilController() {
               binding.documentId,
               signal,
             );
-            if (document.projectId !== binding.projectId)
-              throw new Error(unsafeOpenPencilSave);
+            binding.projectId = document.projectId;
             session = {
               kind: "project-document",
               seq,
@@ -1055,7 +1055,11 @@ function useOpenPencilController() {
   );
 
   const openTreeDocument = useCallback(
-    async (target: TreeDocument) => {
+    async (
+      target: Omit<TreeDocument, "canvasId"> & {
+        canvasId?: string | null | undefined;
+      },
+    ) => {
       const external = currentExternalChat();
       if (external?.leaveForTree) {
         pendingTreeOpenRef.current = target;
@@ -1073,14 +1077,9 @@ function useOpenPencilController() {
         source: "tree",
         documentId: target.documentId,
         resolveDocument: async () => {
-          const cached = workspaceRef.current;
-          if (
-            cached &&
-            (cached.canvasId !== target.canvasId ||
-              cached.projectId !== target.projectId)
-          )
-            await resolveStandaloneWorkspace(true);
-          return bindStandalone(target);
+          const canvasId =
+            target.canvasId ?? (await resolveStandaloneWorkspace()).canvasId;
+          return bindStandalone({ ...target, canvasId });
         },
       });
     },

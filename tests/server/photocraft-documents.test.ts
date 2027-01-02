@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
@@ -126,6 +126,7 @@ it("stores both asset references in the same revision and enforces ownership, re
       source,
       cover,
     );
+    expect(saved.projectId).not.toBe(project.id);
     expect(saved).toMatchObject({
       id,
       appId: "photocraft",
@@ -184,6 +185,72 @@ it("stores both asset references in the same revision and enforces ownership, re
       await app.close();
     }
   } finally {
+    closeSqlite(root);
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it("creates standalone PhotoCraft from the WASM template and rolls back a missing folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "photocraft-standalone-"));
+  const app = buildApp({ env: { dataRoot: root, providerConnections: [] } });
+  try {
+    await app.inject("/api/viewer");
+    const url = "/api/editors/photocraft/standalone-documents";
+    const missing = await app.inject({
+      method: "POST",
+      url,
+      payload: { folderId: randomUUID() },
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe("folder_not_found");
+    expect(
+      (await app.inject("/api/workspace/project-tree")).json().items,
+    ).toEqual([]);
+    const invalid = await app.inject({
+      method: "POST",
+      url,
+      payload: { title: "" },
+    });
+    expect(invalid.json().error.code).toBe("invalid_design_document_request");
+    const { folder } = (
+      await app.inject({
+        method: "POST",
+        url: "/api/workspace/project-folders",
+        payload: { name: "Mixed" },
+      })
+    ).json();
+    const response = await app.inject({
+      method: "POST",
+      url,
+      payload: { folderId: folder.id, title: "Poster" },
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const { document, projectId } = response.json();
+    expect(document).toMatchObject({
+      projectId,
+      revision: 1,
+      previewRevision: 1,
+      title: "Poster",
+    });
+    const source = await app.inject(
+      `/api/editors/photocraft/documents/${document.id}/source`,
+    );
+    expect(source.rawPayload).toEqual(
+      await readFile(
+        new URL(
+          "../../integrations/photocraft/templates/blank-v0.20.2.pcraft",
+          import.meta.url,
+        ),
+      ),
+    );
+    expect(
+      (await app.inject("/api/workspace/project-tree")).json().items,
+    ).toMatchObject([
+      { id: document.id, kind: "photocraft", folderId: folder.id },
+    ]);
+  } finally {
+    await app.close();
     closeSqlite(root);
     await rm(root, { force: true, recursive: true });
   }

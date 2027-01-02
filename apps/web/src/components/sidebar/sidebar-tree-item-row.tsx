@@ -31,6 +31,7 @@ export function SidebarTreeItemRow({
   active,
   disabled,
   open,
+  attach,
   move,
   pin,
   rename,
@@ -41,6 +42,7 @@ export function SidebarTreeItemRow({
   active: boolean;
   disabled: boolean;
   open: () => void;
+  attach?: (() => void) | undefined;
   move: (folderId: string | null) => void;
   pin: () => void;
   rename: () => void;
@@ -122,6 +124,9 @@ export function SidebarTreeItemRow({
         disabled={disabled}
       >
         <DropdownMenuItem onClick={open}>打开</DropdownMenuItem>
+        {attach && (
+          <DropdownMenuItem onClick={attach}>添加到当前画布</DropdownMenuItem>
+        )}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>移动到</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className={sidebarNeutral}>

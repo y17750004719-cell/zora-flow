@@ -9,6 +9,7 @@ import {
   photoCraftFillRequestSchema,
   photoCraftFillResponseSchema,
   photocraftSaveDocumentRequestSchema,
+  photocraftStandaloneCreateDocRequestSchema,
 } from "@zora/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -26,6 +27,7 @@ import {
   type PhotoCraftFillService,
 } from "../features/editors/photocraft-fill-service.js";
 import { JobServiceError } from "../features/jobs/job-service.js";
+import { ProjectFolderError } from "../features/projects/project-folder-service.js";
 import { isZodError, requireAuth } from "./route-helpers.js";
 
 const prefix = "/api/editors/photocraft";
@@ -43,12 +45,11 @@ export function registerPhotoCraftRoutes(
       .send(typeof status === "function" ? status() : status),
   );
 
-  function authorized(
+  function authorizedRequest(
     run: (
       request: FastifyRequest,
       reply: FastifyReply,
       user: AuthenticatedUser,
-      id: string,
     ) => unknown,
   ) {
     return async (request: FastifyRequest, reply: FastifyReply) => {
@@ -56,13 +57,12 @@ export function registerPhotoCraftRoutes(
       if (!user) return;
       reply.header("Cache-Control", "no-store");
       try {
-        return await run(
-          request,
-          reply,
-          user,
-          params.parse(request.params).documentId,
-        );
+        return await run(request, reply, user);
       } catch (error) {
+        if (error instanceof ProjectFolderError)
+          return reply
+            .code(error.statusCode)
+            .send({ error: { code: error.code, message: error.message } });
         if (error instanceof PhotoCraftDocumentError)
           return reply.code(error.statusCode).send({
             error: {
@@ -74,7 +74,10 @@ export function registerPhotoCraftRoutes(
         if (error instanceof InvalidPhotoCraftPackageError || isZodError(error))
           return reply.code(400).send({
             error: {
-              code: "invalid_photocraft_snapshot",
+              code:
+                isZodError(error) && request.method === "POST"
+                  ? "invalid_design_document_request"
+                  : "invalid_photocraft_snapshot",
               message:
                 error instanceof InvalidPhotoCraftPackageError
                   ? error.message
@@ -85,6 +88,29 @@ export function registerPhotoCraftRoutes(
       }
     };
   }
+
+  const authorized = (
+    run: (
+      request: FastifyRequest,
+      reply: FastifyReply,
+      user: AuthenticatedUser,
+      id: string,
+    ) => unknown,
+  ) =>
+    authorizedRequest((request, reply, user) =>
+      run(request, reply, user, params.parse(request.params).documentId),
+    );
+
+  app.post(
+    `${prefix}/standalone-documents`,
+    authorizedRequest(async (request, reply, user) => {
+      const { title, folderId } =
+        photocraftStandaloneCreateDocRequestSchema.parse(request.body ?? {});
+      return reply
+        .code(201)
+        .send(await documents.createBlankDocument(user.id, title, folderId));
+    }),
+  );
 
   const path = `${prefix}/documents/:documentId`;
   app.get(

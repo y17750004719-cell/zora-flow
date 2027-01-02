@@ -64,7 +64,12 @@ it("keeps desktop and mobile settings links beside independent theme buttons", (
   const desktop = view.container.querySelector("aside");
   expect(desktop).not.toBeNull();
   if (!desktop) throw new Error("Missing desktop sidebar");
-  const toggle = within(desktop).getByRole("button", {
+  const desktopUi = within(desktop);
+  const avatar = desktopUi.getByRole("link", { name: "Zora" });
+  expect(avatar).toHaveAttribute("href", "/home");
+  expect(avatar).toHaveAttribute("title", "Zora");
+  expect(desktopUi.queryByRole("button", { name: "展开侧栏" })).toBeNull();
+  const toggle = desktopUi.getByRole("button", {
     name: "切换到夜间模式",
   });
   expect(toggle.previousElementSibling).toHaveAttribute(

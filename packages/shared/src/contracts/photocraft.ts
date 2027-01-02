@@ -33,6 +33,14 @@ export type PhotoCraftStatusResponse = z.infer<
 export const photocraftDocumentSchema = openPencilDocumentSchema.extend({
   appId: z.literal(PHOTOCRAFT_APP_ID),
 });
+export const photocraftStandaloneCreateDocRequestSchema = z.object({
+  title: openPencilTitleSchema.optional(),
+  folderId: z.string().uuid().optional(),
+});
+export const photocraftStandaloneCreateDocResponseSchema = z.object({
+  document: photocraftDocumentSchema,
+  projectId: z.string().uuid(),
+});
 export const photocraftSaveDocumentRequestSchema = z.object({
   projectId: z.string().uuid(),
   title: openPencilTitleSchema,

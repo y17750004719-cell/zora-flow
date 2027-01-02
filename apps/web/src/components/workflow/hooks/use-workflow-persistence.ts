@@ -3,6 +3,7 @@ import {
   useWorkflowThumbnail,
 } from "@/hooks/use-workflow-thumbnail";
 import { sanitizeErrorMessage } from "@/lib/error-message";
+import { applyDesignDocumentChanges } from "@/lib/project-tree-sync";
 import { fetchWorkflowCanvas, saveWorkflowCanvas } from "@/lib/server-api";
 import type { Edge } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +37,7 @@ export function useWorkflowPersistence(
   layerHistoryAssetIds?: string[],
   onAgentNodesAdded?: (nodes: WorkflowNode[]) => void,
   agentBusy = false,
+  designChanges?: ReadonlyMap<string, string | undefined>,
 ) {
   const {
     nodes,
@@ -129,15 +131,18 @@ export function useWorkflowPersistence(
   }, []);
   const snapshot = useCallback(
     () =>
-      serializeGraph(
-        nodesRef.current,
-        edgesRef.current,
-        viewportRef.current,
-        backgroundColorRef.current,
-        baseRef.current.actions,
-        layerHistoryRef.current,
+      applyDesignDocumentChanges(
+        serializeGraph(
+          nodesRef.current,
+          edgesRef.current,
+          viewportRef.current,
+          backgroundColorRef.current,
+          baseRef.current.actions,
+          layerHistoryRef.current,
+        ),
+        designChanges,
       ),
-    [nodesRef, edgesRef, viewportRef, backgroundColorRef],
+    [nodesRef, edgesRef, viewportRef, backgroundColorRef, designChanges],
   );
   const discardDraft = useCallback(
     (id: string) => {
@@ -193,7 +198,11 @@ export function useWorkflowPersistence(
       const local = snapshot();
       let content: ReturnType<typeof snapshot>;
       try {
-        content = mergeWorkflowRemote(baseRef.current, local, remoteContent);
+        content = mergeWorkflowRemote(
+          applyDesignDocumentChanges(baseRef.current, designChanges),
+          local,
+          applyDesignDocumentChanges(remoteContent, designChanges),
+        );
       } catch (error) {
         captureConflict(local, versionRef.current);
         throw error;
@@ -233,6 +242,7 @@ export function useWorkflowPersistence(
   }, [
     agentLock,
     captureConflict,
+    designChanges,
     markAgentSyncNodes,
     accessToken,
     canvas.id,
